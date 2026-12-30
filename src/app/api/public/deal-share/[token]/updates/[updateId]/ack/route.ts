@@ -4,6 +4,7 @@ import { writeDealEvent } from '@/lib/deals/events';
 import { verifyUnlock } from '@/lib/deals/share-links';
 import {
   clientIp,
+  isMemberRequest,
   resolveShareLink,
   unlockFromRequest,
 } from '@/lib/deals/share-server';
@@ -44,6 +45,13 @@ export async function POST(
       return NextResponse.json(
         { error: 'Locked', code: 'LOCKED' },
         { status: 401 }
+      );
+    }
+
+    if (isMemberRequest(request, link)) {
+      return NextResponse.json(
+        { error: `Only ${stakeholder.name} can acknowledge this` },
+        { status: 403 }
       );
     }
 

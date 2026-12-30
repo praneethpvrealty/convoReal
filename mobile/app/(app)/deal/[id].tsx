@@ -68,7 +68,7 @@ import {
   DEAL_VISIBILITY_LABELS,
   DEAL_WORKSPACE_TABS,
   INVOICE_STATUS_LABELS,
-  SHARE_ACCESS_LABELS,
+  shareAccessLabel,
   STAKEHOLDER_ROLE_LABELS,
   STAKEHOLDER_SIDE_LABELS,
   TDS_STATUS_LABELS,
@@ -106,7 +106,6 @@ import {
   type DealFinancialsRow,
   type DealMilestoneRow,
   type DealMilestoneStatus,
-  type DealShareAccessEvent,
   type DealShareLinkRow,
   type DealShareTtlKey,
   type DealSide,
@@ -4202,10 +4201,7 @@ function StakeholdersTab({
             : rows
                 .map(
                   (row) =>
-                    `${auditDateTime(row.created_at)} · ${
-                      SHARE_ACCESS_LABELS[row.event as DealShareAccessEvent] ??
-                      row.event
-                    }`
+                    `${auditDateTime(row.created_at)} · ${shareAccessLabel(row)}`
                 )
                 .join('\n'),
       });

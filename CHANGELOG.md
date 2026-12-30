@@ -22,7 +22,8 @@ than a written entry. Newest first.
 - **Links in a chat now open when you tap them, on your phone and on the web.**
   Listing links, map pins and anything a customer sends are underlined and open
   in the browser. Opening a link you sent a customer never counts as their visit
-  in Pulse. On your phone, hold a link for the usual message menu.
+  in Pulse, and in a deal link's access log your own opens are marked as your
+  team's. On your phone, hold a link for the usual message menu.
 
 - **Live Helper can prepare an invoice.** Say who it is for, the property, the
   sale value and your brokerage, for example "Raise an invoice to Ravi for site

@@ -25,7 +25,7 @@ export async function GET(request: Request, { params }: RouteParams) {
 
     const { data, error } = await ctx.supabase
       .from('deal_share_access_log')
-      .select('id, event, document_id, user_agent, created_at')
+      .select('id, event, document_id, user_agent, by_member, created_at')
       .eq('link_id', linkId)
       .eq('deal_id', dealId)
       .eq('account_id', ctx.accountId)

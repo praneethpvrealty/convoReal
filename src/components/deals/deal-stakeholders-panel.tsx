@@ -23,8 +23,7 @@ import {
   DEAL_SHARE_TTL_CHOICES,
   DEFAULT_DEAL_SHARE_TTL_KEY,
   linkState,
-  SHARE_ACCESS_LABELS,
-  type DealShareAccessEvent,
+  shareAccessLabel,
   type DealShareTtlKey,
 } from '@/lib/deals/share-links';
 import {
@@ -58,6 +57,7 @@ interface AccessRow {
   event: string;
   document_id: string | null;
   user_agent: string | null;
+  by_member: boolean | null;
   created_at: string;
 }
 
@@ -566,10 +566,7 @@ export function DealStakeholdersPanel({
                                       {new Date(
                                         row.created_at
                                       ).toLocaleString()}{' '}
-                                      ·{' '}
-                                      {SHARE_ACCESS_LABELS[
-                                        row.event as DealShareAccessEvent
-                                      ] ?? row.event}
+                                      · {shareAccessLabel(row)}
                                     </li>
                                   ))
                                 )}

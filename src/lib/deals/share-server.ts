@@ -1,5 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { MEMBER_VIEW_PARAM } from '@/lib/pulse/internal-view';
+import { isDealMemberView } from '@/lib/pulse/member-view';
+
 import type { ExternalDealSource } from './external-view';
 import {
   hashClientIp,
@@ -76,6 +79,7 @@ export async function logShareAccess(
     document_id: documentId,
     ip_hash: hashClientIp(ip),
     user_agent: (request.headers.get('user-agent') ?? '').slice(0, 300) || null,
+    ...(isMemberRequest(request, link) ? { by_member: true } : {}),
   });
   if (error) console.error('[deal-share] access log failed:', error.message);
 }
@@ -218,5 +222,16 @@ export function unlockFromRequest(request: Request): string | null {
     request.headers.get('x-deal-unlock') ||
     new URL(request.url).searchParams.get('unlock') ||
     null
+  );
+}
+
+export function isMemberRequest(
+  request: Request,
+  link: Pick<DealShareLink, 'id' | 'account_id'>
+): boolean {
+  return isDealMemberView(
+    link,
+    request.headers.get('x-deal-member') ||
+      new URL(request.url).searchParams.get(MEMBER_VIEW_PARAM)
   );
 }

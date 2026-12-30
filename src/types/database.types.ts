@@ -4764,6 +4764,7 @@ export type Database = {
       deal_share_access_log: {
         Row: {
           account_id: string;
+          by_member: boolean | null;
           created_at: string;
           deal_id: string;
           document_id: string | null;
@@ -4775,6 +4776,7 @@ export type Database = {
         };
         Insert: {
           account_id: string;
+          by_member?: boolean | null;
           created_at?: string;
           deal_id: string;
           document_id?: string | null;
@@ -4786,6 +4788,7 @@ export type Database = {
         };
         Update: {
           account_id?: string;
+          by_member?: boolean | null;
           created_at?: string;
           deal_id?: string;
           document_id?: string | null;

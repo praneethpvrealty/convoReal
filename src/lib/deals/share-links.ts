@@ -95,6 +95,15 @@ export const SHARE_ACCESS_LABELS: Record<DealShareAccessEvent, string> = {
   document_denied: 'Document refused',
 };
 
+export function shareAccessLabel(row: {
+  event: string;
+  by_member?: boolean | null;
+}): string {
+  const label =
+    SHARE_ACCESS_LABELS[row.event as DealShareAccessEvent] ?? row.event;
+  return row.by_member ? `${label} · by your team` : label;
+}
+
 export function linkState(
   link: Pick<DealShareLink, 'expires_at' | 'revoked_at'>,
   now: Date = new Date()

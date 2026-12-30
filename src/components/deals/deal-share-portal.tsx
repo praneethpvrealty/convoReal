@@ -24,6 +24,7 @@ import {
   STAKEHOLDER_ROLE_LABELS,
   type StakeholderRole,
 } from '@/lib/deals/stakeholders';
+import { MEMBER_VIEW_PARAM } from '@/lib/pulse/internal-view';
 import { cn } from '@/lib/utils';
 
 interface Acknowledgement {
@@ -51,6 +52,38 @@ function unlockKey(token: string) {
   return `deal-share-unlock:${token.slice(0, 12)}`;
 }
 
+function memberKey(token: string) {
+  return `deal-share-member:${token.slice(0, 12)}`;
+}
+
+function initialMember(token: string): string | null {
+  if (typeof window === 'undefined') return null;
+  const fromUrl = new URLSearchParams(window.location.search).get(
+    MEMBER_VIEW_PARAM
+  );
+  try {
+    const saved = sessionStorage.getItem(memberKey(token));
+    return (
+      [fromUrl, saved]
+        .filter((value): value is string => Boolean(value))
+        .sort()
+        .at(-1) ?? null
+    );
+  } catch {
+    return fromUrl;
+  }
+}
+
+function accessHeaders(
+  unlock: string | null,
+  member: string | null
+): Record<string, string> {
+  return {
+    ...(unlock ? { 'X-Deal-Unlock': unlock } : {}),
+    ...(member ? { 'X-Deal-Member': member } : {}),
+  };
+}
+
 export function DealSharePortal({ token }: DealSharePortalProps) {
   const [unlock, setUnlock] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -60,6 +93,8 @@ export function DealSharePortal({ token }: DealSharePortalProps) {
       return null;
     }
   });
+
+  const [member, setMember] = useState(() => initialMember(token));
 
   const openedUpdate =
     typeof window === 'undefined'
@@ -72,7 +107,7 @@ export function DealSharePortal({ token }: DealSharePortalProps) {
       const response = await fetch(
         `/api/public/deal-share/${encodeURIComponent(token)}${openedUpdate ? `?u=${encodeURIComponent(openedUpdate)}` : ''}`,
         {
-          headers: unlock ? { 'X-Deal-Unlock': unlock } : {},
+          headers: accessHeaders(unlock, member),
           cache: 'no-store',
         }
       );
@@ -90,6 +125,14 @@ export function DealSharePortal({ token }: DealSharePortalProps) {
             'This link is not available. Ask the agent who shared it for a fresh one.',
         };
       }
+      const session = (json.data.member as string | null) ?? null;
+      setMember(session);
+      try {
+        if (session) sessionStorage.setItem(memberKey(token), session);
+        else sessionStorage.removeItem(memberKey(token));
+      } catch {
+        // Session storage may be unavailable; the state still covers this load.
+      }
       if (json.data.locked) {
         return {
           kind: 'locked',
@@ -99,15 +142,18 @@ export function DealSharePortal({ token }: DealSharePortalProps) {
       }
       const {
         locked: _l,
+        member: _m,
         expires_at,
         acknowledgements,
         ...view
       } = json.data as ExternalPortalView & {
         locked: boolean;
+        member: string | null;
         expires_at: string;
         acknowledgements: Acknowledgement[];
       };
       void _l;
+      void _m;
       return {
         kind: 'open',
         view,
@@ -132,6 +178,7 @@ export function DealSharePortal({ token }: DealSharePortalProps) {
         {state.kind === 'locked' && (
           <OtpGate
             token={token}
+            member={member}
             stakeholderName={state.stakeholderName}
             channel={state.channel}
             onUnlocked={(value) => {
@@ -150,6 +197,7 @@ export function DealSharePortal({ token }: DealSharePortalProps) {
             view={state.view}
             expiresAt={state.expiresAt}
             unlock={unlock}
+            member={member}
             acknowledgements={state.acknowledgements}
             highlight={openedUpdate}
           />
@@ -170,11 +218,13 @@ function DeadLink({ message }: { message: string }) {
 
 function OtpGate({
   token,
+  member,
   stakeholderName,
   channel,
   onUnlocked,
 }: {
   token: string;
+  member: string | null;
   stakeholderName: string;
   channel: 'email' | null;
   onUnlocked: (unlock: string) => void;
@@ -192,6 +242,7 @@ function OtpGate({
         `/api/public/deal-share/${encodeURIComponent(token)}/otp`,
         {
           method: 'POST',
+          headers: accessHeaders(null, member),
         }
       );
       const json = await response.json().catch(() => null);
@@ -213,7 +264,10 @@ function OtpGate({
         `/api/public/deal-share/${encodeURIComponent(token)}/otp/verify`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...accessHeaders(null, member),
+          },
           body: JSON.stringify({ code }),
         }
       );
@@ -294,6 +348,7 @@ function PortalBody({
   view,
   expiresAt,
   unlock,
+  member,
   acknowledgements,
   highlight,
 }: {
@@ -301,6 +356,7 @@ function PortalBody({
   view: ExternalPortalView;
   expiresAt: string;
   unlock: string | null;
+  member: string | null;
   acknowledgements: Acknowledgement[];
   highlight: string | null;
 }) {
@@ -322,22 +378,36 @@ function PortalBody({
         </p>
       </header>
 
+      {member && (
+        <p className="rounded-lg border border-slate-800 bg-slate-900/60 px-4 py-3 text-sm text-slate-300">
+          You are viewing {view.stakeholder.name}&apos;s link as a team member.
+          Your opens are recorded as your team&apos;s.
+        </p>
+      )}
+
       {view.deal.updates.length > 0 && (
         <UpdatesSection
           token={token}
           updates={view.deal.updates}
           acknowledgements={acknowledgements}
           unlock={unlock}
+          memberOf={member ? view.stakeholder.name : null}
           highlight={highlight}
         />
       )}
-      <DealSection token={token} deal={view.deal} unlock={unlock} />
+      <DealSection
+        token={token}
+        deal={view.deal}
+        unlock={unlock}
+        member={member}
+      />
       {view.bundle.map((sibling) => (
         <DealSection
           key={sibling.id}
           token={token}
           deal={sibling}
           unlock={unlock}
+          member={member}
           sibling
         />
       ))}
@@ -350,12 +420,14 @@ function UpdatesSection({
   updates,
   acknowledgements,
   unlock,
+  memberOf,
   highlight,
 }: {
   token: string;
   updates: ExternalUpdateView[];
   acknowledgements: Acknowledgement[];
   unlock: string | null;
+  memberOf: string | null;
   highlight: string | null;
 }) {
   const queryClient = useQueryClient();
@@ -447,6 +519,10 @@ function UpdatesSection({
                     Acknowledged{' '}
                     {new Date(mine.acknowledged_at).toLocaleDateString()}
                   </p>
+                ) : memberOf ? (
+                  <p className="text-xs text-slate-400">
+                    Waiting for {memberOf} to acknowledge
+                  </p>
                 ) : (
                   <Button
                     size="sm"
@@ -479,19 +555,25 @@ function DealSection({
   token,
   deal,
   unlock,
+  member,
   sibling = false,
 }: {
   token: string;
   deal: ExternalDealView;
   unlock: string | null;
+  member: string | null;
   sibling?: boolean;
 }) {
   const pct =
     deal.progress.total > 0
       ? Math.round((deal.progress.done / deal.progress.total) * 100)
       : 0;
+  const docAccess = new URLSearchParams({
+    ...(unlock ? { unlock } : {}),
+    ...(member ? { [MEMBER_VIEW_PARAM]: member } : {}),
+  }).toString();
   const docUrl = (id: string) =>
-    `/api/public/deal-share/${encodeURIComponent(token)}/documents/${id}${unlock ? `?unlock=${encodeURIComponent(unlock)}` : ''}`;
+    `/api/public/deal-share/${encodeURIComponent(token)}/documents/${id}${docAccess ? `?${docAccess}` : ''}`;
 
   return (
     <section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
