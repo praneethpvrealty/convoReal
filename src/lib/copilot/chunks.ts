@@ -617,6 +617,22 @@ export const CHUNKS: KnowledgeChunk[] = [
     keywords: ['new deal', 'close deal', 'brokerage'],
   },
   {
+    id: 'howto.brokerage-invoice',
+    route: '/deals',
+    title: 'Raising a brokerage invoice',
+    kind: 'howto',
+    body: 'ConvoReal makes brokerage invoices. Open the deal, then Invoices → New invoice: it fills in the customer, property, brokerage and GST, and takes a discount. Check the draft, issue it to number it, then download the PDF or send it on WhatsApp. Live Helper prepares the draft too: say who it is for, the property, the sale value and the brokerage.',
+    keywords: [
+      'raise invoice',
+      'create invoice',
+      'generate invoice',
+      'commission invoice',
+      'gst invoice',
+      'bill customer',
+      'invoice pdf',
+    ],
+  },
+  {
     id: 'howto.topup-credits',
     route: '/settings',
     title: 'Buying credits',

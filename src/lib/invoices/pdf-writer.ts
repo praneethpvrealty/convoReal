@@ -57,7 +57,11 @@ export interface TextOptions {
   align?: Align;
   /** 0 is black, 1 is white. */
   gray?: number;
+  color?: PdfColor;
 }
+
+/** Red, green and blue, each from 0 to 1. */
+export type PdfColor = readonly [number, number, number];
 
 /**
  * Collects drawing operations for one page.
@@ -85,7 +89,7 @@ export class PdfPage {
 
     const gray = options.gray ?? 0;
     this.ops.push(
-      `q ${gray} g BT /${font === 'bold' ? 'F2' : 'F1'} ${size} Tf ` +
+      `q ${options.color ? `${options.color.join(' ')} rg` : `${gray} g`} BT /${font === 'bold' ? 'F2' : 'F1'} ${size} Tf ` +
         `${round(drawX)} ${round(y)} Td (${escapePdfText(content)}) Tj ET Q`
     );
     return this;
@@ -98,10 +102,10 @@ export class PdfPage {
     x2: number,
     y2: number,
     width = 0.5,
-    gray = 0
+    ink: number | PdfColor = 0
   ): this {
     this.ops.push(
-      `q ${gray} G ${width} w ${round(x1)} ${round(y1)} m ${round(x2)} ${round(y2)} l S Q`
+      `q ${typeof ink === 'number' ? `${ink} G` : `${ink.join(' ')} RG`} ${width} w ${round(x1)} ${round(y1)} m ${round(x2)} ${round(y2)} l S Q`
     );
     return this;
   }
@@ -127,10 +131,10 @@ export class PdfPage {
     y: number,
     width: number,
     height: number,
-    gray = 0.92
+    ink: number | PdfColor = 0.92
   ): this {
     this.ops.push(
-      `q ${gray} g ${round(x)} ${round(y)} ${round(width)} ${round(height)} re f Q`
+      `q ${typeof ink === 'number' ? `${ink} g` : `${ink.join(' ')} rg`} ${round(x)} ${round(y)} ${round(width)} ${round(height)} re f Q`
     );
     return this;
   }

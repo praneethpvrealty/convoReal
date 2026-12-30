@@ -12,7 +12,7 @@
  * a database, and produces exactly what mobile shows.
  */
 
-import { brokerageShare, type BrokerageType } from '@/lib/pipelines/brokerage';
+import type { BrokerageType } from '@/lib/pipelines/brokerage';
 
 import { financialYearFor, toDateOnly } from './financial-year';
 import {
@@ -22,14 +22,17 @@ import {
   stateNameForCode,
   taxableTotal,
 } from './gst';
+import { basisAmount, withInvoiceDiscount } from './line-items';
 import { amountInWordsIndian } from './words';
-import type {
-  ExtractedDocumentFields,
-  InvoiceBillTo,
-  InvoiceIssuer,
-  InvoiceLineItem,
-  InvoiceSettings,
-  InvoiceSide,
+import {
+  INVOICE_LAYOUT,
+  type ExtractedDocumentFields,
+  type InvoiceBasis,
+  type InvoiceBillTo,
+  type InvoiceIssuer,
+  type InvoiceLineItem,
+  type InvoiceSettings,
+  type InvoiceSide,
 } from './types';
 
 export interface PrefillDeal {
@@ -88,6 +91,11 @@ export interface PrefillInput {
   side?: InvoiceSide;
   sharePercent?: number;
   invoiceDate?: string | Date;
+  /** Figures agreed for this invoice, in place of the deal's. */
+  basis?: InvoiceBasis;
+  /** The property in the member's own words, in place of the listing's. */
+  subject?: string;
+  discount?: number;
 }
 
 export interface PrefilledInvoice {
@@ -173,7 +181,8 @@ export function buildParticulars(
   settings: InvoiceSettings,
   property: PrefillProperty | null | undefined,
   side: InvoiceSide,
-  deal?: PrefillDeal | null
+  deal?: PrefillDeal | null,
+  stated?: string
 ): string[] {
   const lines: string[] = [
     clean(settings.default_particulars) || 'Real Estate Brokerage Services',
@@ -181,20 +190,23 @@ export function buildParticulars(
 
   const verb = side === 'seller' ? 'Sale' : 'Purchase';
   const unit = clean(property?.unit_no);
-  const subject = unit
-    ? `Property No. ${unit}`
-    : clean(property?.title) || clean(deal?.title);
+  const named = clean(stated);
+  const subject = named
+    ? named
+    : unit
+      ? `Property No. ${unit}`
+      : clean(property?.title) || clean(deal?.title);
   if (subject) lines.push(`${verb} of ${subject}`);
 
   const location = clean(property?.location);
-  if (location) lines.push(location);
+  if (location && !named) lines.push(location);
 
   // The property's own state, falling back to the account's only when
   // the property does not record one. Printing the supplier's state
   // under a property in another state states the wrong thing, and this
   // line is the address a buyer checks against their sale deed.
   const city = clean(property?.city);
-  if (city) {
+  if (city && !named.toLowerCase().includes(city.toLowerCase())) {
     const pincode = extractPincode(property?.location, property?.title);
     const stateName = clean(property?.state) || clean(settings.state_name);
     const tail = [city, stateName].filter(Boolean).join(', ');
@@ -236,6 +248,14 @@ export function suggestSide(
   return 'buyer';
 }
 
+function dealBasis(deal: PrefillDeal): InvoiceBasis {
+  return {
+    type: deal.brokerage_type ?? 'percentage',
+    deal_value: Number(deal.value) || 0,
+    brokerage: Number(deal.brokerage_value) || 0,
+  };
+}
+
 export function buildPrefill(input: PrefillInput): PrefilledInvoice {
   const { settings, deal, property, contact, previousInvoice, extracted } =
     input;
@@ -253,23 +273,26 @@ export function buildPrefill(input: PrefillInput): PrefilledInvoice {
     input.sharePercent ??
     (remaining > 0 ? Math.min(preferred, remaining) : preferred);
 
-  const amount = brokerageShare(
-    {
-      dealValue: deal.value,
-      type: deal.brokerage_type ?? 'percentage',
-      value: deal.brokerage_value,
-    },
-    sharePercent
-  );
+  const basis = input.basis ?? dealBasis(deal);
 
-  const lineItems: InvoiceLineItem[] = [
-    {
-      sl_no: 1,
-      sac: clean(settings.default_sac) || '997212',
-      particulars: buildParticulars(settings, property, side, deal),
-      taxable_value: amount,
-    },
-  ];
+  const lineItems = withInvoiceDiscount(
+    [
+      {
+        sl_no: 1,
+        sac: clean(settings.default_sac) || '997212',
+        particulars: buildParticulars(
+          settings,
+          property,
+          side,
+          deal,
+          input.subject
+        ),
+        taxable_value: basisAmount(basis, sharePercent),
+        basis,
+      },
+    ],
+    input.discount ?? 0
+  );
 
   // The customer's address is the one thing an invoice needs that a CRM
   // contact has never held. It comes, in order of confidence: from the
@@ -336,6 +359,7 @@ export function buildPrefill(input: PrefillInput): PrefilledInvoice {
     signatory_label: settings.signatory_label,
     gst_note: settings.gst_note,
     terms: settings.terms,
+    layout: INVOICE_LAYOUT,
   };
 
   return {
@@ -369,7 +393,8 @@ export function buildPrefill(input: PrefillInput): PrefilledInvoice {
  * — which is exactly the kind of disagreement between a stated rate and
  * a charged figure that a customer disputes.
  *
- * Only the first line is derived from the deal; anything an agent added
+ * Figures agreed for this one invoice are its own basis and win over the
+ * deal's. Only the first line is derived; anything an agent added
  * below it (out-of-pocket costs, advertising) is theirs and is left
  * alone.
  */
@@ -378,20 +403,16 @@ export function repriceBrokerageLine(
   deal: PrefillDeal | null | undefined,
   sharePercent: number
 ): InvoiceLineItem[] {
-  if (!deal || !lineItems?.length) return lineItems ?? [];
+  if (!lineItems?.length) return lineItems ?? [];
+  const stated = lineItems[0].basis?.stated ? lineItems[0].basis : null;
+  const basis = stated ?? (deal ? dealBasis(deal) : null);
+  if (!basis) return lineItems;
 
-  const amount = brokerageShare(
-    {
-      dealValue: deal.value,
-      type: deal.brokerage_type ?? 'percentage',
-      value: deal.brokerage_value,
-    },
-    sharePercent
-  );
+  const amount = basisAmount(basis, sharePercent);
   if (amount <= 0) return lineItems;
 
   return lineItems.map((item, index) =>
-    index === 0 ? { ...item, taxable_value: amount } : item
+    index === 0 ? { ...item, taxable_value: amount, basis } : item
   );
 }
 

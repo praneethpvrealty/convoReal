@@ -223,6 +223,15 @@ function whyLeftOut(
   return null;
 }
 
+/** Why someone picked earlier must not be messaged now, or null. */
+export function liveLeftOutReason(
+  person: LivePerson,
+  source: LivePersonSource = { strength: 'strong', reason: '' }
+): string | null {
+  const why = whyLeftOut(person, source, null, true);
+  return why && why !== 'role' ? LEFT_OUT_WORDS[why][0] : null;
+}
+
 function joinWords(parts: string[]): string {
   return parts.length > 1
     ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`

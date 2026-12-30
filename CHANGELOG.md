@@ -17,15 +17,49 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 30 December 2026
+
+- **Live Helper can prepare an invoice.** Say who it is for, the property, the
+  sale value and your brokerage, for example "Raise an invoice to Ravi for site
+  number 7, Lake Road, 1% of 8 Cr". The Helper shows the brokerage, GST and total,
+  and Create draft invoice opens the draft on its deal. The property does not have
+  to be in your inventory. Nothing is issued or sent until you do it. Works on web
+  and mobile.
+
+- **You can find a listing by its site or unit number.** Searches such as "site
+  number 27 HBR Layout" now look at the number, both in the Helper and in Inventory,
+  and the Helper says so when no listing has it.
+
+- **Invoices have a new design and a discount.** New invoices show the property
+  value, the brokerage rate and any discount on its own line, taken off before
+  GST. Add the discount while editing a draft. Invoices you have already issued
+  stay exactly as they are.
+
 #### 29 December 2026
 
 - **See everyone a property was shared with.** Each property now has a Shared
-  With list, on web and mobile, with each contact's number, the channel and when
-  it was last sent. It includes people who are not in Matching Contacts.
+  With list, on web and mobile, with each contact's number and when it was last
+  sent. It includes people who are not in Matching Contacts.
 
 - **Owner & Buyer contacts now appear in Matching Contacts.** They were left out
   of a property's ranked buyers and its match count, even with a requirement on
   file. They show under Buyers.
+
+- **Pulse and enquiries now show who passed a listing on.** When someone opens
+  the link you sent them and taps Share on a listing, the new link remembers
+  them. Whoever opens it shows in Pulse as a guest via that person's link, and
+  an enquiry names them as the referrer. If they are an agent, their guest's
+  enquiry waits for their approval, as it already did for a forwarded link. The
+  link never carries their identity or access to a private address.
+
+- **Your last 5 live Helper results now stay after a restart.** The clock button
+  on the live Helper is always there and opens them on your phone and on the web,
+  with today's names and details. Only you can see them, they are deleted after
+  30 days, and Clear history removes them sooner. The privacy policy says so.
+- **Matching contacts now show right under the search box when you edit an event
+  on your phone.** The new contact form sat between them and pushed them down.
+  It is now a section below the matches that you open and close. The same goes
+  for a new event and a deal, and the search says when nobody matches.
 
 - **You can now send a failed broadcast message from your personal WhatsApp on
   the broadcast itself.** Next to Retry failed, Send from personal WhatsApp lists
@@ -43,6 +77,11 @@ than a written entry. Newest first.
   the inbox or AI credits in More to see credits used and the share each AI
   feature took, for this month, the last 30 days or the last 3 months. The web
   chart now names every feature and says when it could not load.
+
+- **Retry failed on a broadcast now sends the whole message.** It used to send
+  the template without the name and text that fill it, so WhatsApp refused it.
+  A retry now goes out the way the broadcast first did, with its header image
+  and the contact's language, and leaves out anyone who has since sent STOP.
 
 - **Names written in decorative letters show proper initials.** An avatar for
   𝓢𝓱𝓸𝓫𝓱𝓪𝓻𝓪𝓳 𝓟𝓸𝓸𝓳𝓪𝓻𝔂 read as two question marks; it now reads SP.

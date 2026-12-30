@@ -609,6 +609,9 @@ contact_id)`.
   call. `ai_key_daily_usage(days)` aggregates calls, failures and tokens
   per Asia/Kolkata day, key label, model and feature (service role only).
   A daily job deletes entries over 30 days old, so it reaches no further.
+- `copilot_live_results` (20261229124300): the last five Helper Live results
+  of a member in an account, deleted after 30 days by the same job. The member
+  reads their own; only the service role writes. Personal to the login.
 
 ### Group L: Connected apps (migration 20261211064744)
 

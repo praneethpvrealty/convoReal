@@ -4281,6 +4281,19 @@ describe('[SHR-003] the web modules the mobile bundle runs are dependency-free',
   });
 });
 
+describe('mobile updates', () => {
+  it('publishes each platform on its own, since "all" also exports the web app and fails', () => {
+    const workflow = readFileSync(
+      join(process.cwd(), '.github/workflows/eas-update.yml'),
+      'utf8'
+    );
+    expect(workflow).toContain(
+      'echo "$channel $platform" >> "$RUNNER_TEMP/publish-targets"'
+    );
+    expect(workflow).not.toMatch(/\$channel all"/);
+  });
+});
+
 describe('contact language is one tap from the record on both surfaces', () => {
   it('[ALS-002] the mobile program reaches no server-only web subtree', () => {
     // Mobile type-checks every web module reachable from its @shared/
@@ -6200,6 +6213,43 @@ describe('broadcast send list can be edited by name', () => {
     expect(webPage).toContain('setEditedContactIds(contactIds)');
   });
 
+  it('[INV-011] both invoice editors take a discount and leave the sums to the server', () => {
+    for (const path of [
+      'src/components/deals/invoice-editor.tsx',
+      'mobile/components/invoice-editor-sheet.tsx',
+    ]) {
+      const editor = readFileSync(join(process.cwd(), path), 'utf8');
+      expect(editor, path).toContain('invoiceDiscount(invoice.line_items)');
+      expect(editor, path).toContain('discount: Number(discount) || 0');
+    }
+  });
+
+  it('[CPL-051] both apps open the saved Helper results and never keep them on the device', () => {
+    for (const [hook, live] of [
+      [
+        mobileSource('lib/use-live-results.ts'),
+        mobileSource('components/copilot-live.tsx'),
+      ],
+      [
+        webSource('components/copilot/use-live-results.ts'),
+        webSource('components/copilot/copilot-live.tsx'),
+      ],
+    ]) {
+      expect(hook).toContain('LIVE_HISTORY_PATH');
+      expect(hook).toContain("method: 'DELETE'");
+      expect(hook).toContain('mergeLiveResults(session, data ?? [])');
+      expect(live).toContain('{LIVE_HISTORY_EMPTY}');
+      expect(live).toContain('{LIVE_HISTORY_CLEAR}');
+      expect(live).toContain('id: event.id,');
+    }
+    expect(mobileSource('lib/query.ts')).toContain(
+      'query.queryKey[0] !== LIVE_HISTORY_QUERY'
+    );
+    expect(webSource('lib/query/cache-persistence.ts')).not.toContain(
+      'copilot-live-history'
+    );
+  });
+
   it('[BRC-006] both broadcast screens offer sending from personal WhatsApp beside Retry failed', () => {
     for (const [screen, view] of [
       [
@@ -6787,7 +6837,7 @@ describe('[UIX-007] Broadcasts and Deals show the same information and actions o
       'app/api/broadcasts/[id]/retry-failed/route.ts'
     );
     expect(retryRoute).toContain("requireRole('agent')");
-    expect(retryRoute).toContain("request.headers.get('authorization')");
+    expect(retryRoute).toContain('await dispatchBroadcast(');
 
     expect(mobileSource('app/(app)/broadcasts.tsx')).toContain(
       '<Stat label="Replied" value={broadcast.replied_count} />'
@@ -8144,6 +8194,27 @@ describe('[CTM-023] every contact search offers a quick add on both surfaces', (
     ]) {
       expect(mobileSource(path), path).toContain('<QuickAddContact');
     }
+  });
+
+  it('mobile event and deal screens list the matches before the new contact section', () => {
+    for (const [path, matches] of [
+      [
+        'app/(app)/(tabs)/calendar.tsx',
+        'contactOptionsQuery.data?.contacts ??',
+      ],
+      ['app/(app)/appointment-new.tsx', '{(contactOptions ?? [])'],
+      ['app/(app)/deal-edit.tsx', '{(contactOptions ?? [])'],
+    ]) {
+      const source = mobileSource(path);
+      const list = source.indexOf(matches);
+      expect(list, path).toBeGreaterThan(-1);
+      expect(source.indexOf('<QuickAddContact'), path).toBeGreaterThan(list);
+    }
+  });
+
+  it('the new contact section opens and closes from its own heading on both', () => {
+    expect(webQuickAdd).toContain('aria-label="Close new contact"');
+    expect(mobileQuickAdd).toContain('accessibilityLabel="Close new contact"');
   });
 
   it('a quick-added property owner is saved as an Owner on both', () => {

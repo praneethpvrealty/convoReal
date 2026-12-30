@@ -118,3 +118,62 @@ describe('app.convoreal.com', () => {
     expect((await rules())[0].has?.[0].value).toBe('app\\.convoreal\\.com');
   });
 });
+
+it('serves association files on apex', async () => {
+  for (const fromDomain of [undefined, 'old-brand.example']) {
+    if (fromDomain) process.env.REDIRECT_FROM_DOMAIN = fromDomain;
+    const host = 'convoreal\\.com';
+    const candidates = await rules();
+    const rule = candidates.find((r) => {
+      return r.has?.some((h) => h.type === 'host' && h.value === host);
+    })!;
+    expect(rule).toBeDefined();
+    expect(rule.destination).toBe('https://www.convoreal.com/:path');
+    expect(rule.permanent).toBe(true);
+    expect(redirects(rule, '/')).toBe(true);
+    expect(redirects(rule, '/login')).toBe(true);
+    expect(redirects(rule, '/api/leads/email-webhook')).toBe(true);
+    expect(redirects(rule, '/.well-knownish')).toBe(true);
+    expect(redirects(rule, '/.well-known/security.txt')).toBe(true);
+    const applePath = '/.well-known/apple-app-site-association';
+    const androidPath = '/.well-known/assetlinks.json';
+    expect(redirects(rule, applePath)).toBe(false);
+    expect(redirects(rule, androidPath)).toBe(false);
+  }
+});
+
+it('keeps the apex HSTS policy off the subdomains', async () => {
+  const headers = (await nextConfig.headers!()) as Array<{
+    source: string;
+    has?: Condition[];
+    headers: Array<{ key: string; value: string }>;
+  }>;
+  const hstsFor = (host: string) =>
+    headers
+      .filter(
+        (rule) =>
+          !rule.has ||
+          rule.has.every(
+            (c) => c.type === 'host' && new RegExp(`^${c.value}$`).test(host)
+          )
+      )
+      .flatMap((rule) =>
+        rule.headers
+          .filter((h) => h.key === 'Strict-Transport-Security')
+          .map((h) => ({ source: rule.source, value: h.value }))
+      )
+      .at(-1);
+
+  expect(hstsFor('convoreal.com')).toEqual({
+    source: '/:path*',
+    value: 'max-age=63072000',
+  });
+  for (const host of [
+    'www.convoreal.com',
+    'app.convoreal.com',
+    'evilconvoreal.com',
+  ])
+    expect(hstsFor(host)?.value).toBe(
+      'max-age=63072000; includeSubDomains; preload'
+    );
+});

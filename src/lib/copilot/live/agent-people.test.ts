@@ -135,6 +135,7 @@ async function run(replies: unknown[], over: Partial<LiveAgentInput>) {
     delivery: vi.fn(async () => new Map()),
     sent: vi.fn(async () => ({ broadcasts: [], people: [], partial: false })),
     offer: vi.fn(async () => null),
+    invoice: vi.fn(async () => ({ error: 'not set up' })),
     chats: vi.fn(async () => new Map<string, string>()),
     helper: vi.fn(async () => ({ reply: 'from the helper' })),
     ...over,

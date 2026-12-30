@@ -54,6 +54,25 @@ export interface LiveShare {
   navigateTo: string;
 }
 
+/** An invoice worked out for review. Nothing exists until the member taps
+ *  the button, and the server works it out again then. */
+export interface LiveInvoice {
+  contactId: string;
+  propertyId?: string;
+  dealId?: string;
+  /** The property in the member's words, printed on the invoice. */
+  property?: string;
+  value?: number;
+  percent?: number;
+  /** A fixed brokerage, in place of a percentage. */
+  amount?: number;
+  side?: 'buyer' | 'seller';
+  discount?: number;
+  /** The share of the deal's brokerage on the card, so pressing twice
+   *  bills the same amount. */
+  share?: number;
+}
+
 /** The record the member tapped when a result asked which one they meant. */
 export interface LivePicked {
   entity: string;
@@ -71,6 +90,7 @@ export interface LiveResult {
   followUp?: LiveFollowUp;
   /** Opens the Share screen at once; nothing is sent from the card. */
   share?: LiveShare;
+  invoice?: LiveInvoice;
   /** The broadcast the card is about, so "send it from my WhatsApp" is a
    *  follow-up on it even when nobody on the card can be messaged. */
   about?: LivePicked;
@@ -87,7 +107,7 @@ export type LiveEvent =
   | { type: 'task'; title: string }
   | { type: 'status'; text: string }
   | { type: 'navigate'; navigateTo: string; label: string }
-  | { type: 'result'; result: LiveResult }
+  | { type: 'result'; result: LiveResult; id?: string; at?: string }
   | { type: 'answer'; answer: LiveAnswer }
   | { type: 'error'; message: string }
   | { type: 'done' };

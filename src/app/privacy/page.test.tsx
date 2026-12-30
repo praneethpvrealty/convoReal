@@ -152,6 +152,8 @@ describe('[ACC-045] what the privacy page says about search, the Helper and AI',
     'they stay after it is deleted',
     'We also record when you use the Helper',
     'We delete each entry after 30 days',
+    'We save the last 5 results the live Helper showed you',
+    'We delete each one after 30 days, or when you press Clear history',
   ])('says: %s', (phrase) => {
     expect(ai).toContain(phrase);
   });
@@ -169,6 +171,26 @@ describe('[ACC-045] what the privacy page says about search, the Helper and AI',
       'export const AI_CALL_LOG_DAYS = 30;'
     );
     expect(read('vercel.json')).toContain('/api/cron/ai-call-log-cleanup');
+  });
+
+  it('matches how many Helper results are kept, for how long, and that they go with the login', () => {
+    expect(read('src/lib/copilot/live/results.ts')).toContain(
+      'export const LIVE_RESULT_HISTORY = 5;'
+    );
+    expect(read('src/lib/copilot/live/saved-results.ts')).toContain(
+      'export const LIVE_RESULT_DAYS = 30;'
+    );
+    const sql = read(
+      'supabase/migrations/20261229124300_copilot_live_results.sql'
+    );
+    expect(sql).toMatch(
+      /account_id UUID NOT NULL REFERENCES public\.accounts\(id\) ON DELETE CASCADE/
+    );
+    expect(sql).toMatch(
+      /user_id UUID NOT NULL REFERENCES auth\.users\(id\) ON DELETE CASCADE/
+    );
+    expect(sql).toContain('user_id = (SELECT auth.uid())');
+    expect(sql).not.toMatch(/FOR (?:ALL|INSERT|UPDATE|DELETE)\b/);
   });
 
   it('matches what is saved of a Helper recording', () => {

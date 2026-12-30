@@ -64,7 +64,7 @@ account too.
   (the only one an unverified login can open) and Den settings.
 
 **Before either endpoint works in production, apply
-`supabase/migrations/168_account_deletion_fk_fixes.sql`.** Two columns
+`supabase/migrations/240_account_deletion_fk_fixes.sql`.** Two columns
 referenced `auth.users` in ways that make deleting a user impossible
 (`contact_merge_log.merged_by` is NOT NULL with no ON DELETE action;
 `marketplace_items.created_by` is NOT NULL with ON DELETE SET NULL).
@@ -102,7 +102,7 @@ web later is a UI-only change.
 ### 1. Apply the deletion migration
 
 ```
-supabase/migrations/168_account_deletion_fk_fixes.sql
+supabase/migrations/240_account_deletion_fk_fixes.sql
 ```
 
 Run it in the Supabase SQL Editor against the production project before

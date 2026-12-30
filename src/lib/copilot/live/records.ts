@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { splitUnitNumber, unitNumberFilter } from '../../inventory/unit-number';
 import {
   liveEntity,
   type LiveEntity,
@@ -10,6 +11,7 @@ export const LIVE_RECORD_LIMIT = 25;
 const TEXT_MATCH_LIMIT = 100;
 export const LIVE_ID_LIMIT = 100;
 const MAX_TERMS = 6;
+const NUMBERED_LIMIT = 300;
 
 export interface LiveRecordQuery {
   entity: string;
@@ -38,6 +40,8 @@ export interface LiveRecordResult {
   ignored: string[];
   /** More records matched the words than were filtered or sorted. */
   partial: boolean;
+  /** No listing carries the site or unit number that was asked for. */
+  missingUnit?: string;
 }
 
 interface RecordContext {
@@ -182,7 +186,58 @@ function toRecord(
   };
 }
 
+const NUMBERED_COLUMNS =
+  'id, title, property_code, project, location, sublocality, city, type, listing_type, status, tags_text';
+
+/** Listings that carry a site or unit number and every other word asked for. */
+async function numberedListingIds(
+  ctx: RecordContext,
+  unit: string,
+  rest: string
+): Promise<string[]> {
+  const { data, error } = await ctx.supabase
+    .from('properties')
+    .select(NUMBERED_COLUMNS)
+    .eq('account_id', ctx.accountId)
+    .or(unitNumberFilter(unit))
+    .order('updated_at', { ascending: false })
+    .limit(NUMBERED_LIMIT);
+  if (error) throw new Error(error.message);
+  const plain = (value: string) => value.toLowerCase().replace(/\./g, '');
+  const words = liveSearchTerms(rest).map(plain);
+  return ((data ?? []) as unknown as LiveRow[])
+    .filter((row) => {
+      const said = plain(
+        Object.entries(row)
+          .filter(([key]) => key !== 'id')
+          .map(([, value]) => String(value ?? ''))
+          .join(' ')
+      );
+      return words.every((word) => said.includes(word));
+    })
+    .map((row) => String(row.id))
+    .slice(0, LIVE_ID_LIMIT);
+}
+
 export async function findLiveRecords(
+  ctx: RecordContext,
+  input: LiveRecordQuery
+): Promise<LiveRecordResult | { error: string }> {
+  const numbered =
+    liveEntity(input.entity)?.key === 'properties' && !input.ids
+      ? splitUnitNumber(input.text)
+      : null;
+  if (!numbered) return readRecords(ctx, input);
+  const ids = await numberedListingIds(ctx, numbered.unit, numbered.rest);
+  const found = ids.length
+    ? await readRecords(ctx, { ...input, text: undefined, ids })
+    : null;
+  if (found && ('error' in found || found.records.length)) return found;
+  const worded = await readRecords(ctx, input);
+  return 'error' in worded ? worded : { ...worded, missingUnit: numbered.unit };
+}
+
+async function readRecords(
   ctx: RecordContext,
   input: LiveRecordQuery
 ): Promise<LiveRecordResult | { error: string }> {

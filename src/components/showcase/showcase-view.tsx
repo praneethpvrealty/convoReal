@@ -252,6 +252,11 @@ interface ShowcaseViewProps {
   /** Contact id from per-contact share links (?v=…) — Showcase Pulse
    *  attribution only, never filters the catalog. */
   visitorRef?: string;
+  /** Sealed forwarder token (?via=…), already verified server-side: this
+   *  visit came through a link that contact shared on. */
+  arrivedVia?: string;
+  /** The token the Share button puts on the link it hands out. */
+  shareVia?: string;
   /** Share-instance token from generic shares (?s=…) — labels which
    *  share a visit came from in Pulse. */
   shareId?: string;
@@ -327,6 +332,8 @@ export function ShowcaseView({
   agentAudience = false,
   initialOnboardOffer = false,
   visitorRef,
+  arrivedVia,
+  shareVia,
   shareId,
   initialIds,
   shareGrantToken,
@@ -428,7 +435,8 @@ export function ShowcaseView({
       accountId,
       visitorRef,
       shareId,
-      sellerPageSlug
+      sellerPageSlug,
+      arrivedVia
     );
     trackerRef.current.track(
       'open',
@@ -1021,6 +1029,7 @@ export function ShowcaseView({
     const shared =
       arrivedOnSharedLink({
         visitorRef,
+        arrivedVia,
         shareId,
         shareGrantToken,
         referredByLink,
@@ -1031,6 +1040,7 @@ export function ShowcaseView({
   }, [
     accountId,
     visitorRef,
+    arrivedVia,
     shareId,
     shareGrantToken,
     referredByLink,
@@ -1287,7 +1297,8 @@ export function ShowcaseView({
       property.listing_type
     );
     if (statusLine) message += ` ${statusLine}`;
-    if (visitorRef) message += enquiryRefSuffix(getShowcaseSessionKey());
+    if (visitorRef || arrivedVia)
+      message += enquiryRefSuffix(getShowcaseSessionKey());
 
     const cleanPhone =
       enquiryWhatsAppPhone(property).replace(/\D/g, '') || '919876543210';
@@ -1827,6 +1838,7 @@ export function ShowcaseView({
             requester_phone: phone,
             account_id: accountId,
             via_contact_id: visitorRef || undefined,
+            via_token: arrivedVia,
             via_share_id: shareId || undefined,
           }),
         }
@@ -2287,6 +2299,7 @@ export function ShowcaseView({
     if (refParam) {
       url.searchParams.set('ref', refParam);
     }
+    if (shareVia) url.searchParams.set('via', shareVia);
     return url.toString();
   };
 
@@ -3458,6 +3471,7 @@ export function ShowcaseView({
           visitorName={visitorName}
           visitorPhone={visitorPhone}
           visitorRef={visitorRef}
+          arrivedVia={arrivedVia}
           shareId={shareId}
           onSaveVisitorInfo={saveVisitorInfo}
           onClose={closePropertyModal}
