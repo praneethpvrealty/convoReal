@@ -17,6 +17,30 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 30 December 2026
+
+- **You can archive enquiries in Showcase Pulse.** Archive one you have dealt with,
+  or clear everything with no activity for 30 days in one step; requests still
+  awaiting approval stay. Archived ones move to their own list, where you can restore
+  them, and one returns by itself if the visitor does something new. Works on web and
+  mobile. **Migration required:** `20261230141715_pulse_enquiry_archive.sql`.
+
+- **Live Helper can prepare an invoice.** Say who it is for, the property, the
+  sale value and your brokerage, for example "Raise an invoice to Ravi for site
+  number 7, Lake Road, 1% of 8 Cr". The Helper shows the brokerage, GST and total,
+  and Create draft invoice opens the draft on its deal. The property does not have
+  to be in your inventory. Nothing is issued or sent until you do it. Works on web
+  and mobile.
+
+- **You can find a listing by its site or unit number.** Searches such as "site
+  number 27 HBR Layout" now look at the number, both in the Helper and in Inventory,
+  and the Helper says so when no listing has it.
+
+- **Invoices have a new design and a discount.** New invoices show the property
+  value, the brokerage rate and any discount on its own line, taken off before
+  GST. Add the discount while editing a draft. Invoices you have already issued
+  stay exactly as they are.
+
 #### 29 December 2026
 
 - **Pulse and enquiries now show who passed a listing on.** When someone opens

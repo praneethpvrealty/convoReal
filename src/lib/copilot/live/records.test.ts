@@ -209,4 +209,37 @@ describe('Helper Live records', () => {
       'Bala',
     ]);
   });
+
+  it('[CPL-053] finds a listing by its site number and area', async () => {
+    const fake = fakeSupabase([
+      {
+        id: 'p1',
+        title: 'Corner plot',
+        unit_no: '27',
+        location: 'H.B.R. Layout',
+      },
+      { id: 'p2', title: 'Site No. 27', location: 'Whitefield' },
+    ]);
+    const result = await findLiveRecords(
+      { supabase: fake.client, accountId: 'acct-1' },
+      { entity: 'properties', text: 'site number 27 HBR Layout' }
+    );
+    if ('error' in result) throw new Error(result.error);
+    expect(fake.calls).toContainEqual(['in', 'id', ['p1']]);
+    expect(fake.calls).toContainEqual(['eq', 'account_id', 'acct-1']);
+    expect(fake.rpc).not.toHaveBeenCalled();
+    expect(result.missingUnit).toBeUndefined();
+  });
+
+  it('[CPL-053] says when no listing has that number', async () => {
+    const fake = fakeSupabase([
+      { id: 'p2', title: 'Site No. 28', location: 'Whitefield' },
+    ]);
+    const result = await findLiveRecords(
+      { supabase: fake.client, accountId: 'acct-1' },
+      { entity: 'properties', text: 'site number 27 HBR Layout' }
+    );
+    expect('error' in result ? null : result.missingUnit).toBe('27');
+    expect(fake.rpc).toHaveBeenCalled();
+  });
 });

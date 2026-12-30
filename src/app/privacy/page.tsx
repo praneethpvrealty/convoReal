@@ -308,9 +308,10 @@ export default function PrivacyPage() {
               <p id="helper-results">
                 We save the last 5 results the live Helper showed you, with what
                 you asked, so you can open them again. Only you can see them in
-                the app. A result can hold names and message text. We delete
-                each one after 30 days, or when you press Clear history, and all
-                of them if your login or the workspace is deleted.
+                the app. A result can hold names, message text and the amounts
+                of an invoice you asked for. We delete each one after 30 days,
+                or when you press Clear history, and all of them if your login
+                or the workspace is deleted.
               </p>
               <p id="ai-request-log">
                 We keep a log of AI requests to measure their cost and check and

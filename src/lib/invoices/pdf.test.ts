@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { hashInvoicePdf, invoiceFilename, renderInvoicePdf } from './pdf';
 import { formatIndianDigits, formatInvoiceAmount, toWinAnsi } from './pdf-text';
 import { textWidth, wrapText } from './pdf-fonts';
-import type { Invoice } from './types';
+import { withInvoiceDiscount } from './line-items';
+import { INVOICE_LAYOUT, type Invoice } from './types';
 
 /** The uploaded reference invoice, as it would sit in the database. */
 const REFERENCE: Invoice = {
@@ -401,5 +403,35 @@ describe('text measurement', () => {
   it('returns nothing for empty input', () => {
     expect(wrapText('', 'regular', 9, 100)).toEqual([]);
     expect(wrapText('   ', 'regular', 9, 100)).toEqual([]);
+  });
+});
+
+describe('the statement layout', () => {
+  const current: Invoice = {
+    ...REFERENCE,
+    issuer: { ...REFERENCE.issuer, layout: INVOICE_LAYOUT },
+    line_items: withInvoiceDiscount(REFERENCE.line_items, 7000),
+    taxable_total: 560000,
+    grand_total: 560000,
+  };
+
+  it('[INV-011] prints the discount and stays a sound one-page file', () => {
+    const pdf = renderInvoicePdf(current);
+    assertXrefIsSound(pdf);
+    const text = asLatin1(pdf);
+    expect(text).toContain('7,000.00');
+    expect(text).toContain('5,60,000.00');
+    expect(text.match(/\/Type \/Page\b/g)).toHaveLength(1);
+  });
+
+  it('[INV-011] leaves an invoice issued before it in its old layout', () => {
+    const old = asLatin1(renderInvoicePdf(REFERENCE));
+    const now = asLatin1(
+      renderInvoicePdf({ ...current, line_items: REFERENCE.line_items })
+    );
+    expect(old).not.toBe(now);
+    expect(
+      createHash('sha256').update(renderInvoicePdf(REFERENCE)).digest('hex')
+    ).toBe('ad7e53ee4b322f86ed4f536fdef130f6d3e626a4f1507bffe448cf6065cd49bd');
   });
 });
