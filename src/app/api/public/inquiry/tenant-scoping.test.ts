@@ -265,6 +265,7 @@ describe('seller page enquiries', () => {
   beforeEach(() => {
     fixtures.contacts = [
       { id: 'seller-1', account_id: VICTIM, seller_page_slug: 'bcdfghjkmn' },
+      { id: 'agent-contact', account_id: VICTIM },
       {
         id: 'seller-foreign',
         account_id: 'acc-other',

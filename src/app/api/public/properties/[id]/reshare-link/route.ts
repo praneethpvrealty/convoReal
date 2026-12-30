@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { loadMergedIdentity, mergeWinnerId } from '@/lib/contacts/merge-chain';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
@@ -99,12 +100,7 @@ export async function POST(
 
     // The parent is the attribution on the link they hold — it must
     // resolve within this account.
-    const { data: parent } = await admin
-      .from('contacts')
-      .select('id, phone')
-      .eq('id', via_contact_id)
-      .eq('account_id', account_id)
-      .maybeSingle();
+    const parent = await loadMergedIdentity(admin, account_id, via_contact_id);
     if (!parent) {
       return NextResponse.json(
         { error: 'This link cannot be re-shared' },
@@ -114,7 +110,11 @@ export async function POST(
 
     // Re-sharing to yourself: you already hold this link, so hand it
     // back rather than recording a hop to nowhere.
-    if (normalizePhoneWithCountryCode(parent.phone || '') === normalizedPhone) {
+    if (
+      parent.phones.some(
+        (phone) => normalizePhoneWithCountryCode(phone) === normalizedPhone
+      )
+    ) {
       return NextResponse.json({
         success: true,
         link: buildReshareUrl({
@@ -145,7 +145,9 @@ export async function POST(
       .eq('account_id', account_id)
       .eq('phone', normalizedPhone);
     if (existingContacts && existingContacts.length > 0) {
-      contactId = existingContacts[0].id;
+      contactId =
+        (await mergeWinnerId(admin, account_id, existingContacts[0].id)) ??
+        existingContacts[0].id;
     } else {
       const { data: newContact } = await admin
         .from('contacts')

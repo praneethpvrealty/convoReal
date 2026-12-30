@@ -12,6 +12,7 @@ const ratingsAndLinks = read(
   '20261230060080_merge_contact_ratings_and_buyer_links.sql'
 );
 const showcaseViews = read('20261230060090_merge_contact_showcase_views.sql');
+const referrals = read('20261230060095_merge_contact_referrals.sql');
 const backfill = read('20261230060100_move_records_of_merged_contacts.sql');
 
 describe('[PRP-107] moving a duplicate’s listing shares', () => {
@@ -183,6 +184,27 @@ describe('[PLS-024] page views of a merged contact', () => {
   it('is repeated for contacts merged earlier', () => {
     expect(backfill).toContain(
       'PERFORM merge_contact_showcase_views(r.account_id, r.alias_id, r.winner_id);'
+    );
+  });
+});
+
+describe('[PLS-025] referrals of a merged contact', () => {
+  it('only the service role can move them, within one account', () => {
+    expect(referrals).toContain('SECURITY INVOKER');
+    expect(referrals).toContain('RAISE EXCEPTION');
+    expect(referrals).toContain('FROM anon, authenticated;');
+    expect(referrals).toContain('TO service_role;');
+  });
+
+  it('decides no request and changes no deadline or reveal link', () => {
+    expect(referrals).not.toMatch(
+      /SET\s+(status|share_token|consent_deadline_at|consent_requested_at|approved_at|decided_at)/
+    );
+  });
+
+  it('is repeated for contacts merged earlier', () => {
+    expect(backfill).toContain(
+      'PERFORM merge_contact_referrals(r.account_id, r.alias_id, r.winner_id);'
     );
   });
 });

@@ -17,12 +17,13 @@
 // is reminded halfway), the guest is pointed back to the agent and
 // never reaches the contacts list.
 //
-// Only links shared with a contact classified as Agent go through
-// this. A buyer or owner who forwards a link is credited as the
+// Only links shared with a contact classified as Agent, or with one
+// since merged into another contact, go through this. A buyer or owner who forwards a link is credited as the
 // referrer and the enquiry is filed straight away.
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { loadMergedIdentity } from '@/lib/contacts/merge-chain';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import {
   loadTemplateForContact,
@@ -171,21 +172,16 @@ async function loadReferrer(
   contactId: string,
   requesterPhone: string
 ): Promise<ShowcaseReferrer | null> {
-  const { data } = await admin
-    .from('contacts')
-    .select('id, name, phone, classification')
-    .eq('id', contactId)
-    .eq('account_id', accountId)
-    .maybeSingle();
-  if (!data) return null;
-  if (data.phone && phonesMatch(data.phone as string, requesterPhone)) {
+  const contact = await loadMergedIdentity(admin, accountId, contactId);
+  if (!contact) return null;
+  if (contact.phones.some((phone) => phonesMatch(phone, requesterPhone))) {
     return null;
   }
   return {
-    contactId: data.id as string,
-    name: ((data.name as string) || '').trim() || 'An agent',
-    phone: (data.phone as string | null) ?? null,
-    isAgent: data.classification === 'Agent',
+    contactId: contact.id,
+    name: (contact.name || '').trim() || 'An agent',
+    phone: contact.phone,
+    isAgent: contact.isAgent,
   };
 }
 
@@ -885,20 +881,20 @@ export async function handleReferredEnquiryReply(args: {
   const retry = row.status === 'approved' && parsed.decision === 'approve';
   if (row.status !== 'pending' && !retry) return true;
 
-  const { data: via } = await args.admin
-    .from('contacts')
-    .select('id, name, phone, classification')
-    .eq('id', row.via_contact_id)
-    .eq('account_id', args.accountId)
-    .maybeSingle();
-  if (!via?.phone || !phonesMatch(via.phone as string, args.senderPhone)) {
+  // The ask may have gone to the number of a contact merged into them since.
+  const via = await loadMergedIdentity(
+    args.admin,
+    args.accountId,
+    row.via_contact_id
+  );
+  if (!via?.phones.some((phone) => phonesMatch(phone, args.senderPhone))) {
     return true;
   }
   const referrer: ShowcaseReferrer = {
-    contactId: via.id as string,
-    name: ((via.name as string) || '').trim() || 'An agent',
-    phone: via.phone as string,
-    isAgent: via.classification === 'Agent',
+    contactId: via.id,
+    name: (via.name || '').trim() || 'An agent',
+    phone: via.phone,
+    isAgent: via.isAgent,
   };
 
   const rows = await claimGuestRows(

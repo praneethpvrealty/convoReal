@@ -23,6 +23,7 @@ import {
   MAX_SHORTLIST_PROPERTIES,
   parseInquiryPropertyIds,
 } from '@/lib/showcase/shortlist';
+import { mergeWinnerId } from '@/lib/contacts/merge-chain';
 import { resolveSellerPage } from '@/lib/showcase/seller-page';
 import {
   buildGateLeadAlert,
@@ -209,8 +210,10 @@ export async function POST(request: Request) {
     ) {
       targetAgentUserId = shortlistProperties[0].user_id || systemUserId;
     }
-    let resolvedReferrerContactId =
-      sellerPage?.contactId || referrerContactId || null;
+    const linkReferrerId = sellerPage?.contactId || referrerContactId;
+    let resolvedReferrerContactId = linkReferrerId
+      ? await mergeWinnerId(admin, accountId, linkReferrerId)
+      : null;
 
     if (propertyId && !isShortlist) {
       const { data: propData } = await admin

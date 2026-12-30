@@ -11,6 +11,7 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { assignTagsToContact } from '@/app/api/leads/email-webhook/db-utils';
 import { sanitizeAreaList } from '@/lib/contacts/area-fragments';
+import { mergeWinnerId } from '@/lib/contacts/merge-chain';
 import { resolveSellerPage } from '@/lib/showcase/seller-page';
 
 const REQUIREMENTS_SESSION_LIMIT = { limit: 5, windowMs: 60_000 };
@@ -130,11 +131,16 @@ export async function POST(request: Request) {
       : null;
 
     // Resolve target agent's user_id from the referrer contact ID
-    if (referrerContactId) {
+    const [linkReferrerId, sellerId] = await Promise.all(
+      [referrerContactId, sellerPage?.contactId].map((id) =>
+        id ? mergeWinnerId(admin, accountId, id) : null
+      )
+    );
+    if (linkReferrerId) {
       const { data: refContact } = await admin
         .from('contacts')
         .select('email')
-        .eq('id', referrerContactId)
+        .eq('id', linkReferrerId)
         .eq('account_id', accountId)
         .maybeSingle();
 
@@ -203,7 +209,7 @@ export async function POST(request: Request) {
       property_interests: categories || [],
       min_roi: minRoi || null,
       requirements: notes || null,
-      referrer_contact_id: sellerPage?.contactId || referrerContactId || null,
+      referrer_contact_id: sellerId || linkReferrerId || null,
       ...(statedListingTypes.length > 0
         ? { pref_listing_types: statedListingTypes }
         : {}),

@@ -31,6 +31,7 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { loadMergedIdentity } from '@/lib/contacts/merge-chain';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import {
   loadTemplateForContact,
@@ -1305,15 +1306,16 @@ export async function handleLocationConsentReply(args: {
 
   // Only the intermediary the ask was sent to may answer it — a
   // forwarded consent message tapped by someone else is not consent.
-  const { data: pendingContact } = await args.admin
-    .from('contacts')
-    .select('id, phone')
-    .eq('id', answeringContactId)
-    .eq('account_id', args.accountId)
-    .maybeSingle();
+  // The ask may have gone to the number of a contact merged into them since.
+  const pendingContact = await loadMergedIdentity(
+    args.admin,
+    args.accountId,
+    answeringContactId
+  );
   if (
-    !pendingContact?.phone ||
-    !phonesMatch(pendingContact.phone, args.senderPhone)
+    !pendingContact?.phones.some((phone) =>
+      phonesMatch(phone, args.senderPhone)
+    )
   ) {
     return true;
   }
@@ -1748,16 +1750,16 @@ export async function hasReshareLink(
   admin: SupabaseClient,
   accountId: string,
   propertyId: string,
-  contactId: string
+  contactIds: string[]
 ): Promise<boolean> {
   const { data } = await admin
     .from('property_reshare_links')
     .select('id')
     .eq('account_id', accountId)
     .eq('property_id', propertyId)
-    .eq('contact_id', contactId)
-    .maybeSingle();
-  return Boolean(data);
+    .in('contact_id', contactIds)
+    .limit(1);
+  return Boolean(data?.length);
 }
 
 /** The personalized forwardable showcase link for a re-sharer. */

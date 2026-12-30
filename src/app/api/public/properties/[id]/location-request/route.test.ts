@@ -40,6 +40,7 @@ function chain(table: string) {
   for (const m of ['select', 'eq', 'update', 'order', 'limit']) {
     q[m] = () => q;
   }
+  q.in = async () => ({ data: [], error: null });
   q.insert = (row: Record<string, unknown>) => {
     insertRow = row;
     if (table === 'property_location_requests') inserted.push(row);

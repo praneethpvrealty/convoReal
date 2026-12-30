@@ -5,9 +5,13 @@ type Row = Record<string, unknown>;
 function makeAdmin() {
   return {
     from(table: string) {
+      let id: unknown;
       const b: Record<string, unknown> = {
         select: () => b,
-        eq: () => b,
+        eq: (column: string, value: unknown) => {
+          if (column === 'id') id = value;
+          return b;
+        },
         maybeSingle: () =>
           Promise.resolve({
             data:
@@ -15,7 +19,9 @@ function makeAdmin() {
                 ? { owner_user_id: 'user-owner', status: 'active' }
                 : table === 'properties'
                   ? { user_id: 'user-agent' }
-                  : null,
+                  : table === 'contacts' && id
+                    ? { id, is_merged: false }
+                    : null,
             error: null,
           }),
       };

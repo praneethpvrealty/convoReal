@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { readForwardToken } from '@/lib/showcase/forward-token';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { loadMergedIdentity, mergeWinnerId } from '@/lib/contacts/merge-chain';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { resolveConversation } from '@/lib/conversations/resolve';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
@@ -134,29 +135,30 @@ export async function POST(
     // co-broker requesting for themselves, and a requester who is
     // already an ordinary lead of this account (they are the listing
     // side's own contact whatever link they arrived through) are
-    // direct requests.
+    // direct requests. A link sent to a contact merged since asks the kept
+    // contact, and still counts as a co-broker's if either of them was one.
     let viaContactId: string | null = null;
     const linkContactId =
       typeof via_contact_id === 'string' && UUID_RE.test(via_contact_id)
         ? via_contact_id
         : readForwardToken(account_id, via_token);
     if (linkContactId) {
-      const { data: viaContact } = await admin
-        .from('contacts')
-        .select('id, phone, classification')
-        .eq('id', linkContactId)
-        .eq('account_id', account_id)
-        .maybeSingle();
+      const viaContact = await loadMergedIdentity(
+        admin,
+        account_id,
+        linkContactId
+      );
       if (
         viaContact &&
-        normalizePhoneWithCountryCode(viaContact.phone || '') !==
-          normalizedPhone &&
-        (viaContact.classification === 'Agent' ||
+        !viaContact.phones.some(
+          (phone) => normalizePhoneWithCountryCode(phone) === normalizedPhone
+        ) &&
+        (viaContact.isAgent ||
           (await hasReshareLink(
             admin,
             account_id,
             propertyId,
-            viaContact.id
+            viaContact.ids
           ))) &&
         !(await isExistingLead(admin, account_id, normalizedPhone))
       ) {
@@ -231,7 +233,9 @@ export async function POST(
           .eq('account_id', account_id)
           .eq('phone', normalizedPhone);
         if (existingContacts && existingContacts.length > 0) {
-          contactId = existingContacts[0].id;
+          contactId =
+            (await mergeWinnerId(admin, account_id, existingContacts[0].id)) ??
+            existingContacts[0].id;
         } else {
           const { data: newContact } = await admin
             .from('contacts')

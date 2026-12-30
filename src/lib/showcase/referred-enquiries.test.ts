@@ -70,6 +70,10 @@ function makeAdmin() {
           tests.push((row) => row[column] === value);
           return b;
         },
+        in: (column: string, values: unknown[]) => {
+          tests.push((row) => values.includes(row[column]));
+          return b;
+        },
         is: (column: string, value: unknown) => {
           tests.push((row) => (row[column] ?? null) === value);
           return b;
@@ -887,5 +891,91 @@ describe('[PLS-010] an agent’s guest is held until the agent approves', () => 
     expect(send).not.toHaveBeenCalled();
     expect(notify).not.toHaveBeenCalled();
     expect(tables.referred_enquiries[1].status).toBe('rejected');
+  });
+});
+
+describe('[PLS-025] the agent’s contact was merged into another', () => {
+  const KEPT = 'contact-kept';
+  const KEPT_PHONE = '+919000000001';
+
+  beforeEach(() => {
+    Object.assign(tables.contacts[0], {
+      is_merged: true,
+      merged_into_id: KEPT,
+    });
+    tables.contacts.push({
+      id: KEPT,
+      account_id: ACCOUNT,
+      name: 'Nimmy Kept',
+      phone: KEPT_PHONE,
+      classification: 'Buyer',
+      is_merged: false,
+      chain_only: false,
+    });
+  });
+
+  const visit = (via: string) =>
+    tables.showcase_events.push({
+      account_id: ACCOUNT,
+      session_key: SESSION,
+      contact_id: null,
+      via_contact_id: via,
+      created_at: '2026-11-17T00:38:00Z',
+    });
+  const referrerFor = (requesterPhone: string) =>
+    resolveSessionReferrer(makeAdmin() as never, {
+      accountId: ACCOUNT,
+      sessionKey: SESSION,
+      requesterPhone,
+    });
+
+  it.each([NIMMY, KEPT])(
+    'still holds the guest for approval and names the kept contact (%s)',
+    async (via) => {
+      visit(via);
+      expect(await referrerFor(GUEST_PHONE)).toMatchObject({
+        contactId: KEPT,
+        name: 'Nimmy Kept',
+        isAgent: true,
+      });
+    }
+  );
+
+  it('holds nobody when neither contact was an agent', async () => {
+    tables.contacts[0].classification = 'Owner';
+    visit(KEPT);
+    expect(await referrerFor(GUEST_PHONE)).toMatchObject({ isAgent: false });
+  });
+
+  it.each([NIMMY_PHONE, KEPT_PHONE])(
+    'never treats either number as a guest of itself (%s)',
+    async (phone) => {
+      visit(KEPT);
+      expect(await referrerFor(phone)).toBeNull();
+    }
+  );
+
+  it('has no referrer when the merge leads outside the account', async () => {
+    tables.contacts[1].account_id = 'acc-2';
+    visit(NIMMY);
+    expect(await referrerFor(GUEST_PHONE)).toBeNull();
+  });
+
+  it.each([
+    ['the number asked before the merge', NIMMY_PHONE, 'approved'],
+    ['the kept number', KEPT_PHONE, 'approved'],
+    ['anyone else', '+919111111111', 'pending'],
+  ])('takes an answer from %s', async (_who, senderPhone, status) => {
+    await openWebsite({ referrer: { ...referrer, contactId: KEPT } });
+    await handleReferredEnquiryReply({
+      admin: makeAdmin() as never,
+      accountId: ACCOUNT,
+      replyId: askId(REFERRED_APPROVE_PREFIX),
+      senderPhone,
+    });
+    expect(tables.referred_enquiries[0].status).toBe(status);
+    if (status === 'approved')
+      expect(fileInquiry.mock.calls[0][1].referrerContactId).toBe(KEPT);
+    else expect(fileInquiry).not.toHaveBeenCalled();
   });
 });

@@ -7893,6 +7893,28 @@
           ]
         },
         {
+          "id": "PLS-025",
+          "rule": "A location request, enquiry, requirement or re-share made through a link sent to a contact who has since been merged names the contact that was kept, following merges only inside the link's account; a link that resolves to no contact of the account names nobody. Consent is never lost to a merge: a guest is held for approval when the kept contact or anyone merged into them is an Agent (or, for a location request, a recorded re-sharer of the listing), and the kept contact is asked. Someone using the number of either contact is that contact, not their own guest, and may answer an ask sent before the merge; nobody else can. Merging moves re-shares, waiting consent asks and referrals without changing any status, deadline or reveal link.",
+          "tests": [
+            {
+              "file": "src/app/api/public/merged-link-referral.test.ts",
+              "case": "[PLS-025]"
+            },
+            {
+              "file": "src/lib/showcase/referred-enquiries.test.ts",
+              "case": "[PLS-025]"
+            },
+            {
+              "file": "src/app/api/contacts/merge/route.test.ts",
+              "case": "[PLS-025]"
+            },
+            {
+              "file": "src/lib/migrations/merge-property-shares.test.ts",
+              "case": "[PLS-025]"
+            }
+          ]
+        },
+        {
           "id": "PLS-014",
           "rule": "When the showcase gate or its Share dialog files a new gate lead (PLS-013), the listing's agent is alerted once through the notification event 'showcase_gate_lead' (Showcase group, app and WhatsApp on by default, switchable in Settings → Notifications on web and mobile): the alert names the visitor, gives their number, says whether they gave their details to keep viewing or to share and names the listing by its stored title and code, never the title the browser sent; it links to the contact and waits out the agent's quiet hours. No alert is sent for a repeat by the same contact on the same listing, for a listing that is not the account's, for an ordinary enquiry, or when the guest-of-a-shared-link notice already covers the enquiry.",
           "tests": [

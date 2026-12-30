@@ -1,5 +1,5 @@
 -- Shares, listing answers, journey entries, deals, likes, ratings, page
--- views and buyer portal links of contacts merged before the merge moved them. A portal link
+-- views, referrals and buyer portal links of contacts merged before the merge moved them. A portal link
 -- opens the kept contact's brief to whoever signs in with the duplicate's
 -- number, so an old merge of two different numbers leaves its links alone.
 DO $$
@@ -38,6 +38,7 @@ BEGIN
     PERFORM merge_contact_property_likes(r.account_id, r.alias_id, r.winner_id);
     PERFORM merge_contact_property_ratings(r.account_id, r.alias_id, r.winner_id);
     PERFORM merge_contact_showcase_views(r.account_id, r.alias_id, r.winner_id);
+    PERFORM merge_contact_referrals(r.account_id, r.alias_id, r.winner_id);
     IF r.same_number THEN
       PERFORM merge_contact_buyer_links(r.account_id, r.alias_id, r.winner_id);
     END IF;
