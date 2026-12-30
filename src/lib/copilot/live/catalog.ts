@@ -165,10 +165,10 @@ export const LIVE_ENTITIES: readonly LiveEntity[] = [
     singular: 'listing',
     plural: 'listings',
     about:
-      'Property inventory: every listing with its project, locality, type, price or rent, size and status.',
+      'Property inventory: every listing with its site, plot or unit number, project, locality, type, price or rent, size and status.',
     table: 'properties',
     select:
-      'id, title, property_code, project, location, sublocality, city, type, listing_type, status, price, rent_per_month, bedrooms, area_sqft, is_published, created_at, updated_at',
+      'id, title, property_code, unit_no, project, location, sublocality, city, type, listing_type, status, price, rent_per_month, bedrooms, area_sqft, is_published, created_at, updated_at',
     filters: {
       status: { column: 'status', kind: 'text' },
       type: { column: 'type', kind: 'text' },
@@ -193,6 +193,7 @@ export const LIVE_ENTITIES: readonly LiveEntity[] = [
     facts: (row) => [
       text(row.property_code),
       text(row.status),
+      text(row.unit_no) ? `No. ${text(row.unit_no)}` : null,
       money(row.price) ??
         (money(row.rent_per_month)
           ? `${money(row.rent_per_month)}/month`

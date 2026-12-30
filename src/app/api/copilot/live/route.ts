@@ -44,6 +44,8 @@ import {
   readLivePicked,
   readLiveScreen,
 } from '@/lib/copilot/live/screen';
+import { LIVE_INVOICE_READ_ONLY } from '@/lib/copilot/live/invoice';
+import { planLiveInvoice } from '@/lib/copilot/live/invoice-draft';
 import { saveLiveResult } from '@/lib/copilot/live/saved-results';
 import { encodeLiveEvent, type LiveEvent } from '@/lib/copilot/live/protocol';
 
@@ -88,6 +90,8 @@ export async function POST(req: NextRequest) {
       (body as { picked?: unknown } | null)?.picked
     );
     const onScreen = readLivePicked((body as { open?: unknown } | null)?.open);
+    const canExecuteActions =
+      !ctx.isReadOnly && hasMinOrgRole(ctx.orgRole, 'org_agent');
     const helper = (about?: LiveHelperSubject) =>
       answerQuestion({
         audience: 'agent',
@@ -96,8 +100,7 @@ export async function POST(req: NextRequest) {
         message: about?.message ?? parsed.message,
         language: ctx.activeUiLanguage,
         entities: about ? mergeEntities(entities, about.entities) : entities,
-        canExecuteActions:
-          !ctx.isReadOnly && hasMinOrgRole(ctx.orgRole, 'org_agent'),
+        canExecuteActions,
         contactSearch: (query) => findCopilotContacts(ctx, query),
         propertyInterest: (query) => findCopilotPropertyInterest(ctx, query),
         commandExecutor:
@@ -184,6 +187,10 @@ export async function POST(req: NextRequest) {
               unreached: (broadcastId) => findLiveUnreached(ctx, broadcastId),
               delivery: (contactIds) => findLiveDelivery(ctx, contactIds),
               sent: (words) => findLiveSent(ctx, words),
+              invoice: async (asked) =>
+                canExecuteActions
+                  ? planLiveInvoice(ctx, asked)
+                  : { error: LIVE_INVOICE_READ_ONLY },
               offer: (listingId, toAgents) =>
                 findLiveListingOffer(ctx, listingId, toAgents),
               helper,

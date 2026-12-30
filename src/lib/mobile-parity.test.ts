@@ -6187,6 +6187,17 @@ describe('broadcast send list can be edited by name', () => {
     expect(webPage).toContain('setEditedContactIds(contactIds)');
   });
 
+  it('[INV-011] both invoice editors take a discount and leave the sums to the server', () => {
+    for (const path of [
+      'src/components/deals/invoice-editor.tsx',
+      'mobile/components/invoice-editor-sheet.tsx',
+    ]) {
+      const editor = readFileSync(join(process.cwd(), path), 'utf8');
+      expect(editor, path).toContain('invoiceDiscount(invoice.line_items)');
+      expect(editor, path).toContain('discount: Number(discount) || 0');
+    }
+  });
+
   it('[CPL-051] both apps open the saved Helper results and never keep them on the device', () => {
     for (const [hook, live] of [
       [

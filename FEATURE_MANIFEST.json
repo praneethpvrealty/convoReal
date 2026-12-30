@@ -2510,7 +2510,7 @@
         },
         {
           "id": "INV-004",
-          "rule": "The billed amount is the deal value times the brokerage rate times this invoice's share, rounded to the rupee, and the same figure is shown on every surface. Totals are always recomputed server-side from the line items, never taken from the client.",
+          "rule": "The billed amount is the deal value times the brokerage rate times this invoice's share, rounded to the rupee, and the same figure is shown on every surface. A value or rate agreed for one invoice replaces the deal's on that invoice only and stays with it when the share changes; the calculation is printed only while the amount still equals it. Totals are always recomputed server-side from the line items, never taken from the client.",
           "tests": [
             {
               "file": "src/lib/pipelines/brokerage.test.ts",
@@ -2530,6 +2530,10 @@
             },
             {
               "file": "src/lib/mobile-parity.test.ts",
+              "case": "[INV-004]"
+            },
+            {
+              "file": "src/lib/invoices/line-items.test.ts",
               "case": "[INV-004]"
             }
           ]
@@ -2641,6 +2645,35 @@
               "file": "src/lib/mobile-parity.test.ts",
               "case": "[INV-010]"
             }
+          ]
+        },
+        {
+          "id": "INV-011",
+          "rule": "A draft invoice takes a discount, on web and mobile. It is one line of its own, taken off before GST, always smaller than the brokerage, and kept when an app that does not know about it saves the draft. New invoices print in the statement layout, which shows the property value, rate, brokerage and discount. An invoice issued before that layout existed prints exactly as it did.",
+          "tests": [
+            {
+              "file": "src/lib/invoices/line-items.test.ts",
+              "case": "[INV-011]"
+            },
+            {
+              "file": "src/lib/invoices/pdf.test.ts",
+              "case": "[INV-011]"
+            },
+            {
+              "file": "src/app/api/invoices/[id]/route.test.ts",
+              "case": "[INV-011]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[INV-011]"
+            }
+          ],
+          "guards": [
+            "src/lib/invoices/line-items.ts",
+            "src/lib/invoices/pdf-statement.ts",
+            "src/lib/invoices/pdf.ts",
+            "src/app/api/invoices/[id]/route.ts",
+            "src/app/api/invoices/[id]/issue/route.ts"
           ]
         }
       ]
@@ -9119,6 +9152,68 @@
             "mobile/lib/query.ts",
             "supabase/migrations/20261229124300_copilot_live_results.sql",
             "supabase/migrations/20261229124400_copilot_live_results_are_personal.sql"
+          ]
+        },
+        {
+          "id": "CPL-052",
+          "rule": "Helper Live prepares a brokerage invoice when asked for one. The card shows the customer, property, deal, brokerage, discount, GST and total worked out by the code that makes the invoice, and nothing is written until the member presses Create draft invoice. That makes a draft on the customer's open deal, or on a new deal, and opens it to check; it is never issued or sent by the Helper. A property that is not in the inventory is printed in the member's words, a listing with another number is never linked in its place, the card says when creating the deal marks its listing Under Contract, and figures already on a deal are not replaced. A correction in the next message carries on with the same invoice. Pressing twice opens the same draft. A view-only member cannot create one.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-052]"
+            },
+            {
+              "file": "src/lib/copilot/live/invoice.test.ts",
+              "case": "[CPL-052]"
+            },
+            {
+              "file": "src/lib/copilot/live/invoice-draft.test.ts",
+              "case": "[CPL-052]"
+            },
+            {
+              "file": "src/app/api/copilot/live/invoice/route.test.ts",
+              "case": "[CPL-052]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-052]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-052]"
+            },
+            {
+              "file": "mobile/lib/copilot-live.test.ts",
+              "case": "[CPL-052]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/invoice.ts",
+            "src/lib/copilot/live/invoice-draft.ts",
+            "src/app/api/copilot/live/invoice/route.ts",
+            "src/lib/invoices/create-draft.ts"
+          ]
+        },
+        {
+          "id": "CPL-053",
+          "rule": "A site, plot or unit number finds its listing. Helper Live and the Inventory search read \"site number 27 HBR Layout\" as unit 27 in HBR Layout and look for it in the unit number, title and address, so 127 or 28 is not a match. When no listing has the number the Helper knows it, and recent listings are not presented as if they matched.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/unit-number.test.ts",
+              "case": "[CPL-053]"
+            },
+            {
+              "file": "src/lib/copilot/live/records.test.ts",
+              "case": "[CPL-053]"
+            },
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-053]"
+            }
+          ],
+          "guards": [
+            "src/lib/inventory/unit-number.ts",
+            "src/lib/copilot/live/records.ts"
           ]
         },
         {

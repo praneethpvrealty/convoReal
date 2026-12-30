@@ -34,6 +34,12 @@ describe('mobile Helper Live', () => {
     expect(liveAppHref(undefined)).toBeNull();
   });
 
+  it('[CPL-052] opens the draft invoice on its deal', () => {
+    expect(liveAppHref('/deals/d1?tab=invoices&invoice=i1')).toBe(
+      '/(app)/deal/d1?tab=invoices&invoice=i1'
+    );
+  });
+
   it('[CPL-026] carries the filter of a capped list to the native screen', () => {
     expect(liveAppHref('/contacts?search=Meridian&classification=Buyer')).toBe(
       '/(app)/(tabs)/contacts?search=Meridian&classification=Buyer'

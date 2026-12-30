@@ -50,6 +50,7 @@ import {
   meteringLevel,
 } from '@/lib/copilot-live';
 import {
+  createLiveInvoice,
   fetchLiveShareLinks,
   recordLiveShare,
   runCopilotLiveTurn,
@@ -68,6 +69,11 @@ import {
   LIVE_FOLLOW_UP_NOBODY,
   LIVE_FOLLOW_UP_START,
 } from '@shared/lib/copilot/live/follow-up';
+import {
+  LIVE_INVOICE_CREATE,
+  LIVE_INVOICE_CREATING,
+  LIVE_INVOICE_FAILED,
+} from '@shared/lib/copilot/live/invoice';
 import {
   LIVE_SHARE_ANYWAY,
   LIVE_SHARE_CANCEL,
@@ -179,6 +185,7 @@ export function CopilotLive({
   const [muted, setMuted] = useState(false);
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [invoicing, setInvoicing] = useState(false);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
   const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
@@ -672,6 +679,24 @@ export function CopilotLive({
     setShown(null);
     router.push('/(app)/broadcast-new');
   };
+  const createInvoice = async () => {
+    if (!result?.invoice || invoicing) return;
+    haptic.tap();
+    stopListening();
+    setError(null);
+    setInvoicing(true);
+    const made = await createLiveInvoice(result.invoice);
+    setInvoicing(false);
+    const href = 'error' in made ? null : liveAppHref(made.navigateTo);
+    if (!href) {
+      haptic.warn();
+      setError('error' in made ? made.error : LIVE_INVOICE_FAILED);
+      return;
+    }
+    haptic.success();
+    setShown(null);
+    router.push(href as Href);
+  };
   const openRecord = (navigateTo: string) => {
     const href = liveAppHref(navigateTo);
     if (!href) return;
@@ -1135,6 +1160,37 @@ export function CopilotLive({
                     }}
                   >
                     Open Share
+                  </Text>
+                </Pressable>
+              ) : null}
+              {result.invoice ? (
+                <Pressable
+                  onPress={() => void createInvoice()}
+                  disabled={invoicing}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: invoicing, busy: invoicing }}
+                  style={[
+                    styles.action,
+                    {
+                      borderColor: colors.primary,
+                      backgroundColor: colors.primary,
+                      opacity: invoicing ? 0.6 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="document-text-outline"
+                    size={14}
+                    color={colors.onPrimary}
+                  />
+                  <Text
+                    style={{
+                      color: colors.onPrimary,
+                      fontFamily: f.bold,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    {invoicing ? LIVE_INVOICE_CREATING : LIVE_INVOICE_CREATE}
                   </Text>
                 </Pressable>
               ) : null}

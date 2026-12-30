@@ -15,6 +15,21 @@ const composer = {
 };
 
 describe('Helper Live on web and mobile', () => {
+  it('[CPL-052] both apps create the draft from the card and open it on its deal', () => {
+    for (const surface of ['web', 'mobile'] as const) {
+      expect(live[surface]).toContain('result.invoice');
+      expect(live[surface]).toContain('LIVE_INVOICE_CREATE');
+    }
+    expect(live.web).toContain('LIVE_INVOICE_PATH');
+    expect(live.mobile).toContain('createLiveInvoice(result.invoice)');
+    expect(read('src/app/(dashboard)/deals/[id]/page.tsx')).toContain(
+      "search?.get('invoice')"
+    );
+    expect(read('mobile/app/(app)/deal/[id].tsx')).toContain(
+      'openInvoiceId={openInvoiceId}'
+    );
+  });
+
   it('[CPL-039] the Helper button starts Live on both apps, and both bars lead to the full Helper', () => {
     const web = read('src/components/copilot/copilot-widget.tsx');
     const mobile = read('mobile/components/copilot-widget.tsx');

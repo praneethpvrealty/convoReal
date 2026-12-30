@@ -17,6 +17,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { GST_STATE_CODES } from '@/lib/invoices/gst';
+import { invoiceDiscount } from '@/lib/invoices/line-items';
 import { formatIndianDigits } from '@/lib/invoices/pdf-text';
 import type { Invoice, InvoiceSide } from '@/lib/invoices/types';
 
@@ -49,6 +50,7 @@ export function InvoiceEditor({
   const [particulars, setParticulars] = useState('');
   const [sac, setSac] = useState('');
   const [taxableValue, setTaxableValue] = useState('');
+  const [discount, setDiscount] = useState('');
   const [notes, setNotes] = useState('');
 
   const { data: invoice, isLoading } = useQuery({
@@ -82,6 +84,7 @@ export function InvoiceEditor({
     setParticulars((line?.particulars ?? []).join('\n'));
     setSac(line?.sac ?? '');
     setTaxableValue(String(line?.taxable_value ?? ''));
+    setDiscount(String(invoiceDiscount(invoice.line_items) || ''));
     setNotes(invoice.notes ?? '');
   }, [invoice]);
 
@@ -111,6 +114,7 @@ export function InvoiceEditor({
             email: invoice?.bill_to?.email ?? null,
             phone: invoice?.bill_to?.phone ?? null,
           },
+          discount: Number(discount) || 0,
           line_items: [
             {
               sac,
@@ -341,6 +345,21 @@ export function InvoiceEditor({
                   value={particulars}
                   onChange={(e) => setParticulars(e.target.value)}
                 />
+              </div>
+              <div>
+                <Label htmlFor="discount">Discount</Label>
+                <Input
+                  id="discount"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={discount}
+                  placeholder="0"
+                  onChange={(e) => setDiscount(e.target.value)}
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  Taken off before GST, and shown on its own line.
+                </p>
               </div>
             </div>
 
