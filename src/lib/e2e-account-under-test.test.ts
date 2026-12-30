@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  canRunPostgres,
+  latestFunction,
+  scratchPostgres,
+} from '@/lib/migrations/scratch-postgres';
 import {
   loadAccountUnderTest,
   trackCreatedTemplates,
@@ -20,8 +25,19 @@ const template = (over: Row = {}): Row => ({
   language: 'kn',
   status: 'DRAFT',
   meta_template_id: null,
+  body_text: 'original',
+  footer_text: null,
+  buttons: null,
+  rejection_reason: null,
+  translation_reviewed_at: null,
+  translation_reviewed_by: null,
+  updated_at: 'v1',
   ...over,
 });
+
+let edits = 1;
+const edit = (row: Row, values: Row) =>
+  Object.assign(row, values, { updated_at: `v${(edits += 1)}` });
 
 function fakeAdmin(users: Row[] = [], seed: Tables = {}) {
   const tables: Tables = {
@@ -35,18 +51,24 @@ function fakeAdmin(users: Row[] = [], seed: Tables = {}) {
     table: '',
     page: 0,
     deleteNothing: false,
-    beforeDelete: () => {},
+    beforeWrite: () => {},
   };
   const from = (table: string) => {
     const filters: ((row: Row) => boolean)[] = [];
     let deleting = false;
+    let change: Row | null = null;
     const run = () => {
       if (faults.table === table) {
         return { data: null, error: { message: `${table} unavailable` } };
       }
-      if (deleting) faults.beforeDelete();
+      if (deleting || change) faults.beforeWrite();
       const rows = tables[table].filter((row) => filters.every((f) => f(row)));
-      if (!deleting) return { data: rows, error: null };
+      if (change) {
+        for (const row of rows) edit(row, change);
+      }
+      if (!deleting) {
+        return { data: rows.map((row) => ({ ...row })), error: null };
+      }
       if (faults.deleteNothing) return { data: [], error: null };
       tables[table] = tables[table].filter((row) => !rows.includes(row));
       deleted.push(...rows.map((row) => row.id));
@@ -60,6 +82,10 @@ function fakeAdmin(users: Row[] = [], seed: Tables = {}) {
       select: () => query,
       eq: equals,
       is: equals,
+      update: (values: Row) => {
+        change = values;
+        return query;
+      },
       delete: () => {
         deleting = true;
         return query;
@@ -182,7 +208,12 @@ describe('cleaning up test templates', () => {
     const tracked = await trackCreatedTemplates(fake.admin, CONTEXT, 'kn');
     fake.tables.message_templates.push(template());
     await tracked.record('t-1');
-    return { ...fake, tracked };
+    const row = () => fake.tables.message_templates[0];
+    const submit = (metaId: string | null) => {
+      edit(row(), { status: 'PENDING', meta_template_id: metaId });
+      tracked.acceptSubmission({ ...row() });
+    };
+    return { ...fake, tracked, row, submit };
   }
 
   it('stops before the run when the language already has templates', async () => {
@@ -217,8 +248,8 @@ describe('cleaning up test templates', () => {
   it.each([null, 'dry-run-1'])(
     'deletes the recorded draft with Meta id %s',
     async (metaId) => {
-      const { tables, deleted, tracked } = await recorded();
-      tables.message_templates[0].meta_template_id = metaId;
+      const { deleted, tracked, submit } = await recorded();
+      submit(metaId);
       expect(await tracked.cleanup()).toEqual([]);
       expect(deleted).toEqual(['t-1']);
       expect(await tracked.cleanup()).toEqual([]);
@@ -259,24 +290,102 @@ describe('cleaning up test templates', () => {
     await expect(tracked.record('gone')).rejects.toThrow('not found');
   });
 
-  it.each<[string, Row, string]>([
-    ['moved', { account_id: 'real' }, 'not one this run created'],
-    ['renamed', { name: 'real_template' }, 'was renamed'],
-    ['really submitted', { meta_template_id: '123' }, 'submitted to Meta'],
-  ])('keeps a recorded row that was %s', async (_name, over, message) => {
-    const { tables, deleted, tracked } = await recorded();
-    Object.assign(tables.message_templates[0], over);
-    await expect(tracked.cleanup()).rejects.toThrow(message);
+  const EDITS: [string, Row][] = [
+    ['wording', { body_text: 'a better translation' }],
+    ['footer', { footer_text: 'Reply STOP' }],
+    ['buttons', { buttons: [{ type: 'QUICK_REPLY', text: 'Yes' }] }],
+    ['status', { status: 'APPROVED' }],
+    ['rejection reason', { rejection_reason: 'INVALID_FORMAT' }],
+    ['review sign-off', { translation_reviewed_at: 'today' }],
+    ['name', { name: 'real_template' }],
+    ['Meta id', { meta_template_id: '123' }],
+    ['only its version', {}],
+  ];
+
+  it.each(EDITS)('keeps a draft whose %s changed', async (_name, values) => {
+    const { deleted, tracked, row } = await recorded();
+    edit(row(), values);
+    await expect(tracked.cleanup()).rejects.toThrow('changed by someone else');
+    await expect(tracked.assertUntouched()).rejects.toThrow('someone else');
+    expect(deleted).toEqual([]);
+    expect(row()).toMatchObject(values);
+  });
+
+  it.each(EDITS)(
+    'keeps a draft whose %s changed between the check and the delete',
+    async (_name, values) => {
+      const { deleted, faults, tracked, row } = await recorded();
+      faults.beforeWrite = () => edit(row(), values);
+      await expect(tracked.cleanup()).rejects.toThrow('was not deleted');
+      expect(deleted).toEqual([]);
+      expect(row()).toMatchObject(values);
+    }
+  );
+
+  it('keeps a draft moved to another workspace', async () => {
+    const { deleted, tracked, row } = await recorded();
+    edit(row(), { account_id: 'real' });
+    await expect(tracked.cleanup()).rejects.toThrow('not one this run created');
     expect(deleted).toEqual([]);
   });
 
-  it('keeps a row submitted between the check and the delete', async () => {
-    const { tables, deleted, faults, tracked } = await recorded();
-    faults.beforeDelete = () => {
-      tables.message_templates[0].meta_template_id = '123';
-    };
-    await expect(tracked.cleanup()).rejects.toThrow('was not deleted');
+  it('keeps a template really submitted to Meta', async () => {
+    const { deleted, tracked, submit } = await recorded();
+    submit('123');
+    await expect(tracked.cleanup()).rejects.toThrow('submitted to Meta');
     expect(deleted).toEqual([]);
+  });
+
+  it('follows its own review, submission and rewording', async () => {
+    const { deleted, tracked, row, submit } = await recorded();
+    edit(row(), {
+      translation_reviewed_at: 'today',
+      translation_reviewed_by: 'login-1',
+    });
+    await tracked.acceptReview();
+    submit('dry-run-1');
+    await tracked.reword('reworded');
+    expect(row().body_text).toBe('reworded');
+    await tracked.assertUntouched();
+    expect(await tracked.cleanup()).toEqual([]);
+    expect(deleted).toEqual(['t-1']);
+  });
+
+  it.each<[string, Row]>([
+    ['made by a colleague', { translation_reviewed_by: 'x' }],
+    [
+      'that came with new wording',
+      { translation_reviewed_by: 'login-1', body_text: 'edited' },
+    ],
+  ])('does not take over a review %s', async (_name, values) => {
+    const { deleted, tracked, row } = await recorded();
+    edit(row(), { translation_reviewed_at: 'today', ...values });
+    await expect(tracked.acceptReview()).rejects.toThrow('someone else');
+    await expect(tracked.cleanup()).rejects.toThrow('someone else');
+    expect(deleted).toEqual([]);
+  });
+
+  it('does not reword over an edit', async () => {
+    const { faults, tracked, row } = await recorded();
+    faults.beforeWrite = () => edit(row(), { body_text: 'theirs' });
+    await expect(tracked.reword('ours')).rejects.toThrow('someone else');
+    expect(row().body_text).toBe('theirs');
+  });
+
+  it('keeps an edit made after the submission', async () => {
+    const { deleted, tracked, row, submit } = await recorded();
+    submit('dry-run-1');
+    edit(row(), { body_text: 'theirs' });
+    await expect(tracked.cleanup()).rejects.toThrow('body_text');
+    expect(deleted).toEqual([]);
+  });
+
+  it('refuses a submission of another template, or none', async () => {
+    const { tracked, row } = await recorded();
+    expect(() => tracked.acceptSubmission(undefined)).toThrow('no template');
+    expect(() => tracked.acceptSubmission({ ...row(), id: 't-2' })).toThrow(
+      'not one this run created'
+    );
   });
 
   it('reports a failed lookup and a delete that removed nothing', async () => {
@@ -304,5 +413,58 @@ describe('the language suites', () => {
       gate.indexOf('await resetLocale()')
     );
     expect(gate).toContain('await tracked.record(draftId)');
+    expect(gate).toMatch(
+      /await tracked\.assertUntouched\(\);\s+const allowed = await post\(/
+    );
+  });
+});
+
+describe.skipIf(!canRunPostgres)('a delete that matches the version', () => {
+  const db = scratchPostgres('version-delete');
+  beforeAll(() => {
+    db.start();
+    db.sql(
+      'postgres',
+      `CREATE TABLE t (id int, body text, updated_at timestamptz DEFAULT now());
+       ${latestFunction('update_updated_at_column')}
+       CREATE TRIGGER set_updated_at BEFORE UPDATE ON t
+         FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+       INSERT INTO t VALUES (1, 'original'), (2, 'original');`
+    );
+  }, 60_000);
+  afterAll(() => db.stop());
+
+  const version = (id: number) =>
+    db.sql('postgres', `SELECT updated_at FROM t WHERE id = ${id}`);
+
+  it('removes nothing when an uncommitted edit then commits', async () => {
+    const checked = version(1);
+    const editing = db.session(
+      'postgres',
+      `BEGIN; UPDATE t SET body = 'theirs' WHERE id = 1;
+       SELECT pg_advisory_lock(1); SELECT pg_sleep(1); COMMIT;`
+    );
+    const waitFor = `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted`;
+    while (db.sql('postgres', waitFor) === '0') {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const removed = db.sql(
+      'postgres',
+      `DELETE FROM t WHERE id = 1 AND updated_at = '${checked}' RETURNING id`
+    );
+    await editing;
+    expect(removed).toBe('');
+    expect(db.sql('postgres', 'SELECT body FROM t WHERE id = 1')).toBe(
+      'theirs'
+    );
+  });
+
+  it('removes a row nobody changed', () => {
+    expect(
+      db.sql(
+        'postgres',
+        `DELETE FROM t WHERE id = 2 AND updated_at = '${version(2)}' RETURNING id`
+      )
+    ).toBe('2');
   });
 });

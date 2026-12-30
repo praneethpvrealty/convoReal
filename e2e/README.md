@@ -94,7 +94,8 @@ Point these at a throwaway account (`provision.ts`) where you can. Run
 against a live one, the language suites reset that agent's display language to
 English. The review-gate suite stops before writing if the workspace already
 has a Kannada template, and deletes only the draft it created: a draft someone
-else adds meanwhile is left in place and reported as a failure.
+else adds meanwhile, or an edit someone makes to the suite's own draft, is left
+in place and reported as a failure. Remove what is left before the next run.
 
 The lookup reads every page of logins and stops unless exactly one login, one
 profile and one workspace match `E2E_EMAIL`. `E2E_USER_ID` and `E2E_ACCOUNT_ID`

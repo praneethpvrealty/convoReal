@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import { findLogins } from './test-login.mjs';
 
 function stop(reason) {
@@ -62,9 +64,6 @@ export async function loadAccountUnderTest(admin, env) {
   };
 }
 
-const TEMPLATE_COLUMNS =
-  'id, account_id, user_id, name, language, status, meta_template_id';
-
 export async function trackCreatedTemplates(admin, context, language) {
   const { accountId, userId } = context ?? {};
   if (!accountId || !userId || !language) {
@@ -82,7 +81,7 @@ export async function trackCreatedTemplates(admin, context, language) {
     );
   const byId = (id) =>
     readRows(
-      admin.from('message_templates').select(TEMPLATE_COLUMNS).eq('id', id),
+      admin.from('message_templates').select('*').eq('id', id),
       `template ${id}`
     );
   const assertOwn = (row, id) => {
@@ -103,10 +102,44 @@ export async function trackCreatedTemplates(admin, context, language) {
     );
   }
 
-  const created = new Map();
+  let known = null;
+
+  const remember = (row, id) => {
+    assertOwn(row, id);
+    if (!row.updated_at) stop(`template ${id} has no version to check`);
+    known = row;
+  };
+  const tracked = () => known ?? stop('no template was recorded');
+  const readTracked = async () => {
+    const { id } = tracked();
+    const rows = await byId(id);
+    if (rows.length !== 1) stop(`template ${id} was not found`);
+    return rows[0];
+  };
+  const assertUnchanged = (row, allowed = {}) => {
+    const changed = [
+      ...new Set([...Object.keys(known), ...Object.keys(row)]),
+    ].filter((column) =>
+      Object.hasOwn(allowed, column)
+        ? !allowed[column](row[column])
+        : !isDeepStrictEqual(row[column], known[column])
+    );
+    if (changed.length > 0) {
+      stop(
+        `template ${known.id} was changed by someone else (${changed.join(', ')}), so it stays`
+      );
+    }
+  };
+  const version = (query) =>
+    query
+      .eq('id', known.id)
+      .eq('account_id', accountId)
+      .eq('user_id', userId)
+      .eq('updated_at', known.updated_at);
 
   return {
     async record(id) {
+      if (known) stop('a template is already recorded');
       if (!id) stop('the created template has no id');
       const rows = await byId(id);
       if (rows.length !== 1) stop(`template ${id} was not found`);
@@ -115,42 +148,67 @@ export async function trackCreatedTemplates(admin, context, language) {
       if (row.status !== 'DRAFT' || row.meta_template_id !== null) {
         stop(`template ${id} is not a new draft`);
       }
-      created.set(id, row.name);
+      remember(row, id);
+    },
+
+    async assertUntouched() {
+      assertUnchanged(await readTracked());
+    },
+
+    async acceptReview() {
+      const row = await readTracked();
+      assertUnchanged(row, {
+        translation_reviewed_at: Boolean,
+        translation_reviewed_by: (value) => value === userId,
+        updated_at: Boolean,
+      });
+      remember(row, known.id);
+    },
+
+    acceptSubmission(row) {
+      const { id, name } = tracked();
+      if (!row) stop('the submission returned no template');
+      assertOwn(row, id);
+      if (row.name !== name) stop(`template ${id} was renamed`);
+      remember(row, id);
+    },
+
+    async reword(bodyText) {
+      const { id } = tracked();
+      const rows = await readRows(
+        version(
+          admin.from('message_templates').update({ body_text: bodyText })
+        ).select('*'),
+        `the rewording of template ${id}`
+      );
+      if (rows.length !== 1) {
+        stop(`template ${id} was changed by someone else, so it stays`);
+      }
+      remember(rows[0], id);
+      return rows[0];
     },
 
     async cleanup() {
-      for (const [id, name] of created) {
+      if (known) {
+        const { id, meta_template_id: metaId } = known;
         const rows = await byId(id);
-        if (rows.length === 0) {
-          created.delete(id);
-          continue;
+        if (rows.length > 0) {
+          assertOwn(rows[0], id);
+          assertUnchanged(rows[0]);
+          if (metaId !== null && !String(metaId).startsWith('dry-run-')) {
+            stop(
+              `template ${id} was really submitted to Meta, so its row stays`
+            );
+          }
+          const deleted = await readRows(
+            version(admin.from('message_templates').delete()).select('id'),
+            `the deletion of template ${id}`
+          );
+          if (deleted.length !== 1 || deleted[0].id !== id) {
+            stop(`template ${id} was not deleted`);
+          }
         }
-        const [row] = rows;
-        assertOwn(row, id);
-        if (row.name !== name) stop(`template ${id} was renamed`);
-        const metaId = row.meta_template_id;
-        if (metaId !== null && !String(metaId).startsWith('dry-run-')) {
-          stop(`template ${id} was really submitted to Meta, so its row stays`);
-        }
-        const query = admin
-          .from('message_templates')
-          .delete()
-          .eq('id', id)
-          .eq('account_id', accountId)
-          .eq('user_id', userId)
-          .eq('language', language)
-          .eq('name', name);
-        const deleted = await readRows(
-          (metaId === null
-            ? query.is('meta_template_id', null)
-            : query.eq('meta_template_id', metaId)
-          ).select('id'),
-          `the deletion of template ${id}`
-        );
-        if (deleted.length !== 1 || deleted[0].id !== id) {
-          stop(`template ${id} was not deleted`);
-        }
-        created.delete(id);
+        known = null;
       }
       return inLanguage();
     },

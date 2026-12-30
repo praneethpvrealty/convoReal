@@ -156,18 +156,3 @@ export async function templatesInLanguage(metaCode) {
 export async function trackTemplates(metaCode) {
   return trackCreatedTemplates(db, await context(), metaCode);
 }
-
-export async function rewordTemplate(id, bodyText) {
-  const { accountId, userId } = await context();
-  const updated = await readRows(
-    db
-      .from('message_templates')
-      .update({ body_text: bodyText })
-      .eq('id', id)
-      .eq('account_id', accountId)
-      .eq('user_id', userId)
-      .select('id'),
-    `the rewording of template ${id}`
-  );
-  if (updated.length !== 1) throw new Error(`template ${id} was not reworded`);
-}

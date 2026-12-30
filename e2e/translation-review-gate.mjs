@@ -16,7 +16,6 @@
 import { launch, login, openTemplates, SHOTS } from './support/browser.mjs';
 import {
   resetLocale,
-  rewordTemplate,
   templatesInLanguage,
   trackTemplates,
 } from './support/db.mjs';
@@ -154,8 +153,10 @@ try {
     untouched?.status === 'DRAFT' && untouched?.meta_template_id == null
   );
 
+  await tracked.assertUntouched();
   await page.getByRole('button', { name: 'Mark reviewed' }).first().click();
   await page.waitForTimeout(2500);
+  await tracked.acceptReview();
   const signedOff = (await templatesInLanguage(LANGUAGE)).find(
     (r) => r.id === drafted.id
   );
@@ -173,10 +174,12 @@ try {
     fullPage: true,
   });
 
+  await tracked.assertUntouched();
   const allowed = await post(
     '/api/whatsapp/templates/submit',
     payloadFor(drafted.name)
   );
+  tracked.acceptSubmission(allowed.body?.template);
   check(
     'a reviewed translation is let through',
     allowed.status === 200 && allowed.body?.success === true,
@@ -193,7 +196,7 @@ try {
   const current = (await templatesInLanguage(LANGUAGE)).find(
     (r) => r.id === drafted.id
   );
-  await rewordTemplate(current.id, `${current.body_text} ಬದಲಾವಣೆ`);
+  await tracked.reword(`${current.body_text} ಬದಲಾವಣೆ`);
   const reworded = (await templatesInLanguage(LANGUAGE)).find(
     (r) => r.id === drafted.id
   );
