@@ -236,7 +236,6 @@ export function CopilotPanel() {
     update: Partial<
       Pick<
         ChatTurn,
-        | 'action'
         | 'actionEditing'
         | 'actionState'
         | 'actionOutcome'
@@ -254,6 +253,22 @@ export function CopilotPanel() {
       )
     );
   };
+
+  /** Shows a changed card. A failure was about the card before the change. */
+  const changeCard = (action: CopilotActionProposal) =>
+    setTurns((current) =>
+      current.map((turn) =>
+        turn.action?.id === action.id
+          ? {
+              ...turn,
+              action,
+              ...(turn.actionState === 'failed'
+                ? { actionState: 'pending' as const, actionError: undefined }
+                : {}),
+            }
+          : turn
+      )
+    );
 
   const cancelAction = (actionId: string) => {
     if (executingActionIdsRef.current.has(actionId)) return;
@@ -937,9 +952,7 @@ export function CopilotPanel() {
                         turn.actionState !== 'pending' &&
                         turn.actionState !== 'failed'
                       }
-                      onChange={(action) =>
-                        updateActionTurn(action.id, { action })
-                      }
+                      onChange={changeCard}
                       onEditing={(actionEditing) =>
                         updateActionTurn(turn.action!.id, { actionEditing })
                       }
@@ -1041,7 +1054,11 @@ export function CopilotPanel() {
                           {turn.actionState === 'running' && (
                             <Loader2 className="h-3 w-3 animate-spin" />
                           )}
-                          {turn.actionState === 'failed'
+                          {turn.actionState === 'failed' &&
+                          !(
+                            'event' in turn.action &&
+                            turn.action.event?.timeAssumed
+                          )
                             ? 'Try again'
                             : turn.action.confirmLabel}
                         </button>

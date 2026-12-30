@@ -7985,8 +7985,12 @@
         },
         {
           "id": "CPL-055",
-          "rule": "When a member names a day but no time, the calendar card says the time was not mentioned, asks What time? with one-tap choices, and its button names the hour it would save (Add at 10:00 am), so a default hour is never saved unseen. Choosing a new day alone does not settle the time. An app without the choices still shows the note and the hour.",
+          "rule": "When a member names a day but no time, the calendar card says the time was not mentioned, asks What time? with one-tap choices, and its button names the hour it would save (Add at 10:00 am), so a default hour is never saved unseen, and it keeps naming the hour after a save fails. Choosing a new day alone does not settle the time. An app without the choices still shows the note and the hour.",
           "tests": [
+            {
+              "file": "src/components/copilot/copilot-panel.test.tsx",
+              "case": "[CPL-055]"
+            },
             {
               "file": "mobile/components/copilot-meeting-card.test.tsx",
               "case": "[CPL-055]"
@@ -8026,8 +8030,12 @@
         },
         {
           "id": "CPL-057",
-          "rule": "The title, date, time, person and place on an unsaved calendar card change by tapping them on web and mobile. PATCH /api/copilot/actions stores the change on the member's own proposal and writes no calendar record; it refuses another member's card, one that is saved, cancelled or expired, and a contact that is merged or in another workspace. A new start keeps the event's length. Confirm waits while a change is open, and a change that lands while a confirm is starting makes that confirm fail rather than save the older card.",
+          "rule": "The title, date, time, person and place on an unsaved calendar card change by tapping them on web and mobile. PATCH /api/copilot/actions stores the change on the member's own proposal and writes no calendar record; it refuses another member's card, one that is saved, cancelled or expired, and a contact that is merged or in another workspace. A new start keeps the event's length. Confirm waits while a change is open, a stored change clears the message of an earlier failed save, and a change that lands while a confirm is starting makes that confirm fail rather than save the older card.",
           "tests": [
+            {
+              "file": "src/components/copilot/copilot-panel.test.tsx",
+              "case": "[CPL-057]"
+            },
             {
               "file": "mobile/components/copilot-meeting-card.test.tsx",
               "case": "[CPL-057]"

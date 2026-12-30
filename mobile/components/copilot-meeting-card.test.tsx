@@ -612,6 +612,65 @@ describe('meeting card: explicit confirmation', () => {
     expect(requests('POST')).toHaveLength(2);
   });
 
+  it('[CPL-057] a stored change clears an old failure, a refused one keeps it', async () => {
+    const failure = 'Could not save this card.';
+    decided = async () => {
+      throw new Error(failure);
+    };
+    edited = async () => {
+      throw new Error('Refused');
+    };
+    show(card());
+    press('Add to calendar');
+    await screen.findByText(failure);
+    press('Change What: Sample discussion');
+    type('What', 'New title');
+    press('Update card');
+    await screen.findByRole('alert');
+    expect(screen.getByText(failure)).toBeTruthy();
+
+    edited = async () => ({ data: card({ title: 'New title' }) });
+    await waitFor(() => expect(isOff('Update card')).toBe(false));
+    press('Update card');
+    await waitFor(() => expect(button('Add to calendar')).toBeTruthy());
+    expect(screen.queryByText(failure)).toBeNull();
+    expect(requests('POST')).toHaveLength(1);
+  });
+
+  it('[CPL-055] still names the assumed time after a failed confirm', async () => {
+    decided = async () => {
+      throw new Error('Could not save this card.');
+    };
+    show(untimed());
+    press('Add at 10:00 am');
+    await screen.findByText('Could not save this card.');
+    expect(button('Add at 10:00 am')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('[CPL-057] a change that lands after the card was saved does not reopen it', async () => {
+    const pending = deferred();
+    edited = () => pending.promise;
+    const action = card();
+    const view = show(action);
+    press('Change What: Sample discussion');
+    press('Update card');
+    view.rerender(sheet(action, false));
+    view.rerender(sheet(action, true));
+    press('Add to calendar');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBe(
+        null
+      )
+    );
+    pending.resolve({ data: card({ title: 'Late title' }) });
+    await screen.findByText('Late title');
+    expect(
+      screen.queryByRole('button', { name: 'Add to calendar' })
+    ).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Change / })).toBeNull();
+  });
+
   it('[CPL-009] cancel never confirms and closes the card to changes', async () => {
     show(untimed());
     press('common.cancel');

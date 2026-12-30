@@ -453,11 +453,18 @@ export function CopilotSheet({
     );
   };
 
+  /** Shows a changed card. A failure was about the card before the change. */
   const changeCard = (action: CopilotActionProposal) =>
     setTurns((current) =>
       current.map((turn) =>
         turn.answer?.action?.id === action.id
-          ? { ...turn, answer: { ...turn.answer, action } }
+          ? {
+              ...turn,
+              answer: { ...turn.answer, action },
+              ...(turn.actionState === 'failed'
+                ? { actionState: 'pending' as const, actionError: undefined }
+                : {}),
+            }
           : turn
       )
     );
@@ -1130,7 +1137,10 @@ export function CopilotSheet({
                               { color: colors.onPrimary, fontFamily: f.bold },
                             ]}
                           >
-                            {turn.actionState === 'failed'
+                            {turn.actionState === 'failed' &&
+                            !(
+                              'event' in a.action && a.action.event?.timeAssumed
+                            )
                               ? 'Try again'
                               : a.action.confirmLabel}
                           </Text>
