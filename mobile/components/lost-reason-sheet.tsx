@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { BottomSheet } from '@/components/sheet';
+import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { ChoiceChip, PrimaryButton, TextField } from '@/components/ui';
 import {
   LOST_REASONS,
@@ -69,6 +69,7 @@ export function LostReasonPicker({
         onChangeText={onNote}
         maxLength={500}
         multiline
+        scrollEnabled={false}
         placeholder="e.g. Owner wants ₹20 L more than the buyer's ceiling"
       />
     </View>
@@ -88,34 +89,43 @@ function LostReasonForm({
   const noteMissing = lostReasonNeedsNote(reason) && !note.trim();
 
   return (
-    <View style={styles.form}>
-      <Text style={{ fontSize: 13, color: colors.textMuted }}>
-        “{dealTitle}” moves to Closed Lost. The reason stays on the deal and its
-        journey.
-      </Text>
-      <LostReasonPicker
-        reason={reason}
-        note={note}
-        onReason={setReason}
-        onNote={setNote}
-      />
-      <PrimaryButton
-        label="Mark lost"
-        disabled={!reason || noteMissing}
-        onPress={() =>
-          reason &&
-          onConfirm({ lost_reason: reason, lost_note: note.trim() || null })
-        }
-      />
-    </View>
+    <>
+      <ScrollView
+        style={sheetScrollArea}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.form}
+      >
+        <Text style={{ fontSize: 13, color: colors.textMuted }}>
+          “{dealTitle}” moves to Closed Lost. The reason stays on the deal and
+          its journey.
+        </Text>
+        <LostReasonPicker
+          reason={reason}
+          note={note}
+          onReason={setReason}
+          onNote={setNote}
+        />
+      </ScrollView>
+      <View style={styles.footer}>
+        <PrimaryButton
+          label="Mark lost"
+          disabled={!reason || noteMissing}
+          onPress={() =>
+            reason &&
+            onConfirm({ lost_reason: reason, lost_note: note.trim() || null })
+          }
+        />
+      </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  form: {
+  form: { paddingHorizontal: spacing.lg, gap: spacing.md },
+  footer: {
     paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
     paddingBottom: spacing.lg,
-    gap: spacing.md,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 });

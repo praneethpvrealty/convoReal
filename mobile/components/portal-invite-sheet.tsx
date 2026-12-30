@@ -5,12 +5,13 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 
-import { BottomSheet } from '@/components/sheet';
+import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { SuccessSheet } from '@/components/success-sheet';
 import { Banner, PrimaryButton } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
@@ -159,7 +160,7 @@ export function PortalInviteSheet({
       onClose={closeSheet}
       title="Share portal link"
     >
-      <View style={{ paddingHorizontal: spacing.lg, gap: spacing.lg }}>
+      <ScrollView style={sheetScrollArea} contentContainerStyle={styles.body}>
         <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>
           {isAgent
             ? `Send ${name} the full inventory in agent view, so they can browse it for their clients and forward listings with their own share link. Their visit shows up in Pulse.`
@@ -218,7 +219,9 @@ export function PortalInviteSheet({
             timeline.
           </Text>
         </View>
+      </ScrollView>
 
+      <View style={styles.footer}>
         {error ? <Banner kind="error" text={error} /> : null}
 
         <PrimaryButton
@@ -263,6 +266,12 @@ export function PortalInviteSheet({
 }
 
 const styles = StyleSheet.create({
+  body: { paddingHorizontal: spacing.lg, gap: spacing.lg },
+  footer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    gap: spacing.lg,
+  },
   preview: {
     minHeight: 96,
     borderRadius: radius.lg,
