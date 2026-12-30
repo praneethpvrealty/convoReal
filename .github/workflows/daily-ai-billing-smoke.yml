@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'e2e/daily-ai-billing-smoke.mjs'
+      - 'e2e/support/ai-smoke-account.mjs'
+      - 'e2e/support/test-login.mjs'
       - '.github/workflows/daily-ai-billing-smoke.yml'
   schedule:
     # 01:30 IST (20:00 UTC on the preceding day)

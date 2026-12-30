@@ -1,5 +1,6 @@
 const USERS_PER_PAGE = 1000;
 const MAX_USER_PAGES = 200;
+const TEST_INVITE_PREFIXES = ['e2e-', 'daily-ai-smoke-'];
 
 const digits = (value) => String(value ?? '').replace(/\D/g, '');
 const lower = (value) =>
@@ -23,7 +24,9 @@ function assertExpected(expected) {
     !lower(expected?.email).includes('@') ||
     digits(expected?.phone).length < 10 ||
     !expected?.name?.trim() ||
-    !expected?.invitePrefix?.startsWith('e2e-')
+    !TEST_INVITE_PREFIXES.some((prefix) =>
+      expected?.invitePrefix?.startsWith(prefix)
+    )
   ) {
     refuse('the expected test identity is incomplete');
   }
@@ -173,7 +176,7 @@ export async function findOwnTestWorkspace(admin, userId, expected) {
   return workspace;
 }
 
-export async function deleteTestLogin(admin, userId, expected) {
+async function readTestWorkspace(admin, userId, expected) {
   assertExpected(expected);
   if (!userId) refuse('no login id was given');
   const { data, error } = await admin.auth.admin.getUserById(userId);
@@ -183,7 +186,17 @@ export async function deleteTestLogin(admin, userId, expected) {
   if (data?.user?.id !== userId) refuse(`login ${userId} was not returned`);
   assertTestIdentity(data.user, expected);
 
-  const workspace = await findOwnTestWorkspace(admin, userId, expected);
+  return findOwnTestWorkspace(admin, userId, expected);
+}
+
+export async function confirmTestWorkspace(admin, userId, expected) {
+  const workspace = await readTestWorkspace(admin, userId, expected);
+  if (!workspace) refuse(`login ${userId} has no workspace of its own`);
+  return workspace;
+}
+
+export async function deleteTestLogin(admin, userId, expected) {
+  const workspace = await readTestWorkspace(admin, userId, expected);
   if (workspace) {
     const deleted = await readRows(
       admin
