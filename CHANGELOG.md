@@ -24,7 +24,8 @@ than a written entry. Newest first.
   an hour, and the reset finds every login however many there are. If a link is
   confirmed twice at the same moment, only one password change goes through. The
   page now answers the same whether or not an address has an account, even when
-  the email cannot be delivered.
+  the email cannot be delivered. The link always opens the site address set in
+  `NEXT_PUBLIC_SITE_URL`.
   **Migration required:** apply `20261229171000_password_reset_login.sql` before
   this version is deployed. Reset links sent before the update stop working.
 

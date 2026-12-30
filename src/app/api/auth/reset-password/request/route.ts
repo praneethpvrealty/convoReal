@@ -23,10 +23,10 @@ function getClientIp(request: Request): string {
 async function sendResetEmail(
   email: string,
   login: ResetLogin,
-  origin: string
+  siteUrl: string
 ) {
   const token = createResetToken(login);
-  const resetLink = `${origin}/reset-password?token=${token}`;
+  const resetLink = `${siteUrl}/reset-password?token=${token}`;
 
   // Build the email template
   const appName = process.env.NEXT_PUBLIC_DEFAULT_WEBSITE_NAME || 'ConvoReal';
@@ -104,10 +104,12 @@ export async function POST(request: Request) {
     // The answer never depends on whether there is a login, and the email goes
     // out after it, so neither its failure nor its delay shows who has one.
     if (login) {
-      const { origin } = new URL(request.url);
+      const siteUrl = (
+        process.env.NEXT_PUBLIC_SITE_URL?.trim() || new URL(request.url).origin
+      ).replace(/\/+$/, '');
       after(async () => {
         try {
-          await sendResetEmail(login.email, login, origin);
+          await sendResetEmail(login.email, login, siteUrl);
         } catch {
           console.error('[reset-password] Reset email was not sent');
         }

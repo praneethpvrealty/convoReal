@@ -58,6 +58,7 @@ const emailedLink = () =>
 beforeEach(() => {
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-secret');
   vi.stubEnv('REDIS_URL', '');
+  vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
   __resetRateLimitForTests();
   lookup.error = null;
   email.configured = true;
@@ -267,4 +268,49 @@ describe('[ACC-047] what the typed address decides', () => {
     await request(EMAIL.toUpperCase());
     expect(sendTransactionalEmail.mock.calls[0][0].to).toBe(EMAIL);
   });
+});
+
+describe('[ACC-047] which site the link opens', () => {
+  const linkFor = async (address: string, headers: HeadersInit = {}) => {
+    sendTransactionalEmail.mockResolvedValue({ success: true });
+    const res = await POST(
+      new Request(`${address}/api/auth/reset-password/request`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ email: EMAIL }),
+      })
+    );
+    expect(await res.json()).toEqual({ success: true });
+    await deferred[0]();
+    return emailedLink();
+  };
+
+  it.each(['https://site.example.com', ' https://site.example.com// '])(
+    'is the configured one (%j), whatever host the request names',
+    async (configured) => {
+      vi.stubEnv('NEXT_PUBLIC_SITE_URL', configured);
+      expect(
+        await linkFor('https://other.example.net', {
+          host: 'other.example.net',
+          'x-forwarded-host': 'other.example.net',
+          origin: 'https://other.example.net',
+        })
+      ).toMatch(/^https:\/\/site\.example\.com\/reset-password\?token=[\w-]+$/);
+      expect(sendTransactionalEmail.mock.calls[0][0].html).not.toContain(
+        'other.example.net'
+      );
+    }
+  );
+
+  it.each(['', '  '])(
+    'is the one asked, and never a forwarded host, when none is configured (%j)',
+    async (configured) => {
+      vi.stubEnv('NEXT_PUBLIC_SITE_URL', configured);
+      expect(
+        await linkFor('http://localhost:3000', {
+          'x-forwarded-host': 'other.example.net',
+        })
+      ).toMatch(/^http:\/\/localhost:3000\/reset-password\?token=/);
+    }
+  );
 });
