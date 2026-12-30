@@ -66,11 +66,16 @@ afterEach(() => {
 describe('DealSharePortal member view [INB-074]', () => {
   it('carries the member marker to documents and hides Acknowledge', async () => {
     session = SESSION;
-    window.history.replaceState(null, '', `/deal/x?member=${CHAT}`);
+    window.history.replaceState(
+      null,
+      '',
+      `/deal/x?u=u-1&internal=1&member=${CHAT}`
+    );
     const doc = await show();
     expect(doc.getAttribute('href')).toContain(`member=${SESSION}`);
     expect(screen.queryByRole('button', { name: 'Acknowledge' })).toBeNull();
     expect(screen.getByText(/Waiting for Asha/)).toBeTruthy();
+    expect(window.location.search).toBe('?u=u-1');
     cleanup();
     await show();
     expect(sent).toEqual([CHAT, SESSION]);

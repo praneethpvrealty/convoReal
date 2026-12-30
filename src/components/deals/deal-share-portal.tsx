@@ -24,7 +24,10 @@ import {
   STAKEHOLDER_ROLE_LABELS,
   type StakeholderRole,
 } from '@/lib/deals/stakeholders';
-import { MEMBER_VIEW_PARAM } from '@/lib/pulse/internal-view';
+import {
+  INTERNAL_VIEW_PARAM,
+  MEMBER_VIEW_PARAM,
+} from '@/lib/pulse/internal-view';
 import { cn } from '@/lib/utils';
 
 interface Acknowledgement {
@@ -72,6 +75,14 @@ function initialMember(token: string): string | null {
   } catch {
     return fromUrl;
   }
+}
+
+function dropMemberFromAddress() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(MEMBER_VIEW_PARAM)) return;
+  url.searchParams.delete(MEMBER_VIEW_PARAM);
+  url.searchParams.delete(INTERNAL_VIEW_PARAM);
+  window.history.replaceState(window.history.state, '', url);
 }
 
 function accessHeaders(
@@ -133,6 +144,7 @@ export function DealSharePortal({ token }: DealSharePortalProps) {
       } catch {
         // Session storage may be unavailable; the state still covers this load.
       }
+      dropMemberFromAddress();
       if (json.data.locked) {
         return {
           kind: 'locked',
