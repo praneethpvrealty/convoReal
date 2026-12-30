@@ -398,7 +398,7 @@ and after (CPL-013).
   `updated_at`; the write goes through the member's own RLS client and matches
   that value, so a record edited in between is refused with "changed after I
   read it", and a contact the member may not edit is refused as such.
-- **Correcting a calendar card (CPL-052 to CPL-054).** `PATCH
+- **Correcting a calendar card (CPL-055 to CPL-057).** `PATCH
 /api/copilot/actions` with `{ actionId, type, platform, changes }` changes the
   title, date, time, contact or place on the stored proposal and returns the
   card again. Date and time travel as India wall-clock text. It writes no

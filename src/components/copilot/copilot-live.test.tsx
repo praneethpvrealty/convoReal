@@ -160,6 +160,58 @@ describe('CopilotLive', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it('[CPL-052] creates the draft invoice only when the button is pressed', async () => {
+    const invoice = { contactId: 'c1', percent: 1, value: 80000000 };
+    const events: LiveEvent[] = [
+      {
+        type: 'result',
+        result: {
+          title: 'Invoice draft for Ravi',
+          groups: [],
+          notes: [],
+          invoice,
+        },
+      },
+      { type: 'done' },
+    ];
+    const fetchMock = vi.fn(async (...[input]: [unknown, RequestInit?]) =>
+      String(input).endsWith('/live/invoice')
+        ? {
+            ok: true,
+            json: async () => ({
+              data: { navigateTo: '/deals/d1?tab=invoices&invoice=i1' },
+            }),
+          }
+        : {
+            ok: true,
+            status: 200,
+            body: null,
+            text: async () => events.map(encodeLiveEvent).join(''),
+          }
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('Raise an invoice for Ravi');
+    const button = await screen.findByRole('button', {
+      name: 'Create draft invoice',
+    });
+    const made = () =>
+      fetchMock.mock.calls.filter(([url]) =>
+        String(url).endsWith('/live/invoice')
+      );
+    expect(made()).toHaveLength(0);
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith('/deals/d1?tab=invoices&invoice=i1')
+    );
+    expect(made()).toHaveLength(1);
+    expect(JSON.parse(String(made()[0][1]?.body))).toEqual({
+      invoice,
+      source: 'web',
+    });
+  });
+
   it('[CPL-029] opens a prepared broadcast in the composer without sending it', async () => {
     const contact = '00000000-0000-4000-8000-000000000001';
     const fetchMock = respondWith([

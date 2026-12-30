@@ -176,7 +176,7 @@ describe('a calendar card that can be corrected', () => {
       'Meet Ramesh on Saturday'
     );
 
-  it('[CPL-052] says the time was not mentioned and names the hour on the button', () => {
+  it('[CPL-055] says the time was not mentioned and names the hour on the button', () => {
     const built = untimed();
     const card = buildCommandProposal('id-1', built);
     expect(card.description).toMatch(/did not mention a time/);
@@ -189,7 +189,7 @@ describe('a calendar card that can be corrected', () => {
     });
   });
 
-  it('[CPL-052] knows a stated time from the default when the model does not say', () => {
+  it('[CPL-055] knows a stated time from the default when the model does not say', () => {
     const at = (message: string, start = '2026-12-19T10:00') =>
       buildEventCommandDraft(draft({ start_time: start }), resolved(), message)
         .payload.time_assumed;
@@ -199,7 +199,7 @@ describe('a calendar card that can be corrected', () => {
     expect(at('Meet Ramesh on Saturday', '2026-12-19T17:00')).toBe(false);
   });
 
-  it('[CPL-052] a new time settles it and keeps the length; a new day does not', () => {
+  it('[CPL-055] a new time settles it and keeps the length; a new day does not', () => {
     const { payload } = untimed();
     const timed = changeEventPayload(payload, { time: '17:30' })!;
     expect(timed).toMatchObject({
@@ -220,7 +220,7 @@ describe('a calendar card that can be corrected', () => {
     ).toBeNull();
   });
 
-  it('[CPL-052] warns when the start has already passed', () => {
+  it('[CPL-055] warns when the start has already passed', () => {
     const past = changeEventPayload(untimed().payload, {
       date: '2026-12-01',
       time: '17:00',
@@ -240,7 +240,7 @@ describe('a calendar card that can be corrected', () => {
     ...over,
   });
 
-  it('[CPL-053] suggests the closest contacts without a full phone number', () => {
+  it('[CPL-056] suggests the closest contacts without a full phone number', () => {
     const contacts = [
       person('1', 'Suresh Kumar'),
       person('2', 'Ramesh Rao', { name_tag: 'Investor' }),
@@ -258,7 +258,7 @@ describe('a calendar card that can be corrected', () => {
     expect(suggestContacts(null, contacts)).toEqual([]);
   });
 
-  it('[CPL-053] offers suggestions only for a name that matched nobody', () => {
+  it('[CPL-056] offers suggestions only for a name that matched nobody', () => {
     const contacts = [person('3', 'Ramesh Gowda')];
     const card = (contact: ResolvedEventDraft['contact']) =>
       buildEventCommandDraft(draft(), resolved({ contact }), 'm', contacts)

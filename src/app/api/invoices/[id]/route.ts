@@ -2,6 +2,12 @@ import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { normaliseStateCode, stateNameForCode } from '@/lib/invoices/gst';
+import {
+  INVOICE_DISCOUNT_TOO_BIG,
+  invoiceDiscount,
+  invoiceGross,
+  withInvoiceDiscount,
+} from '@/lib/invoices/line-items';
 import { recalculate, repriceBrokerageLine } from '@/lib/invoices/prefill';
 import { isEditable } from '@/lib/invoices/server';
 import type { Invoice, InvoiceLineItem } from '@/lib/invoices/types';
@@ -124,7 +130,17 @@ export async function PATCH(
       update.bill_to = sanitiseBillTo(body.bill_to, invoice);
     }
     if (Array.isArray(body.line_items)) {
-      update.line_items = sanitiseLineItems(body.line_items);
+      update.line_items = sanitiseLineItems(body.line_items, invoice);
+    }
+    const discount =
+      body.discount === undefined
+        ? invoiceDiscount(invoice.line_items)
+        : Number(body.discount);
+    if (!Number.isFinite(discount) || discount < 0) {
+      return NextResponse.json(
+        { error: 'The discount must be an amount of zero or more' },
+        { status: 400 }
+      );
     }
     if (['nil', 'intra', 'inter'].includes(body.gst_mode)) {
       update.gst_mode = body.gst_mode;
@@ -145,7 +161,7 @@ export async function PATCH(
       update.place_of_supply = code ? stateNameForCode(code) : null;
     }
 
-    if (!Object.keys(update).length) {
+    if (!Object.keys(update).length && body.discount === undefined) {
       return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
     }
 
@@ -159,21 +175,33 @@ export async function PATCH(
       update.share_percent !== undefined &&
       Number(update.share_percent) !== Number(invoice.share_percent);
 
-    if (shareChanged && invoice.deal_id) {
-      const { data: deal } = await ctx.supabase
-        .from('deals')
-        .select('id, value, brokerage_type, brokerage_value')
-        .eq('id', invoice.deal_id)
-        .eq('account_id', ctx.accountId)
-        .maybeSingle();
+    if (shareChanged) {
+      const { data: deal } = invoice.deal_id
+        ? await ctx.supabase
+            .from('deals')
+            .select('id, value, brokerage_type, brokerage_value')
+            .eq('id', invoice.deal_id)
+            .eq('account_id', ctx.accountId)
+            .maybeSingle()
+        : { data: null };
 
-      if (deal) {
-        update.line_items = repriceBrokerageLine(
-          (update.line_items as InvoiceLineItem[]) ?? invoice.line_items ?? [],
-          deal,
-          Number(update.share_percent)
+      update.line_items = repriceBrokerageLine(
+        (update.line_items as InvoiceLineItem[]) ?? invoice.line_items ?? [],
+        deal,
+        Number(update.share_percent)
+      );
+    }
+
+    if (update.line_items || body.discount !== undefined) {
+      const lines =
+        (update.line_items as InvoiceLineItem[]) ?? invoice.line_items ?? [];
+      if (discount > 0 && discount >= invoiceGross(lines)) {
+        return NextResponse.json(
+          { error: INVOICE_DISCOUNT_TOO_BIG },
+          { status: 400 }
         );
       }
+      update.line_items = withInvoiceDiscount(lines, discount);
     }
 
     // Totals are never taken from the client. They are recomputed from
@@ -268,11 +296,17 @@ export async function DELETE(
   }
 }
 
-function sanitiseLineItems(items: unknown[]): InvoiceLineItem[] {
+function sanitiseLineItems(
+  items: unknown[],
+  invoice: Invoice
+): InvoiceLineItem[] {
+  const basis = invoice.line_items?.[0]?.basis;
   return items
     .filter(
       (item): item is Record<string, unknown> =>
-        Boolean(item) && typeof item === 'object'
+        Boolean(item) &&
+        typeof item === 'object' &&
+        !(item as { discount?: unknown }).discount
     )
     .slice(0, 20)
     .map((item, index) => ({
@@ -293,6 +327,7 @@ function sanitiseLineItems(items: unknown[]): InvoiceLineItem[] {
           ? Number(item.taxable_value)
           : 0
       ),
+      ...(index === 0 && basis ? { basis } : {}),
     }));
 }
 

@@ -92,6 +92,7 @@ export interface InvoiceDetail extends InvoiceRow {
     sac: string;
     particulars: string[];
     taxable_value: number;
+    discount?: true;
   }>;
 }
 

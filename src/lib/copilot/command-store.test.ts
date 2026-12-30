@@ -471,7 +471,7 @@ describe('editCopilotCommand', () => {
     );
   });
 
-  it('[CPL-054] changes the stored card, writes no record, and confirm saves the change', async () => {
+  it('[CPL-057] changes the stored card, writes no record, and confirm saves the change', async () => {
     const request = await card({
       title: 'Meet Suresh',
       date: '2026-12-21',
@@ -500,7 +500,7 @@ describe('editCopilotCommand', () => {
     });
   });
 
-  it('[CPL-054] can remove the person', async () => {
+  it('[CPL-057] can remove the person', async () => {
     const request = await card({ contactId: null });
     await editCopilotCommand(ctx(), request);
     expect(tables.copilot_commands[0].payload).toMatchObject({
@@ -510,7 +510,7 @@ describe('editCopilotCommand', () => {
     });
   });
 
-  it('[CPL-054] links only a live contact of the same workspace', async () => {
+  it('[CPL-057] links only a live contact of the same workspace', async () => {
     for (const contactId of ['elsewhere', 'merged']) {
       const request = await card({ contactId });
       await expect(editCopilotCommand(ctx(), request)).rejects.toMatchObject({
@@ -519,7 +519,7 @@ describe('editCopilotCommand', () => {
     }
   });
 
-  it("[CPL-054] refuses another member's, a cancelled and an expired card", async () => {
+  it("[CPL-057] refuses another member's, a cancelled and an expired card", async () => {
     const request = await card({ time: '15:00' });
     await expect(
       editCopilotCommand(ctx({ userId: 'user-2' }), request)
@@ -533,7 +533,7 @@ describe('editCopilotCommand', () => {
     });
   });
 
-  it('[CPL-054] never saves the old card when a change lands during confirm', async () => {
+  it('[CPL-057] never saves the old card when a change lands during confirm', async () => {
     const request = await card({ time: '15:00' });
     const context = ctx();
     const confirming = confirmCopilotCommand(context, {

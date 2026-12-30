@@ -285,7 +285,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('meeting card: time', () => {
-  it('[CPL-052] asks for a time that was not mentioned and names the default on the button', () => {
+  it('[CPL-055] asks for a time that was not mentioned and names the default on the button', () => {
     show(untimed());
     expect(screen.getByText('What time?')).toBeTruthy();
     expect(button('Add at 10:00 am')).toBeTruthy();
@@ -294,7 +294,7 @@ describe('meeting card: time', () => {
   });
 
   it.each(EVENT_TIME_CHOICES)(
-    '[CPL-052] $label is stored on the card, not in the calendar',
+    '[CPL-055] $label is stored on the card, not in the calendar',
     async ({ time, label }) => {
       edited = async () => ({ data: card({ time }) });
       show(untimed());
@@ -313,7 +313,7 @@ describe('meeting card: time', () => {
     }
   );
 
-  it('[CPL-052] a to-do asks too, and a stated time is not questioned', () => {
+  it('[CPL-055] a to-do asks too, and a stated time is not questioned', () => {
     show(card({ timeAssumed: true }, 'create_task'));
     expect(screen.getByText('What time?')).toBeTruthy();
     cleanup();
@@ -321,7 +321,7 @@ describe('meeting card: time', () => {
     expect(screen.queryByText('What time?')).toBeNull();
   });
 
-  it('[CPL-052] Other time sends the wall-clock time picked on an iPhone', async () => {
+  it('[CPL-055] Other time sends the wall-clock time picked on an iPhone', async () => {
     mocks.picked = new Date(2030, 0, 8, 17, 45);
     show(untimed());
     press('Other time');
@@ -334,7 +334,7 @@ describe('meeting card: time', () => {
     );
   });
 
-  it('[CPL-052] opens the picker on the time the card shows, whatever the phone time zone', () => {
+  it('[CPL-055] opens the picker on the time the card shows, whatever the phone time zone', () => {
     show(card({ time: '17:30' }));
     press('Change When: 2030-01-08 17:30');
     press(/^Time:/);
@@ -345,7 +345,7 @@ describe('meeting card: time', () => {
     ]).toEqual([8, 17, 30]);
   });
 
-  it('[CPL-052] a dismissed Android picker changes nothing, and a new day alone claims no time', async () => {
+  it('[CPL-055] a dismissed Android picker changes nothing, and a new day alone claims no time', async () => {
     mocks.os = 'android';
     mocks.picked = new Date(2030, 0, 9, 10, 0);
     show(untimed());
@@ -361,7 +361,7 @@ describe('meeting card: time', () => {
 });
 
 describe('meeting card: contact', () => {
-  it('[CPL-053] links a suggested contact only when it is tapped', async () => {
+  it('[CPL-056] links a suggested contact only when it is tapped', async () => {
     edited = async () => ({ data: card({ contactId: CONTACT_ID }) });
     show(
       unmatched([
@@ -379,7 +379,7 @@ describe('meeting card: contact', () => {
     expect(screen.queryByText('Did you mean?')).toBeNull();
   });
 
-  it('[CPL-053] with no close match, searches live contacts of this workspace', async () => {
+  it('[CPL-056] with no close match, searches live contacts of this workspace', async () => {
     mocks.rows = [
       { id: CONTACT_ID, name: 'Testname Found', phone: null, name_tag: 'Tag' },
     ];
@@ -398,7 +398,7 @@ describe('meeting card: contact', () => {
     expect(mocks.filters).toContainEqual(['contacts', 'is_merged', false]);
   });
 
-  it('[CPL-053] says when a search finds nobody or fails', async () => {
+  it('[CPL-056] says when a search finds nobody or fails', async () => {
     show(unmatched());
     press('Search or add');
     expect(await screen.findByText('No saved contact matches.')).toBeTruthy();
@@ -409,7 +409,7 @@ describe('meeting card: contact', () => {
     expect(await screen.findByText('Could not search contacts.')).toBeTruthy();
   });
 
-  it('[CPL-053] adds a new contact and links it', async () => {
+  it('[CPL-056] adds a new contact and links it', async () => {
     show(unmatched());
     press('Search or add');
     press('Add “Testname” as a new contact');
@@ -422,7 +422,7 @@ describe('meeting card: contact', () => {
     expect(requests('POST')).toEqual([]);
   });
 
-  it('[CPL-053] removes the person from the card', async () => {
+  it('[CPL-056] removes the person from the card', async () => {
     show(card({ contactId: CONTACT_ID }));
     press('Change With: Linked Person');
     press('Remove person');
@@ -431,7 +431,7 @@ describe('meeting card: contact', () => {
 });
 
 describe('meeting card: editing and errors', () => {
-  it('[CPL-054] changes the title in place and refuses a blank one', async () => {
+  it('[CPL-057] changes the title in place and refuses a blank one', async () => {
     edited = async () => ({ data: card({ title: 'New title' }) });
     show(card());
     press('Change What: Sample discussion');
@@ -443,7 +443,7 @@ describe('meeting card: editing and errors', () => {
     expect(changes()).toEqual([{ title: 'New title' }]);
   });
 
-  it('[CPL-054] adds a missing place and clears an existing one', async () => {
+  it('[CPL-057] adds a missing place and clears an existing one', async () => {
     edited = async () => ({ data: card({ location: 'Test Street' }) });
     show(card());
     press('Add place');
@@ -463,7 +463,7 @@ describe('meeting card: editing and errors', () => {
     );
   });
 
-  it('[CPL-054] Back leaves the card as it was and lets it be confirmed', () => {
+  it('[CPL-057] Back leaves the card as it was and lets it be confirmed', () => {
     show(card());
     press('Change What: Sample discussion');
     type('What', 'Dropped');
@@ -473,7 +473,7 @@ describe('meeting card: editing and errors', () => {
     expect(requests('PATCH')).toEqual([]);
   });
 
-  it('[CPL-054] a refused change keeps what was typed, holds confirm and can be retried', async () => {
+  it('[CPL-057] a refused change keeps what was typed, holds confirm and can be retried', async () => {
     edited = async () => {
       throw new Error('This card just changed. Please try again.');
     };
@@ -495,7 +495,7 @@ describe('meeting card: editing and errors', () => {
     expect(isOff('Add to calendar')).toBe(false);
   });
 
-  it('[CPL-054] a failed time choice says so plainly and keeps asking', async () => {
+  it('[CPL-057] a failed time choice says so plainly and keeps asking', async () => {
     edited = async () => {
       throw new Error('Network request failed');
     };
@@ -508,7 +508,7 @@ describe('meeting card: editing and errors', () => {
     expect(button('Add at 10:00 am')).toBeTruthy();
   });
 
-  it('[CPL-054] sends one change for a double tap and holds confirm until it lands', async () => {
+  it('[CPL-057] sends one change for a double tap and holds confirm until it lands', async () => {
     const pending = deferred();
     edited = () => pending.promise;
     show(untimed());
@@ -522,7 +522,7 @@ describe('meeting card: editing and errors', () => {
     await waitFor(() => expect(isOff('Add to calendar')).toBe(false));
   });
 
-  it('[CPL-054] closing the Helper with an editor open does not leave confirm stuck', async () => {
+  it('[CPL-057] closing the Helper with an editor open does not leave confirm stuck', async () => {
     const action = card();
     const view = show(action);
     press('Change What: Sample discussion');
@@ -533,7 +533,7 @@ describe('meeting card: editing and errors', () => {
     expect(isOff('Add to calendar')).toBe(false);
   });
 
-  it('[CPL-054] a change that fails after the Helper closed does not leave confirm stuck', async () => {
+  it('[CPL-057] a change that fails after the Helper closed does not leave confirm stuck', async () => {
     const pending = deferred();
     edited = () => pending.promise;
     const action = card();

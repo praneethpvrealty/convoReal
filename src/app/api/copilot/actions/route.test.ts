@@ -348,7 +348,7 @@ describe('PATCH /api/copilot/actions', () => {
       })
     );
 
-  it('[CPL-054] returns the changed card', async () => {
+  it('[CPL-057] returns the changed card', async () => {
     editCopilotCommand.mockResolvedValue({ id: actionId });
     const response = await patch();
     expect(await response.json()).toEqual({ data: { id: actionId } });
@@ -370,12 +370,12 @@ describe('PATCH /api/copilot/actions', () => {
     { changes: { title: '  ' } },
     { changes: { contactId: 'nope' } },
     { type: 'update_contact' },
-  ])('[CPL-054] refuses %j', async (body) => {
+  ])('[CPL-057] refuses %j', async (body) => {
     expect((await patch(body)).status).toBe(400);
     expect(editCopilotCommand).not.toHaveBeenCalled();
   });
 
-  it('[CPL-054] refuses read-only members and reports why a card cannot change', async () => {
+  it('[CPL-057] refuses read-only members and reports why a card cannot change', async () => {
     editCopilotCommand.mockRejectedValue(new CommandError('Too late', 409));
     expect((await patch()).status).toBe(409);
     flags.commands = false;

@@ -85,7 +85,7 @@ afterEach(() => {
 });
 
 describe('CopilotEventCardFields', () => {
-  it('[CPL-052] asks for the time and stores a one-tap answer', async () => {
+  it('[CPL-055] asks for the time and stores a one-tap answer', async () => {
     show();
     expect(screen.getByText('What time?')).toBeTruthy();
     press('5 pm');
@@ -94,7 +94,7 @@ describe('CopilotEventCardFields', () => {
     expect(onEditing).toHaveBeenLastCalledWith(false);
   });
 
-  it('[CPL-053] links a suggested, a found or a new contact', async () => {
+  it('[CPL-056] links a suggested, a found or a new contact', async () => {
     show();
     press(/Ramesh Rao/);
     await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
@@ -114,7 +114,7 @@ describe('CopilotEventCardFields', () => {
     expect(sent()).toEqual({ contactId: 'new' });
   });
 
-  it('[CPL-054] changes a row in place and keeps the editor open on failure', async () => {
+  it('[CPL-057] changes a row in place and keeps the editor open on failure', async () => {
     request.mockResolvedValue(
       Response.json({ error: 'This card has expired.' }, { status: 410 })
     );
@@ -131,7 +131,7 @@ describe('CopilotEventCardFields', () => {
     expect(onEditing).toHaveBeenLastCalledWith(true);
   });
 
-  it('[CPL-054] a new date alone does not claim a time', async () => {
+  it('[CPL-057] a new date alone does not claim a time', async () => {
     show();
     press(/Change When/);
     fireEvent.change(screen.getByLabelText('Date'), {
@@ -142,7 +142,7 @@ describe('CopilotEventCardFields', () => {
     expect(sent()).toEqual({ date: '2026-12-31' });
   });
 
-  it('[CPL-054] stops holding confirm when the Helper closes, even if a change then fails', async () => {
+  it('[CPL-057] stops holding confirm when the Helper closes, even if a change then fails', async () => {
     let fail!: (error: Error) => void;
     request.mockReturnValue(
       new Promise((_, reject) => {
@@ -163,7 +163,7 @@ describe('CopilotEventCardFields', () => {
     expect(onEditing).toHaveBeenLastCalledWith(false);
   });
 
-  it('[CPL-054] offers nothing to change once the card is saved', () => {
+  it('[CPL-057] offers nothing to change once the card is saved', () => {
     show(true);
     expect(screen.queryAllByRole('button')).toEqual([]);
   });

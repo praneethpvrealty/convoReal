@@ -167,6 +167,7 @@ export interface InvoiceDraftPatch {
   place_of_supply_code?: string | null;
   gst_mode?: 'nil' | 'intra' | 'inter';
   gst_rate?: number;
+  discount?: number;
   notes?: string | null;
   bill_to?: {
     name: string;
