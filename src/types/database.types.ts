@@ -14797,6 +14797,14 @@ export type Database = {
         };
         Returns: string;
       };
+      merge_contact_deals: {
+        Args: {
+          p_account_id: string;
+          p_source_contact_id: string;
+          p_target_contact_id: string;
+        };
+        Returns: undefined;
+      };
       merge_contact_journey: {
         Args: {
           p_account_id: string;
@@ -14806,6 +14814,14 @@ export type Database = {
         Returns: undefined;
       };
       merge_contact_listing_feedback: {
+        Args: {
+          p_account_id: string;
+          p_source_contact_id: string;
+          p_target_contact_id: string;
+        };
+        Returns: undefined;
+      };
+      merge_contact_property_likes: {
         Args: {
           p_account_id: string;
           p_source_contact_id: string;

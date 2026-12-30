@@ -7,6 +7,7 @@ const read = (name: string) =>
   readFileSync(join(process.cwd(), 'supabase/migrations', name), 'utf8');
 const merge = read('20261230060000_merge_contact_property_shares.sql');
 const records = read('20261230060050_merge_contact_journey_and_feedback.sql');
+const dealsAndLikes = read('20261230060070_merge_contact_deals_and_likes.sql');
 const backfill = read('20261230060100_move_records_of_merged_contacts.sql');
 
 describe('[PRP-107] moving a duplicate’s listing shares', () => {
@@ -58,5 +59,51 @@ describe('[PRP-108] moving a duplicate’s listing answers and journey entries',
   it('never sets a journey status or a deal stage', () => {
     expect(records).not.toMatch(/\bSET\s+status\b|^\s+status = /m);
     expect(records).not.toMatch(/UPDATE deals[^;]*\bstage_id = /);
+  });
+});
+
+describe('[PRP-109] moving a duplicate’s deals and likes', () => {
+  it.each(['merge_contact_deals', 'merge_contact_property_likes'])(
+    'only the service role can call %s, within one account',
+    (name) => {
+      const start = dealsAndLikes.indexOf(`FUNCTION public.${name}(`);
+      const body = dealsAndLikes.slice(
+        start,
+        dealsAndLikes.indexOf('$$;', start)
+      );
+      expect(body).toContain('SECURITY INVOKER');
+      expect(body).toContain('RAISE EXCEPTION');
+      expect(dealsAndLikes).toMatch(
+        new RegExp(
+          `REVOKE ALL ON FUNCTION public\\.${name}\\(UUID, UUID, UUID\\)\\s+FROM anon, authenticated;`
+        )
+      );
+      expect(backfill).toContain(
+        `PERFORM ${name}(r.account_id, r.alias_id, r.winner_id);`
+      );
+    }
+  );
+
+  it('changes only the contact of a deal, so no stage, status or notice follows', () => {
+    expect(dealsAndLikes).toMatch(
+      /UPDATE deals d\s+SET contact_id = p_target_contact_id\s+WHERE/
+    );
+  });
+
+  it('rewrites the key the WhatsApp Shortlist tap writes', () => {
+    const bot = readFileSync(
+      join(process.cwd(), 'src/lib/whatsapp/inbound/property-share-replies.ts'),
+      'utf8'
+    );
+    expect(bot).toContain('session_key: `wa:${contactId}`');
+    expect(dealsAndLikes).toContain("'wa:' || p_target_contact_id::text");
+  });
+
+  it('runs after the answers and journey entries have moved', () => {
+    const at = (name: string) => backfill.indexOf(`PERFORM ${name}(`);
+    expect(at('merge_contact_listing_feedback')).toBeLessThan(
+      at('merge_contact_property_likes')
+    );
+    expect(at('merge_contact_journey')).toBeLessThan(at('merge_contact_deals'));
   });
 });

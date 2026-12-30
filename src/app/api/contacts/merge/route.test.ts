@@ -9,6 +9,8 @@ const RECORD_MERGES = [
   'merge_contact_property_shares',
   'merge_contact_listing_feedback',
   'merge_contact_journey',
+  'merge_contact_deals',
+  'merge_contact_property_likes',
 ];
 const mergeRecords = vi.fn();
 
@@ -98,7 +100,7 @@ describe('POST /api/contacts/merge', () => {
     });
   });
 
-  describe('[PRP-107] [PRP-108] the duplicate’s shares, listing answers and journey entries', () => {
+  describe('[PRP-107] [PRP-108] [PRP-109] the duplicate’s shares, answers, journey, deals and likes', () => {
     const merge = () =>
       POST(
         new Request('http://localhost/api/contacts/merge', {

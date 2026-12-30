@@ -4976,6 +4976,20 @@
               "case": "[PRP-108]"
             }
           ]
+        },
+        {
+          "id": "PRP-109",
+          "rule": "Merging two contacts also hands the duplicate's deals and listing likes to the contact that is kept, through merge_contact_deals and merge_contact_property_likes, after the listing answers and journey entries and before the duplicate is hidden. A deal keeps its stage, status and dates and no client notice is queued; a deal whose journey entry stays with the duplicate (PRP-108) stays with that entry. Where both contacts tapped Shortlist on WhatsApp for one listing the later tap stands and the listing counts one like. The kept contact's journey entries then show the interest on file, without one the client has since taken back.",
+          "tests": [
+            {
+              "file": "src/app/api/contacts/merge/route.test.ts",
+              "case": "[PRP-109]"
+            },
+            {
+              "file": "src/lib/migrations/merge-property-shares.test.ts",
+              "case": "[PRP-109]"
+            }
+          ]
         }
       ]
     },

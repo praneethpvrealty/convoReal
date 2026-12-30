@@ -1,5 +1,5 @@
--- Shares, journey entries and listing answers of contacts merged before the
--- merge moved them.
+-- Shares, listing answers, journey entries, deals and likes of contacts merged
+-- before the merge moved them.
 DO $$
 DECLARE
   r RECORD;
@@ -27,5 +27,7 @@ BEGIN
     PERFORM merge_contact_property_shares(r.account_id, r.alias_id, r.winner_id);
     PERFORM merge_contact_listing_feedback(r.account_id, r.alias_id, r.winner_id);
     PERFORM merge_contact_journey(r.account_id, r.alias_id, r.winner_id);
+    PERFORM merge_contact_deals(r.account_id, r.alias_id, r.winner_id);
+    PERFORM merge_contact_property_likes(r.account_id, r.alias_id, r.winner_id);
   END LOOP;
 END $$;

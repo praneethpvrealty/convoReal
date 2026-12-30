@@ -19,7 +19,7 @@ than a written entry. Newest first.
 
 #### 30 December 2026
 
-- **Merged, closed and archived contacts no longer appear in Matching Contacts, and merging two contacts keeps the listings the duplicate was sent, the ones they turned down and their journey.** **Migration required**, before this version is deployed: `20261230060000_merge_contact_property_shares.sql` and `20261230060050_merge_contact_journey_and_feedback.sql` (contact merging fails without them), then `20261230060100_move_records_of_merged_contacts.sql` for contacts merged earlier.
+- **Merged, closed and archived contacts no longer appear in Matching Contacts, and merging two contacts keeps the listings the duplicate was sent, the ones they liked or turned down, their journey and their deals.** **Migration required**, before this version is deployed: `20261230060000_merge_contact_property_shares.sql`, `20261230060050_merge_contact_journey_and_feedback.sql` and `20261230060070_merge_contact_deals_and_likes.sql` (contact merging fails without them), then `20261230060100_move_records_of_merged_contacts.sql` for contacts merged earlier.
 - **Live Helper can prepare an invoice.** Say who it is for, the property, the
   sale value and your brokerage, for example "Raise an invoice to Ravi for site
   number 7, Lake Road, 1% of 8 Cr". The Helper shows the brokerage, GST and total,
