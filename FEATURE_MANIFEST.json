@@ -4990,6 +4990,20 @@
               "case": "[PRP-109]"
             }
           ]
+        },
+        {
+          "id": "PRP-110",
+          "rule": "Merging two contacts also hands the duplicate's star ratings and buyer portal links to the contact that is kept, through merge_contact_property_ratings and merge_contact_buyer_links, before the duplicate is hidden. The buyer's shortlist and the owner listings matched to them in the portal move with the link. A login linked to both contacts keeps one link, and a link an admin revoked on either stays revoked. A portal login never links to a merged-away contact (find_buyer_contacts). Contacts merged before this hand over their portal links only when both had the same number.",
+          "tests": [
+            {
+              "file": "src/app/api/contacts/merge/route.test.ts",
+              "case": "[PRP-110]"
+            },
+            {
+              "file": "src/lib/migrations/merge-property-shares.test.ts",
+              "case": "[PRP-110]"
+            }
+          ]
         }
       ]
     },

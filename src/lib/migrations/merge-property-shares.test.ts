@@ -8,6 +8,9 @@ const read = (name: string) =>
 const merge = read('20261230060000_merge_contact_property_shares.sql');
 const records = read('20261230060050_merge_contact_journey_and_feedback.sql');
 const dealsAndLikes = read('20261230060070_merge_contact_deals_and_likes.sql');
+const ratingsAndLinks = read(
+  '20261230060080_merge_contact_ratings_and_buyer_links.sql'
+);
 const backfill = read('20261230060100_move_records_of_merged_contacts.sql');
 
 describe('[PRP-107] moving a duplicate’s listing shares', () => {
@@ -105,5 +108,47 @@ describe('[PRP-109] moving a duplicate’s deals and likes', () => {
       at('merge_contact_property_likes')
     );
     expect(at('merge_contact_journey')).toBeLessThan(at('merge_contact_deals'));
+  });
+});
+
+describe('[PRP-110] moving a duplicate’s ratings and buyer portal links', () => {
+  it.each(['merge_contact_property_ratings', 'merge_contact_buyer_links'])(
+    'only the service role can call %s, within one account',
+    (name) => {
+      const start = ratingsAndLinks.indexOf(`FUNCTION public.${name}(`);
+      const body = ratingsAndLinks.slice(
+        start,
+        ratingsAndLinks.indexOf('$$;', start)
+      );
+      expect(body).toContain('SECURITY INVOKER');
+      expect(body).toContain('RAISE EXCEPTION');
+      expect(ratingsAndLinks).toMatch(
+        new RegExp(
+          `REVOKE ALL ON FUNCTION public\\.${name}\\(UUID, UUID, UUID\\)\\s+FROM anon, authenticated;`
+        )
+      );
+      expect(backfill).toContain(
+        `PERFORM ${name}(r.account_id, r.alias_id, r.winner_id);`
+      );
+    }
+  );
+
+  it('a portal login never links to a merged-away contact', () => {
+    const start = ratingsAndLinks.indexOf(
+      'FUNCTION public.find_buyer_contacts'
+    );
+    expect(
+      ratingsAndLinks.slice(start, ratingsAndLinks.indexOf('$$;', start))
+    ).toContain('AND NOT c.is_merged');
+  });
+
+  it('never makes a revoked link active', () => {
+    expect(ratingsAndLinks).not.toContain("'active'");
+  });
+
+  it('opens no portal access for an old merge of two different numbers', () => {
+    expect(backfill).toMatch(
+      /IF r\.same_number THEN\s+PERFORM merge_contact_buyer_links\(/
+    );
   });
 });

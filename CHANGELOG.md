@@ -19,7 +19,7 @@ than a written entry. Newest first.
 
 #### 30 December 2026
 
-- **Merged, closed and archived contacts no longer appear in Matching Contacts, and merging two contacts keeps the listings the duplicate was sent, the ones they liked or turned down, their journey and their deals.** **Migration required**, before this version is deployed: `20261230060000_merge_contact_property_shares.sql`, `20261230060050_merge_contact_journey_and_feedback.sql` and `20261230060070_merge_contact_deals_and_likes.sql` (contact merging fails without them), then `20261230060100_move_records_of_merged_contacts.sql` for contacts merged earlier.
+- **Merged, closed and archived contacts no longer appear in Matching Contacts, and merging two contacts keeps the listings the duplicate was sent, the ones they liked, rated or turned down, their journey, their deals and their Portfolio login.** **Migration required**, before this version is deployed: `20261230060000_merge_contact_property_shares.sql`, `20261230060050_merge_contact_journey_and_feedback.sql`, `20261230060070_merge_contact_deals_and_likes.sql` and `20261230060080_merge_contact_ratings_and_buyer_links.sql` (contact merging fails without them), then `20261230060100_move_records_of_merged_contacts.sql` for contacts merged earlier.
 - **You can archive enquiries in Showcase Pulse.** Archive one you have dealt with,
   or clear everything with no activity for 30 days in one step; requests still
   awaiting approval stay. Archived ones move to their own list, where you can restore

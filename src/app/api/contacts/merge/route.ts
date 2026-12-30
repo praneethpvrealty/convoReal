@@ -19,7 +19,7 @@ const OPT_OUT_NOTES = {
 // Body: { sourceId: string, targetId: string, confirmDifferentPhones?: boolean }
 //
 // Merges `source` into `target`:
-//   1. Re-points conversations, notes, custom values, inquiries, appointments, todos, property shares, listing answers, journey entries, deals, likes, and owned listings → target
+//   1. Re-points conversations, notes, custom values, inquiries, appointments, todos, property shares, listing answers, journey entries, deals, likes, ratings, buyer portal links, and owned listings → target
 //   2. Safely merges tags, custom values, and inquiries without duplicate constraint errors
 //   3. Merges preferences (budgets, ROI, interest areas, specifications, requirements)
 //      and keeps one photo: the target's, or the source's when the target has none
@@ -136,6 +136,8 @@ export async function POST(request: NextRequest) {
       'merge_contact_journey',
       'merge_contact_deals',
       'merge_contact_property_likes',
+      'merge_contact_property_ratings',
+      'merge_contact_buyer_links',
     ] as const) {
       const { error } = await admin.rpc(mergeRecords, {
         p_account_id: ctx.accountId,
