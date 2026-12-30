@@ -91,3 +91,42 @@ describe('[MOT-002] a voice note draws a waveform that fills as it plays', () =>
     );
   });
 });
+
+describe('[MOT-003] an upload shows how far it has got and finishes on a tick', () => {
+  it('counts photo and document uploads on the web property form', () => {
+    const section = web('components/inventory/property-form/media-section.tsx');
+    expect(section).toContain('setImageProgress({ done: i + 1, total })');
+    expect(section).toContain('setDocumentProgress({ done: i + 1, total })');
+    expect(section).toContain('imageSettled.flash()');
+    expect(section).toContain('documentSettled.flash()');
+    expect(section).toContain("'animate-pop-in motion-reduce:animate-none'");
+  });
+
+  it('draws the walkthrough upload as a bar on both surfaces', () => {
+    const card = web('components/inventory/listing-video-card.tsx');
+    expect(card).toContain('fraction={(uploadProgress ?? 0) / 100}');
+    expect(card).toContain('uploadSettled.flash()');
+    const editor = mobile('components/property-video-editor.tsx');
+    expect(editor).toContain('fraction={(uploadProgress ?? 0) / 100}');
+    expect(editor).toContain("busy === 'upload' ? (");
+  });
+
+  it('fills a bar per photo on mobile, pops each new photo in and ends on a tick', () => {
+    const editor = mobile('components/property-photo-editor.tsx');
+    expect(editor).toContain('fraction={progress.done / progress.total}');
+    expect(editor).toContain('setFresh((prev) => new Set(prev).add(path))');
+    expect(editor).toContain(
+      '<PhotoTile key={`${img}-${i}`} fresh={fresh.has(img)}>'
+    );
+    expect(editor).toContain('name="checkmark-circle"');
+    expect(mobile('components/motion.tsx')).toContain(
+      'export function ProgressFill('
+    );
+  });
+
+  it('defines the pop-in on the shared spring', () => {
+    expect(web('app/globals.css')).toContain(
+      '--animate-pop-in: pop-in 0.5s var(--ease-spring) both;'
+    );
+  });
+});

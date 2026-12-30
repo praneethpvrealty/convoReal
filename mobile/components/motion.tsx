@@ -134,6 +134,60 @@ export function PopIn({
 }
 
 /**
+ * Determinate progress that springs to each new value rather than
+ * stepping, so a batch of uploads reads as one bar filling.
+ */
+export function ProgressFill({
+  fraction,
+  color,
+  trackColor,
+  height = 4,
+  style,
+}: {
+  /** 0–1. */
+  fraction: number;
+  color: string;
+  trackColor: string;
+  height?: number;
+  style?: ViewStyle;
+}) {
+  const target = Math.min(1, Math.max(0, fraction || 0));
+  const value = useSharedValue(0);
+
+  useEffect(() => {
+    value.value = withSpring(target, { damping: 20, stiffness: 180 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
+
+  const fill = useAnimatedStyle(() => ({
+    width: `${Math.min(100, Math.max(0, value.value * 100))}%`,
+  }));
+
+  return (
+    <View
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(target * 100) }}
+      style={[
+        {
+          height,
+          borderRadius: height / 2,
+          backgroundColor: trackColor,
+          overflow: 'hidden',
+        },
+        style,
+      ]}
+    >
+      <Animated.View
+        style={[
+          { height, borderRadius: height / 2, backgroundColor: color },
+          fill,
+        ]}
+      />
+    </View>
+  );
+}
+
+/**
  * One expanding-fading ring of the pulse. Rings restart from 0 each
  * loop; the second ring's initial delay offsets its phase so the
  * pulse reads as a continuous heartbeat.

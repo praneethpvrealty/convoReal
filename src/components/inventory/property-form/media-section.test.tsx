@@ -142,6 +142,35 @@ describe('MediaSection uploads', () => {
     );
   });
 
+  it('[MOT-003] ends a photo upload on a count of what landed, and nothing when none did', async () => {
+    const { client } = storageClient(['broken.jpg']);
+    const { container, getByRole, queryByRole } = renderSection(client);
+    const input = container.querySelector<HTMLInputElement>(
+      'input[type="file"][accept="image/*"]'
+    )!;
+
+    fireEvent.change(input, {
+      target: {
+        files: [
+          file('front.jpg', 'image/jpeg'),
+          file('broken.jpg', 'image/jpeg'),
+          file('hall.jpg', 'image/jpeg'),
+        ],
+      },
+    });
+
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalled());
+    const bar = getByRole('progressbar');
+    expect(bar.getAttribute('aria-label')).toBe('2 uploaded');
+    expect(bar.getAttribute('aria-valuenow')).toBe('100');
+
+    fireEvent.change(input, {
+      target: { files: [file('broken.jpg', 'image/jpeg')] },
+    });
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledTimes(2));
+    expect(queryByRole('progressbar')).toBeNull();
+  });
+
   it('[UIX-041] titles an uploaded document after its file name', async () => {
     const { client } = storageClient(['too-big.pdf']);
     const { container, set } = renderSection(client);

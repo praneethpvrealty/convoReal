@@ -2,6 +2,7 @@
 
 import {
   useRef,
+  useState,
   type Dispatch,
   type RefObject,
   type SetStateAction,
@@ -25,6 +26,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PropertyBlueprintLoader } from '@/components/ui/property-blueprint-loader';
+import {
+  UploadProgress,
+  uploadCountLabel,
+  useSettledFlash,
+} from '@/components/ui/upload-progress';
 import { ListingVideoCard } from '@/components/inventory/listing-video-card';
 import { FloorPlansEditor } from '@/components/inventory/floor-plans-editor';
 import { compressImageOnClient } from '@/components/inventory/property-form/client-image';
@@ -43,6 +49,7 @@ import {
   type FailedUpload,
 } from '@/lib/inventory/upload-batch';
 import { storagePublicUrl } from '@/lib/storage/url';
+import { cn } from '@/lib/utils';
 import type { SetPropertyFormField } from '@/hooks/usePropertyForm';
 import type { PropertyFormValues } from '@/lib/inventory/property-form-state';
 
@@ -99,6 +106,11 @@ function isDocumentImage(blob: Blob): Promise<boolean> {
   });
 }
 
+interface UploadCount {
+  done: number;
+  total: number;
+}
+
 export function MediaSection({
   values,
   set,
@@ -130,6 +142,15 @@ export function MediaSection({
   } = values;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const documentInputRef = useRef<HTMLInputElement>(null);
+  const [imageProgress, setImageProgress] = useState<UploadCount | null>(null);
+  const [documentProgress, setDocumentProgress] = useState<UploadCount | null>(
+    null
+  );
+  const [freshImages, setFreshImages] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  const imageSettled = useSettledFlash();
+  const documentSettled = useSettledFlash();
 
   async function onUploadImages(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
@@ -139,7 +160,10 @@ export function MediaSection({
       return;
     }
 
+    const total = files.length;
     setUploadingImage(true);
+    imageSettled.reset();
+    setImageProgress({ done: 0, total });
     const uploaded: { url: string; document: boolean }[] = [];
     const failed: FailedUpload[] = [];
 
@@ -149,6 +173,7 @@ export function MediaSection({
 
         if (file.size > 5 * 1024 * 1024) {
           failed.push({ name: file.name, reason: 'larger than 5MB' });
+          setImageProgress({ done: i + 1, total });
           continue;
         }
 
@@ -193,6 +218,7 @@ export function MediaSection({
                 : 'upload failed',
           });
         }
+        setImageProgress({ done: i + 1, total });
       }
 
       if (uploaded.length > 0) {
@@ -204,6 +230,7 @@ export function MediaSection({
           const filteredPrev = prev.filter((url) => url.trim().length > 0);
           return [...filteredPrev, ...uploadedUrls];
         });
+        setFreshImages(new Set(uploadedUrls));
         toast.success(
           documents > 0
             ? `Uploaded ${uploaded.length} image(s) — ${documents} look${documents === 1 ? 's' : ''} like a document and ${documents === 1 ? 'was' : 'were'} placed after the photos`
@@ -214,6 +241,12 @@ export function MediaSection({
       if (failure) toast.error(failure);
     } finally {
       setUploadingImage(false);
+      if (uploaded.length > 0) {
+        setImageProgress({ done: uploaded.length, total });
+        imageSettled.flash();
+      } else {
+        setImageProgress(null);
+      }
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   }
@@ -226,7 +259,10 @@ export function MediaSection({
       return;
     }
 
+    const total = files.length;
     setUploadingDocument(true);
+    documentSettled.reset();
+    setDocumentProgress({ done: 0, total });
     const newDocs: { url: string; title: string }[] = [];
     const failed: FailedUpload[] = [];
 
@@ -240,6 +276,7 @@ export function MediaSection({
             name: file.name,
             reason: `${mb}MB is over the ${Math.round(DOCUMENT_SIZE_LIMIT / (1024 * 1024))}MB limit`,
           });
+          setDocumentProgress({ done: i + 1, total });
           continue;
         }
 
@@ -272,6 +309,7 @@ export function MediaSection({
                 : 'upload failed',
           });
         }
+        setDocumentProgress({ done: i + 1, total });
       }
 
       if (newDocs.length > 0) {
@@ -293,6 +331,12 @@ export function MediaSection({
       if (failure) toast.error(failure);
     } finally {
       setUploadingDocument(false);
+      if (newDocs.length > 0) {
+        setDocumentProgress({ done: newDocs.length, total });
+        documentSettled.flash();
+      } else {
+        setDocumentProgress(null);
+      }
       if (documentInputRef.current) documentInputRef.current.value = '';
     }
   }
@@ -492,6 +536,18 @@ export function MediaSection({
           />
         </div>
 
+        {imageProgress && (uploadingImage || imageSettled.settled) && (
+          <UploadProgress
+            fraction={imageProgress.done / imageProgress.total}
+            finished={!uploadingImage}
+            label={uploadCountLabel(
+              imageProgress.done,
+              imageProgress.total,
+              !uploadingImage
+            )}
+          />
+        )}
+
         <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
           {property?.video_url &&
             property.video_status === 'ready' &&
@@ -541,7 +597,11 @@ export function MediaSection({
                   key={imgUrl}
                   src={storagePublicUrl(imgUrl)}
                   alt={`Property ${idx + 1}`}
-                  className="size-8 shrink-0 rounded border border-slate-700 object-cover"
+                  className={cn(
+                    'size-8 shrink-0 rounded border border-slate-700 object-cover',
+                    freshImages.has(imgUrl) &&
+                      'animate-pop-in motion-reduce:animate-none'
+                  )}
                   onError={(e) => {
                     (e.target as HTMLElement).style.display = 'none';
                   }}
@@ -729,6 +789,18 @@ export function MediaSection({
             />
           </div>
         </div>
+
+        {documentProgress && (uploadingDocument || documentSettled.settled) && (
+          <UploadProgress
+            fraction={documentProgress.done / documentProgress.total}
+            finished={!uploadingDocument}
+            label={uploadCountLabel(
+              documentProgress.done,
+              documentProgress.total,
+              !uploadingDocument
+            )}
+          />
+        )}
 
         <div className="max-h-60 space-y-3 overflow-y-auto pr-1">
           {documents.map((doc, idx) => (
