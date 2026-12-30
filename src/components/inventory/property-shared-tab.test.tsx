@@ -36,14 +36,17 @@ describe('[PRP-105] PropertySharedTab', () => {
           phone: '+919000000000',
           classification: 'Owner & Buyer',
           nameTag: null,
-          channel: 'whatsapp',
+          firstChannel: 'whatsapp',
+          firstSharedAt: '2026-12-04T15:16:23Z',
           sharedAt: '2026-12-04T15:16:51Z',
         },
       ],
     });
     expect(screen.getByText('Asha')).toBeTruthy();
     expect(screen.getByText('+919000000000')).toBeTruthy();
-    expect(screen.getByText(/WhatsApp · /)).toBeTruthy();
+    expect(
+      screen.getByText(/^Last shared .+ · First sent by WhatsApp$/)
+    ).toBeTruthy();
     expect(
       screen.getByText('View contact').closest('a')?.getAttribute('href')
     ).toBe('/contacts?contactId=c-1');

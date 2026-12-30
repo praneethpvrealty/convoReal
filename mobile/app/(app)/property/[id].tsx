@@ -87,7 +87,7 @@ import {
 } from '@/lib/property-detail-primary-action';
 import {
   fetchPropertyShares,
-  sharedChannelLabel,
+  sharedContactSummary,
   type SharedContact,
 } from '@/lib/property-shares';
 import { rentalYieldPercent } from '@/lib/rental-yield';
@@ -1539,12 +1539,7 @@ function SharedWithSection({
                     </Text>
                   ) : null}
                   <Text style={{ fontSize: 11.5, color: colors.textMuted }}>
-                    {[
-                      sharedChannelLabel(contact.channel),
-                      contact.sharedAt ? auditDateTime(contact.sharedAt) : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    {sharedContactSummary(contact, auditDateTime)}
                   </Text>
                 </View>
                 {contact.classification ? (

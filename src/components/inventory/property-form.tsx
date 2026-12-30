@@ -1510,7 +1510,8 @@ export function PropertyForm({
                   value="shared"
                   className="data-[state=active]:text-primary px-4 py-1.5 text-xs font-semibold text-slate-400 data-[state=active]:bg-slate-800"
                 >
-                  Shared With ({sharedContacts.length})
+                  Shared With
+                  {sharedWithQuery.data ? ` (${sharedContacts.length})` : ''}
                 </TabsTrigger>
               </TabsList>
             )}

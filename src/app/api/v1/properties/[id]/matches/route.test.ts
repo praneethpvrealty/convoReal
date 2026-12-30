@@ -83,6 +83,25 @@ describe('[PRP-051] GET /api/v1/properties/[id]/matches', () => {
     expect(body.note).toBeUndefined();
   });
 
+  it('[PRP-106] ranks an Owner & Buyer contact, inside the key account', async () => {
+    rows.contacts = [
+      { ...buyer('c-3', 'Meera'), classification: 'Owner & Buyer' },
+    ];
+    const body = await (await get()).json();
+    expect(body.items).toHaveLength(1);
+    const contactCalls = calls.filter((c) => c.table === 'contacts');
+    expect(contactCalls).toContainEqual({
+      table: 'contacts',
+      op: 'in',
+      args: ['classification', ['Buyer', 'Owner & Buyer', 'Agent']],
+    });
+    expect(contactCalls).toContainEqual({
+      table: 'contacts',
+      op: 'eq',
+      args: ['account_id', 'acc-1'],
+    });
+  });
+
   it('leaves out a contact marked not a fit and says so', async () => {
     rows.listing_feedback = [
       {

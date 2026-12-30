@@ -51,7 +51,7 @@ describe('property-form.tsx stays split into its tab components', () => {
   it('keeps the matched and enquired counts beside the tab labels', () => {
     expect(form).toContain('Matching Contacts ({displayedMatches.length})');
     expect(form).toContain('Enquired Contacts ({enquiredContacts.length})');
-    expect(form).toContain('Shared With ({sharedContacts.length})');
+    expect(form).toContain('` (${sharedContacts.length})`');
   });
 
   it('renders the edit form through its section components', () => {

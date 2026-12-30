@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { TabsContent } from '@/components/ui/tabs';
 import { formatAuditDateTime } from '@/lib/audit-timestamps';
 import {
-  sharedChannelLabel,
+  sharedContactSummary,
   type SharedContact,
 } from '@/lib/inventory/shared-contacts';
 
@@ -83,10 +83,7 @@ export function PropertySharedTab({
                   </p>
                 )}
                 <p className="mt-1 text-xs text-slate-500">
-                  {sharedChannelLabel(contact.channel)}
-                  {contact.sharedAt
-                    ? ` · ${formatAuditDateTime(contact.sharedAt)}`
-                    : ''}
+                  {sharedContactSummary(contact, formatAuditDateTime)}
                 </p>
               </div>
               <a

@@ -1,10 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
-import {
-  SHARED_CONTACT_COLUMNS,
-  toSharedContacts,
-  type SharedContactRow,
-} from '@/lib/inventory/shared-contacts';
+import { loadSharedContacts } from '@/lib/inventory/shared-contacts-query';
 
 // GET /api/properties/[id]/shares
 // Every contact this listing was recorded as shared with, newest first,
@@ -17,22 +13,32 @@ export async function GET(
     const ctx = await requireRole('viewer');
     const { id: propertyId } = await params;
 
-    const { data, error } = await ctx.supabase
-      .from('property_shares')
-      .select(SHARED_CONTACT_COLUMNS)
+    const { data: property, error: propertyError } = await ctx.supabase
+      .from('properties')
+      .select('id')
+      .eq('id', propertyId)
       .eq('account_id', ctx.accountId)
-      .eq('property_id', propertyId);
-    if (error) {
-      console.error('[GET /api/properties/[id]/shares]', error);
+      .maybeSingle();
+    if (propertyError) {
+      console.error('[GET /api/properties/[id]/shares]', propertyError);
       return NextResponse.json(
-        { error: 'Failed to load shares' },
+        { error: 'Failed to load property' },
         { status: 500 }
       );
     }
+    if (!property) {
+      return NextResponse.json(
+        { error: 'Property not found' },
+        { status: 404 }
+      );
+    }
 
-    return NextResponse.json({
-      data: toSharedContacts((data ?? []) as unknown as SharedContactRow[]),
-    });
+    return NextResponse.json(
+      {
+        data: await loadSharedContacts(ctx.supabase, ctx.accountId, propertyId),
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
   } catch (err) {
     return toErrorResponse(err);
   }
