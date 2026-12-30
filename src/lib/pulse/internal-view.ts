@@ -16,9 +16,14 @@ export function memberLinkPath(
   baseDomain: string
 ): string | null {
   try {
-    const host = new URL(href).hostname.toLowerCase();
+    const { hostname, port } = new URL(href);
     const domain = baseDomain.toLowerCase();
-    return host === domain || host.endsWith(`.${domain}`)
+    const label = hostname.endsWith(`.${domain}`)
+      ? hostname.slice(0, -domain.length - 1)
+      : null;
+    const own =
+      hostname === domain || (label !== null && /^[a-z0-9-]+$/.test(label));
+    return own && !port
       ? `/api/inbox/open-link?url=${encodeURIComponent(href)}`
       : null;
   } catch {

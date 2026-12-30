@@ -45,6 +45,8 @@ describe('[INB-074] GET /api/inbox/open-link', () => {
 
   it.each([
     'https://evil.com/',
+    'https://help.app.convoreal.com/x',
+    'https://convoreal.com:8443/x',
     'https://convoreal.com.evil.com/',
     'https://www.convoreal.com@evil.com/',
     'javascript:alert(1)',

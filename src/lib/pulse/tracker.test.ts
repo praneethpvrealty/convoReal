@@ -43,6 +43,8 @@ describe('memberLinkPath', () => {
       'https://www.youtube.com/watch?v=abc',
       'https://notconvoreal.com/?v=1',
       'https://maps.app.goo.gl/x?g_st=aw',
+      'https://help.app.convoreal.com/x',
+      'https://convoreal.com:8443/x',
     ]) {
       expect(memberLinkPath(href, 'convoreal.com')).toBeNull();
     }
