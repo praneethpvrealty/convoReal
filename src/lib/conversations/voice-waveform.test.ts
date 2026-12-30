@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  VOICE_SPEEDS,
   VOICE_WAVEFORM_BARS,
+  nextVoiceSpeed,
   playedBars,
   voiceClock,
   voiceProgress,
+  voiceSeekTarget,
   voiceWaveform,
 } from './voice-waveform';
 
@@ -48,5 +51,22 @@ describe('[MOT-002] a voice note draws a waveform that fills as it plays', () =>
     expect(voiceClock(6.9)).toBe('0:06');
     expect(voiceClock(75)).toBe('1:15');
     expect(voiceClock(Number.POSITIVE_INFINITY)).toBe('0:00');
+  });
+  it('steps the speed through 1, 1.5 and 2 times and back, on both surfaces', () => {
+    expect(VOICE_SPEEDS).toEqual([1, 1.5, 2]);
+    expect(nextVoiceSpeed(1)).toBe(1.5);
+    expect(nextVoiceSpeed(1.5)).toBe(2);
+    expect(nextVoiceSpeed(2)).toBe(1);
+    expect(nextVoiceSpeed(0.75)).toBe(1);
+  });
+
+  it('keeps a seek inside the clip and ignores one on a clip of unknown length', () => {
+    expect(voiceSeekTarget(6, 8)).toBe(6);
+    expect(voiceSeekTarget(-3, 8)).toBe(0);
+    expect(voiceSeekTarget(40, 8)).toBe(8);
+    expect(voiceSeekTarget(4, 0)).toBe(0);
+    expect(voiceSeekTarget(4, Number.NaN)).toBe(0);
+    expect(voiceSeekTarget(Number.NaN, 8)).toBe(0);
+    expect(voiceSeekTarget(4, Number.POSITIVE_INFINITY)).toBe(0);
   });
 });

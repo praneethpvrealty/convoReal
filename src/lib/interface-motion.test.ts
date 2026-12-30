@@ -74,4 +74,20 @@ describe('[MOT-002] a voice note draws a waveform that fills as it plays', () =>
     expect(note).toContain('role="slider"');
     expect(note).toContain('motion-reduce:transition-none');
   });
+
+  it('seeks and changes speed by the same rule on both surfaces', () => {
+    const webNote = web('components/inbox/voice-note.tsx');
+    const mobileNote = mobile('components/audio-bubble.tsx');
+    for (const source of [webNote, mobileNote]) {
+      expect(source).toContain('nextVoiceSpeed(speed)');
+      expect(source).toContain('voiceSeekTarget(seconds, ');
+      expect(source).toContain('VOICE_SEEK_STEP_SECONDS');
+    }
+    expect(mobileNote).toContain('player.setPlaybackRate(next)');
+    expect(mobileNote).toContain('void player.seekTo(');
+    expect(mobileNote).toContain('accessibilityRole="adjustable"');
+    expect(mobileNote).toContain(
+      '<View pointerEvents="none" style={styles.wave}>'
+    );
+  });
 });

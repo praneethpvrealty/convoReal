@@ -4,10 +4,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImageOff, Pause, Play } from 'lucide-react';
 
 import {
+  VOICE_SEEK_STEP_SECONDS,
+  nextVoiceSpeed,
   playedBars,
   voiceClock,
   voiceProgress,
+  voiceSeekTarget,
   voiceWaveform,
+  type VoiceSpeed,
 } from '@/lib/conversations/voice-waveform';
 import { cn } from '@/lib/utils';
 
@@ -15,16 +19,13 @@ interface VoiceNoteProps {
   src: string;
 }
 
-const SPEEDS = [1, 1.5, 2] as const;
-const SEEK_STEP_SECONDS = 5;
-
 export function VoiceNote({ src }: VoiceNoteProps) {
   const audio = useRef<HTMLAudioElement>(null);
   const bars = useMemo(() => voiceWaveform(src), [src]);
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
+  const [speed, setSpeed] = useState<VoiceSpeed>(1);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -51,13 +52,13 @@ export function VoiceNote({ src }: VoiceNoteProps) {
   const seekTo = (seconds: number) => {
     const element = audio.current;
     if (!element || !known) return;
-    const next = Math.min(duration, Math.max(0, seconds));
+    const next = voiceSeekTarget(seconds, duration);
     element.currentTime = next;
     setPosition(next);
   };
 
   const cycleSpeed = () => {
-    const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+    const next = nextVoiceSpeed(speed);
     setSpeed(next);
     if (audio.current) audio.current.playbackRate = next;
   };
@@ -114,9 +115,9 @@ export function VoiceNote({ src }: VoiceNoteProps) {
           }}
           onKeyDown={(event) => {
             if (event.key === 'ArrowRight')
-              seekTo(position + SEEK_STEP_SECONDS);
+              seekTo(position + VOICE_SEEK_STEP_SECONDS);
             else if (event.key === 'ArrowLeft')
-              seekTo(position - SEEK_STEP_SECONDS);
+              seekTo(position - VOICE_SEEK_STEP_SECONDS);
             else if (event.key === 'Home') seekTo(0);
             else if (event.key === 'End') seekTo(duration);
             else return;

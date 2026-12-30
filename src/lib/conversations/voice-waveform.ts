@@ -62,3 +62,22 @@ export function voiceClock(seconds: number): string {
   const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
+
+export const VOICE_SPEEDS = [1, 1.5, 2] as const;
+
+export type VoiceSpeed = (typeof VOICE_SPEEDS)[number];
+
+export const VOICE_SEEK_STEP_SECONDS = 5;
+
+/** The speed after this one; anything off the list goes back to 1×. */
+export function nextVoiceSpeed(speed: number): VoiceSpeed {
+  const index = VOICE_SPEEDS.indexOf(speed as VoiceSpeed);
+  return VOICE_SPEEDS[(index + 1) % VOICE_SPEEDS.length];
+}
+
+/** Seconds to seek to, kept inside the clip; 0 when its length is unknown. */
+export function voiceSeekTarget(seconds: number, duration: number): number {
+  if (!Number.isFinite(duration) || duration <= 0) return 0;
+  if (!Number.isFinite(seconds)) return 0;
+  return Math.min(duration, Math.max(0, seconds));
+}
