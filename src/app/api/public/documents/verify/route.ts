@@ -22,6 +22,10 @@ function passwordMatches(stored: string, supplied: string): boolean {
 
 const DOC_VERIFY_LIMIT = { limit: 8, windowMs: 60_000 };
 
+// All addresses together, for as long as a link lasts: eight a minute alone
+// gets through every four-digit password before the link expires.
+const DOC_LINK_LIMIT = { limit: 50, windowMs: 48 * 60 * 60_000 };
+
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null);
@@ -90,6 +94,20 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: 'This link has expired' },
         { status: 410 }
+      );
+    }
+
+    const attempts = await checkRateLimit(
+      `doc-verify-link:${docRequest.id}`,
+      DOC_LINK_LIMIT
+    );
+    if (!attempts.success) {
+      return NextResponse.json(
+        {
+          error:
+            'This link has been tried too many times. Ask the agent for a new link.',
+        },
+        { status: 429 }
       );
     }
 

@@ -11495,6 +11495,30 @@
             "src/app/api/public/properties/[id]/document-request/route.ts",
             "src/app/api/properties/[id]/document-requests/route.ts"
           ]
+        },
+        {
+          "id": "DOC-006",
+          "rule": "The password of a document link cannot be guessed while the link lasts. One address can try eight a minute, and all addresses together 50 in the 48 hours a link is open; after that even the right password is refused, and the visitor is told to ask the agent for a new link. Opening the documents counts as one try, so a recipient can come back many times. The password suggested to the agent is six random digits; an agent may still type a shorter one. The key in a file's address is signed with the server's ENCRYPTION_KEY, so without it nobody can use the key to check a guess, and it opens only the link and password it was given for.",
+          "tests": [
+            {
+              "file": "src/app/api/public/documents/verify/route.test.ts",
+              "case": "[DOC-006]"
+            },
+            {
+              "file": "src/lib/documents/file-links.test.ts",
+              "case": "[DOC-006]"
+            },
+            {
+              "file": "src/lib/documents/password.test.ts",
+              "case": "[DOC-006]"
+            }
+          ],
+          "guards": [
+            "src/app/api/public/documents/verify/route.ts",
+            "src/lib/documents/file-links.ts",
+            "src/lib/documents/password.ts",
+            "src/components/inventory/share-documents-dialog.tsx"
+          ]
         }
       ],
       "files": [
