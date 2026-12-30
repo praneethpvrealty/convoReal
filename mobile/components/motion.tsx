@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -131,6 +131,40 @@ export function PopIn({
       {children}
     </Animated.View>
   );
+}
+
+/**
+ * True for a moment after `flash()`: a finished state (a tick on an
+ * upload) that clears itself. `reset()` drops it at once when the next
+ * run starts.
+ */
+export function useSettledFlash(holdMs = 1400) {
+  const [settled, setSettled] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const reset = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    setSettled(false);
+  }, []);
+
+  const flash = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    setSettled(true);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      setSettled(false);
+    }, holdMs);
+  }, [holdMs]);
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    []
+  );
+
+  return { settled, flash, reset };
 }
 
 /**

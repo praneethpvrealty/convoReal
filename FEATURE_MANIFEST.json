@@ -12872,7 +12872,7 @@
         },
         {
           "id": "MOT-003",
-          "rule": "Uploading listing media shows how far it has got and ends on a tick, on web and mobile. Photos and documents on the property form fill a bar one file at a time (Uploading 2 of 5), and a walkthrough video fills it by the percentage sent. When the upload ends the bar completes, a tick springs in beside the count of files that landed and it clears after a moment; an upload where nothing landed shows no tick, only the failure message. A photo that has just uploaded springs into the list; photos already on the listing do not move. Reduced motion keeps the bar, the count and the tick and drops the spring.",
+          "rule": "Uploading listing media shows how far it has got and ends on a tick, on web and mobile. A batch of photos fills a bar one file at a time (Uploading 2 of 5), as does a batch of documents on the web form, and a walkthrough video fills it by the percentage sent. When the upload ends a tick springs in and clears after a moment: beside the count of files that landed on web, on the add tile for mobile photos, and on the Add file button for a mobile document, which uploads one file at a time and so has no bar. The mobile walkthrough ends on the confirmation dialog it already showed. An upload where nothing landed shows no tick, only the failure message; on mobile a photo batch with any failure shows its retry dialog in place of the tick. A photo that has just uploaded springs into the list; photos already on the listing do not move. Reduced motion keeps the bar, the count and the tick and drops the spring.",
           "tests": [
             {
               "file": "src/components/ui/upload-progress.test.tsx",

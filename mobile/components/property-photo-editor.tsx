@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
-import { PopIn, ProgressFill } from '@/components/motion';
+import { PopIn, ProgressFill, useSettledFlash } from '@/components/motion';
 import { SectionLabel } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
@@ -99,15 +99,9 @@ export function PropertyPhotoEditor({
     index: number;
   } | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
-  const [added, setAdded] = useState(false);
+  const added = useSettledFlash();
   const { show, close, dialogProps } = useAppDialog();
   const busy = progress !== null;
-
-  useEffect(() => {
-    if (!added) return;
-    const timer = setTimeout(() => setAdded(false), 1400);
-    return () => clearTimeout(timer);
-  }, [added]);
 
   useEffect(() => {
     if (!removed) return;
@@ -117,7 +111,7 @@ export function PropertyPhotoEditor({
 
   async function uploadBase64s(items: string[]) {
     setProgress({ done: 0, total: items.length });
-    setAdded(false);
+    added.reset();
     onBusyChange?.(true);
     haptic.tap();
     const result = await uploadEach(
@@ -133,7 +127,7 @@ export function PropertyPhotoEditor({
     onBusyChange?.(false);
     if (result.failed.length === 0) {
       haptic.success();
-      setAdded(true);
+      added.flash();
       return;
     }
     haptic.warn();
@@ -296,7 +290,7 @@ export function PropertyPhotoEditor({
                 style={styles.addProgress}
               />
             </>
-          ) : added ? (
+          ) : added.settled ? (
             <>
               <PopIn>
                 <Ionicons

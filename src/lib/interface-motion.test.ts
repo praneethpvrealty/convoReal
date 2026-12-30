@@ -125,6 +125,19 @@ describe('[MOT-003] an upload shows how far it has got and finishes on a tick', 
     );
   });
 
+  it('ends a mobile upload on a tick that clears itself, and none when it failed', () => {
+    const photos = mobile('components/property-photo-editor.tsx');
+    expect(photos).toContain('added.reset();');
+    expect(photos).toContain('added.flash();');
+    expect(photos).toContain(') : added.settled ? (');
+    const documents = mobile('components/property-documents.tsx');
+    expect(documents).toContain('added.reset();');
+    expect(documents).toMatch(
+      /haptic\.success\(\);\n\s+added\.flash\(\);\n\s+\} catch/
+    );
+    expect(documents).toContain("{added.settled ? 'Added' : 'Add file'}");
+  });
+
   it('defines the pop-in on the shared spring', () => {
     expect(web('app/globals.css')).toContain(
       '--animate-pop-in: pop-in 0.5s var(--ease-spring) both;'
