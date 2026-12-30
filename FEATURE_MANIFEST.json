@@ -5004,6 +5004,16 @@
               "case": "[PRP-110]"
             }
           ]
+        },
+        {
+          "id": "PRP-111",
+          "rule": "A like or star rating made through a showcase link sent to a contact who has since been merged is recorded for the contact that was kept, following a chain of merges inside the link's account; a link that resolves to no contact of the account records the like or rating without one.",
+          "tests": [
+            {
+              "file": "src/app/api/public/merged-link-ref.test.ts",
+              "case": "[PRP-111]"
+            }
+          ]
         }
       ]
     },

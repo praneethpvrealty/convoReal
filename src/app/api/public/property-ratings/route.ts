@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { mergeWinnerId } from '@/lib/contacts/merge-chain';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
 // Property Ratings — a one-tap 1–10 "how well does this fit?" signal from
@@ -10,7 +11,8 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 //   - per-session + per-account rate limits
 //   - property-belongs-to-account check
 //   - UNIQUE(session_key, property_id) makes re-rating an update
-//   - ?ref is only recorded when it resolves to a contact IN that account
+//   - ?ref is only recorded when it resolves to a contact IN that account;
+//     a contact merged away resolves to the one that was kept
 //
 // A rating >= 7 also upserts a property_likes row (and < 7 removes it) so
 // the agent-facing like_count keeps meaning "high-interest visitors".
@@ -99,13 +101,7 @@ export async function POST(request: Request) {
     // Resolve ref → contact, but only within this account.
     let contactId: string | null = null;
     if (body?.ref && UUID_RE.test(body.ref)) {
-      const { data: contact } = await db
-        .from('contacts')
-        .select('id')
-        .eq('id', body.ref)
-        .eq('account_id', accountId)
-        .maybeSingle();
-      contactId = contact?.id ?? null;
+      contactId = await mergeWinnerId(db, accountId, body.ref);
     }
 
     const { error } = await db.from('property_ratings').upsert(
