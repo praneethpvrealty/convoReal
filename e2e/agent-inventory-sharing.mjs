@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { launch, login, BASE } from './support/browser.mjs';
 import { check } from './support/assert.mjs';
+import { inventoryLogin } from './support/test-identities.mjs';
 import {
   assertTestPhoneUnused,
   deleteTestLogin,
@@ -30,16 +31,10 @@ function must(name, pass, detail = '') {
   }
 }
 
-async function createAgent(label, phoneSuffix) {
-  const email = `inventory-${label.toLowerCase()}-${stamp}@convoreal-test.invalid`;
-  const phone = `+9199${phoneSuffix}${String(Date.now()).slice(-6)}`;
-  const invite = `e2e-inventory-${label.toLowerCase()}-${randomBytes(8).toString('base64url')}`;
-  const identity = {
-    email,
-    phone,
-    name: `Inventory Agent ${label}`,
-    invitePrefix: `e2e-inventory-${label.toLowerCase()}-`,
-  };
+async function createAgent(label) {
+  const identity = inventoryLogin(label, stamp, Date.now());
+  const { email, phone } = identity;
+  const invite = `${identity.invitePrefix}${randomBytes(8).toString('base64url')}`;
   await assertTestPhoneUnused(admin, phone);
   const { data: tokenHash, error: hashError } = await admin.rpc(
     'hash_beta_token',
@@ -161,8 +156,8 @@ async function cleanup() {
 }
 
 try {
-  const agentA = await createAgent('A', '10');
-  const agentB = await createAgent('B', '20');
+  const agentA = await createAgent('A');
+  const agentB = await createAgent('B');
 
   const { data: bContact, error: bContactError } = await admin
     .from('contacts')

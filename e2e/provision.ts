@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
+import { HARNESS_LOGIN as TEST_LOGIN } from './support/test-identities.mjs';
 import {
   assertTestPhoneUnused,
   deleteTestLogin,
@@ -12,18 +13,10 @@ const URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const admin = createClient(URL, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const anon = createClient(URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
 
-const EMAIL = 'claude-e2e-harness@convoreal.com';
-const PHONE = '+919000000001';
+const { email: EMAIL, phone: PHONE, name: NAME } = TEST_LOGIN;
 const PASSWORD = `Test-${randomBytes(12).toString('base64url')}`;
-const INVITE = `e2e-${randomBytes(9).toString('base64url')}`;
-const NAME = 'Claude E2E';
+const INVITE = `${TEST_LOGIN.invitePrefix}${randomBytes(9).toString('base64url')}`;
 const INVITE_LABEL = 'Claude E2E harness';
-const TEST_LOGIN = {
-  email: EMAIL,
-  phone: PHONE,
-  name: NAME,
-  invitePrefix: 'e2e-',
-};
 
 async function main() {
   // Clean any prior run so this is repeatable.

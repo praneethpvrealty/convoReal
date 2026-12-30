@@ -41,9 +41,10 @@ interface World {
   repeatPages?: boolean;
   failTable?: string;
   nullTable?: string;
-  deleteReturnsNothing?: boolean;
+  deleteReturns?: unknown;
+  deleteError?: string;
+  deleteLeavesWorkspace?: boolean;
   failLoginDelete?: boolean;
-  beforeDelete?: (tables: Record<string, Row[]>) => void;
 }
 
 function fakeAdmin(world: World = {}) {
@@ -54,7 +55,6 @@ function fakeAdmin(world: World = {}) {
         id: 'ws-1',
         name: TEST.name,
         owner_user_id: 'login-1',
-        updated_at: 'v1',
       },
     ],
     profiles: [{ id: 'p-1', user_id: 'login-1', account_id: 'ws-1' }],
@@ -71,23 +71,12 @@ function fakeAdmin(world: World = {}) {
 
   const from = (table: string) => {
     const filters: ((row: Row) => boolean)[] = [];
-    let deleting = false;
     const run = () => {
       if (world.failTable === table) {
         return { data: null, error: { message: `${table} unavailable` } };
       }
       if (world.nullTable === table) return { data: null, error: null };
-      if (deleting) world.beforeDelete?.(tables);
       const rows = tables[table].filter((row) => filters.every((f) => f(row)));
-      if (!deleting) return { data: rows, error: null };
-      if (world.deleteReturnsNothing) return { data: [], error: null };
-      for (const row of rows) deleted.push(`${table}:${row.id}`);
-      tables[table] = tables[table].filter((row) => !rows.includes(row));
-      if (table === 'accounts') {
-        tables.profiles = tables.profiles.filter(
-          (p) => !rows.some((row) => row.id === p.account_id)
-        );
-      }
       return { data: rows, error: null };
     };
     const query = {
@@ -101,10 +90,6 @@ function fakeAdmin(world: World = {}) {
       },
       is: (column: string, value: unknown) => {
         filters.push((row) => (row[column] ?? null) === value);
-        return query;
-      },
-      delete: () => {
-        deleting = true;
         return query;
       },
       eq: (column: string, value: unknown) => {
@@ -122,8 +107,27 @@ function fakeAdmin(world: World = {}) {
     return query;
   };
 
+  const calls: [string, Row][] = [];
+  const rpc = async (name: string, args: Row) => {
+    calls.push([name, args]);
+    if (world.deleteError) {
+      return { data: null, error: { message: world.deleteError } };
+    }
+    if ('deleteReturns' in world) {
+      return { data: world.deleteReturns, error: null };
+    }
+    const id = args.p_account_id;
+    if (!world.deleteLeavesWorkspace) {
+      deleted.push(`accounts:${id}`);
+      tables.accounts = tables.accounts.filter((row) => row.id !== id);
+      tables.profiles = tables.profiles.filter((row) => row.account_id !== id);
+    }
+    return { data: id, error: null };
+  };
+
   const admin = {
     from,
+    rpc,
     auth: {
       admin: {
         listUsers: async ({
@@ -161,7 +165,7 @@ function fakeAdmin(world: World = {}) {
       },
     },
   };
-  return { admin, deleted, pages };
+  return { admin, calls, deleted, pages };
 }
 
 describe('finding the E2E test login', () => {
@@ -233,8 +237,14 @@ describe('finding the E2E test login', () => {
 
 describe('deleting the E2E test login', () => {
   it('deletes the workspace, then the login', async () => {
-    const { admin, deleted } = fakeAdmin();
+    const { admin, calls, deleted } = fakeAdmin();
     await deleteTestLogin(admin, 'login-1', TEST);
+    expect(calls).toEqual([
+      [
+        'delete_e2e_test_workspace',
+        { p_account_id: 'ws-1', p_user_id: 'login-1' },
+      ],
+    ]);
     expect(deleted).toEqual(['accounts:ws-1', 'login:login-1']);
   });
 
@@ -250,7 +260,6 @@ describe('deleting the E2E test login', () => {
     id: 'ws-1',
     name: TEST.name,
     owner_user_id: 'login-1',
-    updated_at: 'v1',
     ...over,
   });
   const profile = (over: Row = {}) => ({
@@ -340,34 +349,27 @@ describe('deleting the E2E test login', () => {
       },
       'real billing',
     ],
-    [
-      'a workspace with no version',
-      { tables: { accounts: [account({ updated_at: null })] } },
-      'no version',
-    ],
-    ...(
-      [
-        ['updated', { updated_at: 'v2' }],
-        ['renamed', { name: 'Real Agency' }],
-        ['given to another owner', { owner_user_id: 'x' }],
-      ] as [string, Row][]
-    ).map(([name, change]): [string, World, string] => [
-      `a workspace ${name} after the checks`,
-      {
-        beforeDelete: (tables) => {
-          tables.accounts = tables.accounts.map((row) => ({
-            ...row,
-            ...change,
-          }));
-        },
-      },
-      'was not deleted',
-    ]),
     ['a missing login', { users: [] }, 'not found'],
     [
-      'a workspace delete that removed nothing',
-      { deleteReturnsNothing: true },
+      'a refusal by the database',
+      { deleteError: 'The workspace has a WhatsApp number connected' },
+      'so its login stays: The workspace has a WhatsApp number connected',
+    ],
+    [
+      'a database without the function',
+      { deleteError: 'Could not find the function' },
+      'Could not find the function',
+    ],
+    ['an empty delete reply', { deleteReturns: null }, 'was not deleted'],
+    [
+      'a delete reply for another workspace',
+      { deleteReturns: 'real' },
       'was not deleted',
+    ],
+    [
+      'a workspace still there after the delete',
+      { deleteLeavesWorkspace: true },
+      'still owns a workspace',
     ],
     ...[
       'accounts',
@@ -466,6 +468,12 @@ describe('the E2E scripts', () => {
       );
     }
   );
+
+  it('never delete a workspace outside the database function', () => {
+    const helper = read('support/test-login.mjs');
+    expect(helper).not.toContain('.delete(');
+    expect(helper.match(/'delete_e2e_test_workspace'/g)).toHaveLength(1);
+  });
 
   it('write and clean fixtures only in a verified workspace', () => {
     const provision = read('provision.ts');

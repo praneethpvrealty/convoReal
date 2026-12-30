@@ -24,7 +24,11 @@ for the old one.
 The scripts delete a login and workspace only through
 `support/test-login.mjs`, which stops with an error unless the email, phone,
 name and invite are all the test ones and the workspace has the test name, no
-other member and no WhatsApp number. If it refuses, look at the login it names
+other member and no WhatsApp number. The workspace goes through the database
+function `delete_e2e_test_workspace`, which locks it and checks again; there is
+no fallback, so the scripts stop where that migration is not applied. It accepts
+only the logins in `support/test-identities.mjs`, so change both together. If it
+refuses, look at the login it names
 before removing anything by hand.
 
 The account it creates has a pre-confirmed phone and the setup wizard
