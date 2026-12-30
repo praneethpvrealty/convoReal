@@ -16,8 +16,9 @@ npx tsx --env-file=.env.local e2e/provision.ts   # mints a beta invite, creates 
 
 Reads Supabase credentials from `.env.local`, so pass `--env-file` unless
 they are already exported. Writes `.env.e2e.local` (gitignored) with the
-credentials it generates. Re-running it deletes the previous test user and
-starts clean — a lost password is recovered by re-running, not by hunting
+credentials it generates. Re-running it deletes the previous test workspace,
+then its login (a login that owns a workspace cannot be deleted), and starts
+clean — a lost password is recovered by re-running, not by hunting
 for the old one.
 
 The account it creates has a pre-confirmed phone and the setup wizard

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
+import { deleteTestLogin } from './support/delete-test-login.mjs';
 
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const admin = createClient(URL, process.env.SUPABASE_SERVICE_ROLE_KEY!);
@@ -13,13 +14,16 @@ const INVITE = `e2e-${randomBytes(9).toString('base64url')}`;
 
 async function main() {
   // Clean any prior run so this is repeatable.
-  const { data: existing } = await admin.auth.admin.listUsers({
-    perPage: 1000,
-  });
-  const prior = existing?.users.find((u) => u.email === EMAIL);
+  const { data: existing, error: listError } = await admin.auth.admin.listUsers(
+    {
+      perPage: 1000,
+    }
+  );
+  if (listError) throw listError;
+  const prior = existing.users.find((u) => u.email === EMAIL);
   if (prior) {
     console.log('removing prior test user', prior.id);
-    await admin.auth.admin.deleteUser(prior.id);
+    await deleteTestLogin(admin, prior.id);
   }
   await admin.from('beta_invites').delete().like('code', 'e2e-%');
 

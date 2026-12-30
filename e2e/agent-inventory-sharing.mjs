@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { launch, login, BASE } from './support/browser.mjs';
 import { check } from './support/assert.mjs';
+import { deleteTestLogin } from './support/delete-test-login.mjs';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -130,10 +131,12 @@ async function cleanup() {
     await admin.from('contacts').delete().in('account_id', created.accounts);
   }
   for (const userId of created.users) {
-    await admin.auth.admin.deleteUser(userId);
-  }
-  if (created.accounts.length) {
-    await admin.from('accounts').delete().in('id', created.accounts);
+    try {
+      await deleteTestLogin(admin, userId);
+    } catch (error) {
+      console.error(error);
+      process.exitCode = 1;
+    }
   }
   if (created.invites.length) {
     await admin.from('beta_invites').delete().in('code', created.invites);
