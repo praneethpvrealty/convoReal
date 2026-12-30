@@ -14,7 +14,9 @@ import {
   runLiveTurn,
   type LiveAgentInput,
 } from './agent';
+import { LIVE_CHOICE_RECENT } from './agent';
 import { liveEntity } from './catalog';
+import { LIVE_INVOICE_WHO, type LiveInvoicePlan } from './invoice';
 import { SCHEDULE_TIME_ASK } from '../commands';
 import type { LiveEvent } from './protocol';
 import type { LivePeopleQuery, LivePerson } from './people';
@@ -110,6 +112,7 @@ function setup(replies: string[], overrides: Partial<LiveAgentInput> = {}) {
     delivery: vi.fn(async () => new Map()),
     sent: vi.fn(async () => ({ broadcasts: [], people: [], partial: false })),
     offer: vi.fn(async () => null),
+    invoice: vi.fn(async () => ({ error: 'not set up' })),
     chats: vi.fn(async () => new Map<string, string>()),
     helper: vi.fn(async () => ({ reply: 'from the helper' })),
     ...overrides,
@@ -1316,5 +1319,112 @@ describe('Helper Live uses the Share screen the app already has', () => {
     expect(resultOf(events).pick).toEqual({
       task: 'Share a Vijaya Bank Layout listing with Chetan Kumar (agent)',
     });
+  });
+});
+
+const INVOICE_ASK =
+  'Can you raise the invoice to Asha for the purchase of site number 7 Lake Road for full 1% of 8 Cr?';
+const INVOICE_STEPS = JSON.stringify({
+  calls: [{ tool: 'find_records', args: { entity: 'contacts', text: 'Asha' } }],
+});
+const INVOICE_REPLY = JSON.stringify({
+  task: 'Invoice Asha',
+  invoice: {
+    contact: 'r1.1',
+    property: 'Site No. 7, Lake Road',
+    value: '8 Cr',
+    percent: 1,
+    side: 'buyer',
+  },
+});
+const invoicePlan = (): LiveInvoicePlan => ({
+  invoice: { contactId: 'c1', value: 80000000, percent: 1 },
+  customer: { label: 'Asha' },
+  listing: null,
+  deal: null,
+  brokerage: 800000,
+  basis: { value: 80000000, percent: 1 },
+  sharePercent: 100,
+  discount: 0,
+  taxable: 800000,
+  cgst: 72000,
+  sgst: 72000,
+  igst: 0,
+  gstRate: 18,
+  total: 944000,
+  notes: [],
+});
+
+describe('a brokerage invoice in Helper Live', () => {
+  it('[CPL-052] prepares a draft for a property that is not in the inventory', async () => {
+    const invoice = vi.fn(async () => invoicePlan());
+    const { events, input } = setup([INVOICE_STEPS, INVOICE_REPLY], {
+      message: INVOICE_ASK,
+      records: vi.fn(async () => found(['Asha'])),
+      invoice,
+    });
+    await runLiveTurn(input);
+    expect(invoice).toHaveBeenCalledWith({
+      contactId: 'c1',
+      property: 'Site No. 7, Lake Road',
+      value: 80000000,
+      percent: 1,
+      side: 'buyer',
+    });
+    expect(resultOf(events).invoice).toEqual(invoicePlan().invoice);
+    expect(input.helper).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-052] keeps the invoice going when the member corrects it', async () => {
+    const { input, model } = setup([INVOICE_STEPS, INVOICE_REPLY], {
+      message: 'It is not in this list, use number 8 for now',
+      history: [
+        { role: 'user', text: INVOICE_ASK },
+        { role: 'model', text: 'Which listing did you mean?' },
+      ] as LiveAgentInput['history'],
+      records: vi.fn(async () => found(['Asha'])),
+      invoice: vi.fn(async () => invoicePlan()),
+    });
+    await runLiveTurn(input);
+    expect(JSON.stringify(model.mock.calls[0])).toContain(
+      'was just preparing an invoice'
+    );
+    expect(input.invoice).toHaveBeenCalled();
+    expect(input.helper).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-052] shows what is missing without a button', async () => {
+    const { events, input } = setup([INVOICE_STEPS, INVOICE_REPLY], {
+      message: INVOICE_ASK,
+      records: vi.fn(async () => found(['Asha'])),
+      invoice: vi.fn(async () => ({ error: 'Say the value' })),
+    });
+    await runLiveTurn(input);
+    expect(resultOf(events)).toMatchObject({ title: 'Say the value' });
+    expect(resultOf(events).invoice).toBeUndefined();
+  });
+
+  it('[CPL-052] asks who it is for instead of saying invoices are not made', async () => {
+    const { events, input } = setup(['{"helper": true}'], {
+      message: 'Create a brokerage invoice',
+    });
+    await runLiveTurn(input);
+    expect(resultOf(events).title).toBe(LIVE_INVOICE_WHO);
+    expect(input.helper).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-053] says so when the listings offered are only the latest ones', async () => {
+    const { events, input } = setup(['{"helper": true}'], {
+      message: 'Mark site number 7 Lake Road as sold',
+      records: vi.fn(async () => ({
+        ...foundListings(['Corner site 8']),
+        missingUnit: '7',
+      })),
+      helper: vi.fn(async () => ({
+        reply: 'Type # to select the listing first.',
+      })),
+    });
+    await runLiveTurn(input);
+    expect(resultOf(events).title).toBe(LIVE_CHOICE_RECENT);
   });
 });

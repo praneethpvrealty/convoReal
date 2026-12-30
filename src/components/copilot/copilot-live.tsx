@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  FileText,
   History,
   Keyboard,
   Loader2,
@@ -36,6 +37,13 @@ import {
   LIVE_FOLLOW_UP_NOBODY,
   LIVE_FOLLOW_UP_START,
 } from '@/lib/copilot/live/follow-up';
+import {
+  LIVE_INVOICE_CREATE,
+  LIVE_INVOICE_CREATING,
+  LIVE_INVOICE_FAILED,
+  LIVE_INVOICE_PATH,
+  readLiveInvoiceReply,
+} from '@/lib/copilot/live/invoice';
 import { shownLiveOpenRecord } from '@/lib/copilot/live/open-record';
 import {
   LIVE_SHARE_ANYWAY,
@@ -169,6 +177,7 @@ export function CopilotLive() {
   const [micBlocked, setMicBlocked] = useState(false);
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [invoicing, setInvoicing] = useState(false);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
   const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
@@ -736,6 +745,29 @@ export function CopilotLive() {
     setShown(null);
     router.push('/broadcasts/new');
   };
+  const createInvoice = async () => {
+    if (!result?.invoice || invoicing) return;
+    stopListening();
+    setError(null);
+    setInvoicing(true);
+    try {
+      const response = await fetch(LIVE_INVOICE_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ invoice: result.invoice, source: 'web' }),
+      });
+      const made = readLiveInvoiceReply(
+        response.ok,
+        await response.json().catch(() => null)
+      );
+      if ('error' in made) setError(made.error);
+      else openRecord(made.navigateTo);
+    } catch {
+      setError(LIVE_INVOICE_FAILED);
+    } finally {
+      setInvoicing(false);
+    }
+  };
   const openRecord = (navigateTo: string) => {
     setShown(null);
     router.push(navigateTo);
@@ -1063,6 +1095,17 @@ export function CopilotLive() {
                 >
                   <Share2 className="h-3.5 w-3.5" />
                   Open Share
+                </button>
+              )}
+              {result.invoice && (
+                <button
+                  type="button"
+                  onClick={() => void createInvoice()}
+                  disabled={invoicing}
+                  className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-60"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  {invoicing ? LIVE_INVOICE_CREATING : LIVE_INVOICE_CREATE}
                 </button>
               )}
               {result.broadcast && (

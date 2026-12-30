@@ -261,14 +261,21 @@ function one<T>(v: T | T[] | null | undefined): T | null {
 }
 
 export default function DealWorkspaceScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const {
+    id,
+    tab: openTab,
+    invoice: openInvoiceId,
+  } = useLocalSearchParams<{ id: string; tab?: string; invoice?: string }>();
   const dealId = typeof id === 'string' ? id : '';
   const { colors } = useTheme();
   const profile = useAuthStore((s) => s.profile);
   const canEdit = Boolean(
     profile && profile.account_role !== 'viewer' && !profile.is_read_only
   );
-  const [tab, setTab] = useState<DealWorkspaceTab>('overview');
+  const [tab, setTab] = useState<DealWorkspaceTab>(
+    () =>
+      DEAL_WORKSPACE_TABS.find((item) => item.id === openTab)?.id ?? 'overview'
+  );
   const [moneyDraft, setMoneyDraft] = useState<Record<string, string> | null>(
     null
   );
@@ -542,7 +549,9 @@ export default function DealWorkspaceScreen() {
           />
         )}
         {tab === 'updates' && <UpdatesTab dealId={dealId} canEdit={canEdit} />}
-        {tab === 'invoices' && <InvoicesTab dealId={dealId} />}
+        {tab === 'invoices' && (
+          <InvoicesTab dealId={dealId} openInvoiceId={openInvoiceId} />
+        )}
       </View>
       {head ? (
         <BundleSheet
@@ -3395,12 +3404,20 @@ function TasksTab({
   );
 }
 
-function InvoicesTab({ dealId }: { dealId: string }) {
+function InvoicesTab({
+  dealId,
+  openInvoiceId,
+}: {
+  dealId: string;
+  openInvoiceId?: string;
+}) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const dialog = useAppDialog();
   const [busy, setBusy] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(
+    openInvoiceId ?? null
+  );
 
   const {
     data: invoices = [],
@@ -3627,7 +3644,9 @@ function InvoicesTab({ dealId }: { dealId: string }) {
       )}
       <InvoiceEditorSheet
         invoiceId={editingId}
-        visible={editingId !== null}
+        visible={invoices.some(
+          ({ id, status }) => id === editingId && status === 'draft'
+        )}
         onClose={() => setEditingId(null)}
         onSaved={refresh}
       />

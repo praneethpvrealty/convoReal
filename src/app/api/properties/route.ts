@@ -1,3 +1,4 @@
+import { splitUnitNumber, unitNumberFilter } from '@/lib/inventory/unit-number';
 import { after, NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import {
@@ -269,7 +270,10 @@ export async function GET(request: Request) {
       let priceBounded = false;
       if (search) {
         // Parse natural language search: "3 BHK villa in Whitefield under 2 Cr"
-        const parsed = parsePropertyQuery(search);
+        const numbered = splitUnitNumber(search);
+        const byNumber = numbered?.marked ? numbered : null;
+        if (byNumber) query = query.or(unitNumberFilter(byNumber.unit));
+        const parsed = parsePropertyQuery(byNumber ? byNumber.rest : search);
 
         if (parsed.minPrice !== null) {
           query = query.gte('price', parsed.minPrice);
