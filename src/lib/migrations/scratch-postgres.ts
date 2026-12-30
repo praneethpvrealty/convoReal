@@ -107,8 +107,13 @@ export function scratchPostgres(name: string) {
   let dir = '';
   let started = false;
 
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith('PG'))
+  ) as NodeJS.ProcessEnv;
+
   const asServerUser = () => ({
     cwd: dir,
+    env,
     encoding: 'utf8' as const,
     ...(serverUser && {
       uid: Number(serverUser[1]),
@@ -123,10 +128,13 @@ export function scratchPostgres(name: string) {
       stdio: ['pipe', command === 'psql' ? 'pipe' : 'ignore', 'pipe'],
     });
 
-  const psql = (database: string) => [
-    ...['-XqAt', '-v', 'ON_ERROR_STOP=1'],
-    ...['-h', dir, '-U', 'postgres', database],
-  ];
+  const psql = (database: string) => {
+    if (!started) throw new Error('The scratch database is not running');
+    return [
+      ...['-XqAt', '-v', 'ON_ERROR_STOP=1'],
+      ...['-h', dir, '-U', 'postgres', database],
+    ];
+  };
 
   return {
     start() {
@@ -145,6 +153,7 @@ export function scratchPostgres(name: string) {
     stop() {
       if (started) {
         run('pg_ctl', ['-D', join(dir, 'data'), '-m', 'immediate', 'stop']);
+        started = false;
       }
       if (dir) rmSync(dir, { recursive: true, force: true });
     },

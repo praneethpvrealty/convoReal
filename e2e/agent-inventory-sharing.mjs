@@ -22,7 +22,7 @@ const admin = createClient(url, serviceKey, {
 });
 const stamp = `${Date.now()}-${randomBytes(4).toString('hex')}`;
 const password = `E2E-${randomBytes(18).toString('base64url')}`;
-const created = { users: [], accounts: [], invites: [] };
+const created = { users: [], invites: [] };
 
 function must(name, pass, detail = '') {
   if (!check(name, pass, detail)) {
@@ -86,14 +86,13 @@ async function createAgent(label, phoneSuffix) {
   if (workspace?.id !== profile.account_id) {
     throw new Error(`Agent ${label} did not get a workspace of its own.`);
   }
-  created.accounts.push(workspace.id);
   return {
     label,
     email,
     phone,
     password,
     userId,
-    accountId: profile.account_id,
+    accountId: workspace.id,
   };
 }
 
@@ -141,10 +140,6 @@ async function loginAndWaitForSourceCopy(agent, sourcePropertyId) {
 }
 
 async function cleanup() {
-  if (created.accounts.length) {
-    await admin.from('properties').delete().in('account_id', created.accounts);
-    await admin.from('contacts').delete().in('account_id', created.accounts);
-  }
   for (const { userId, identity } of created.users) {
     try {
       await deleteTestLogin(admin, userId, identity);
@@ -154,7 +149,14 @@ async function cleanup() {
     }
   }
   if (created.invites.length) {
-    await admin.from('beta_invites').delete().in('code', created.invites);
+    const { error } = await admin
+      .from('beta_invites')
+      .delete()
+      .in('code', created.invites);
+    if (error) {
+      console.error('Could not delete the test invites:', error.message);
+      process.exitCode = 1;
+    }
   }
 }
 

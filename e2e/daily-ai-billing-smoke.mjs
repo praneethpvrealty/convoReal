@@ -7,6 +7,7 @@ import {
   prepareSmokeAccount,
   resetSmokeWallet,
   smokeIdentity,
+  smokeLedgerSince,
 } from './support/ai-smoke-account.mjs';
 
 const baseUrl = required('E2E_BASE_URL').replace(/\/$/, '');
@@ -43,15 +44,9 @@ async function wallet(accountId) {
   return data.total_credits;
 }
 
-async function ledger(accountId) {
-  const { data, error } = await admin
-    .from('credit_transactions')
-    .select('type, amount, ai_feature, description, balance_after')
-    .eq('account_id', accountId)
-    .order('created_at', { ascending: true });
-  if (error) throw new Error(`Could not read smoke ledger: ${error.message}`);
-  return data ?? [];
-}
+let ledgerBefore = new Set();
+
+const ledger = (accountId) => smokeLedgerSince(admin, accountId, ledgerBefore);
 
 async function login(password) {
   const chromiumBrowser = await chromium.launch({ headless: true });
@@ -151,7 +146,7 @@ async function main() {
   try {
     const smoke = await prepareSmokeAccount(admin, identity);
     const { accountId } = smoke;
-    await resetSmokeWallet(admin, identity, smoke, 16);
+    ledgerBefore = await resetSmokeWallet(admin, identity, smoke, 16);
     browser = await login(smoke.password);
 
     const description = await post(
@@ -215,7 +210,7 @@ async function main() {
       'burn/refund pair returned wallet to the starting balance'
     );
 
-    await resetSmokeWallet(admin, identity, smoke, 0);
+    ledgerBefore = await resetSmokeWallet(admin, identity, smoke, 0);
     const insufficient = await post(
       browser.page,
       '/api/ai/generate-description',

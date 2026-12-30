@@ -3,6 +3,7 @@ import {
   prepareSmokeAccount,
   resetSmokeWallet,
   smokeIdentity,
+  smokeLedgerSince,
 } from '../../../e2e/support/ai-smoke-account.mjs';
 
 type Row = Record<string, unknown>;
@@ -29,15 +30,32 @@ const strangers = Array.from({ length: 1500 }, (_, n) => ({
 function fakeAdmin(
   users: Row[] = [login()],
   seed: Record<string, Row[]> = {},
-  faults: { table?: string; page?: number; joins?: string } = {}
+  faults: {
+    table?: string;
+    page?: number;
+    joins?: string;
+    beforeWrite?: (table: string, tables: Record<string, Row[]>) => void;
+  } = {}
 ) {
   const tables: Record<string, Row[]> = {
-    accounts: [{ id: 'ws-1', name: TEST.name, owner_user_id: 'login-1' }],
+    accounts: [
+      {
+        id: 'ws-1',
+        name: TEST.name,
+        owner_user_id: 'login-1',
+        updated_at: 'v1',
+      },
+    ],
+    account_invitations: [],
+    subscriptions: [{ account_id: 'ws-1' }],
     profiles: [{ id: 'p-1', user_id: 'login-1', account_id: 'ws-1' }],
     den_users: [],
     buyer_users: [],
     whatsapp_config: [],
-    credit_wallets: [{ account_id: 'ws-1' }, { account_id: 'real' }],
+    credit_wallets: [
+      { id: 'w-1', account_id: 'ws-1', updated_at: 'v1' },
+      { id: 'w-2', account_id: 'real', updated_at: 'v1' },
+    ],
     credit_transactions: [
       { id: 'c-1', account_id: 'ws-1' },
       { id: 'c-2', account_id: 'real' },
@@ -49,16 +67,18 @@ function fakeAdmin(
   const from = (table: string) => {
     const filters: ((row: Row) => boolean)[] = [];
     let verb = '';
+    let inserted: Row = {};
     const run = () => {
       if (faults.table === table) {
         return { data: null, error: { message: `${table} unavailable` } };
       }
+      if (verb) faults.beforeWrite?.(table, tables);
       const rows = (tables[table] ?? []).filter((row) =>
         filters.every((f) => f(row))
       );
-      if (verb) {
+      if (verb === 'insert' || (verb && rows.length > 0)) {
         writes.push(
-          `${verb} ${table} ${rows.map((r) => r.account_id).join()}`.trim()
+          `${verb} ${table} ${verb === 'insert' ? (inserted.account_id ?? '') : rows.map((r) => r.account_id).join()}`.trim()
         );
       }
       return { data: rows, error: null };
@@ -72,9 +92,19 @@ function fakeAdmin(
       limit: () => query,
       delete: write('delete'),
       update: write('update'),
-      insert: write('insert'),
-      upsert: (row: Row) => {
-        writes.push(`upsert ${table} ${row.account_id}`);
+      insert: (row: Row) => {
+        inserted = row;
+        return write('insert')();
+      },
+      order: () => query,
+      or: () => {
+        filters.push((row) =>
+          Boolean(row.gateway_order_id || row.gateway_payment_id)
+        );
+        return query;
+      },
+      is: (column: string, value: unknown) => {
+        filters.push((row) => (row[column] ?? null) === value);
         return query;
       },
       eq: (column: string, value: unknown) => {
@@ -130,6 +160,7 @@ function fakeAdmin(
               id: accountId,
               name: TEST.name,
               owner_user_id: user.id,
+              updated_at: 'v1',
             });
           }
           tables.profiles.push({
@@ -149,7 +180,7 @@ describe('preparing the AI billing smoke account', () => {
   it('reuses the test login, even beyond the first thousand', async () => {
     const { admin, writes } = fakeAdmin([...strangers, login()]);
     expect(await prepareSmokeAccount(admin, TEST)).toMatchObject(SMOKE);
-    expect(writes).toEqual(['password login-1', 'upsert subscriptions ws-1']);
+    expect(writes).toEqual(['password login-1', 'update subscriptions ws-1']);
   });
 
   it('creates the login once when none exists', async () => {
@@ -161,7 +192,7 @@ describe('preparing the AI billing smoke account', () => {
     expect(writes).toEqual([
       'insert beta_invites',
       'create login',
-      'upsert subscriptions ws-new',
+      'insert subscriptions ws-new',
     ]);
   });
 
@@ -181,6 +212,36 @@ describe('preparing the AI billing smoke account', () => {
       'does not own'
     );
     expect(writes.join()).not.toContain('subscriptions');
+  });
+
+  it('does not overwrite a subscription that became real', async () => {
+    const { admin, tables } = fakeAdmin(undefined, undefined, {
+      beforeWrite: (table, all) => {
+        if (table === 'subscriptions')
+          all[table][0].razorpay_subscription_id = 'sub_x';
+      },
+    });
+    const from = admin.from;
+    const updated: string[] = [];
+    admin.from = (table: string) => {
+      const query = from(table);
+      const insert = query.insert;
+      query.insert = (row: Row) => {
+        if (table !== 'subscriptions') return insert(row);
+        updated.push('insert refused');
+        return Promise.resolve({
+          error: { message: 'duplicate key' },
+        }) as never;
+      };
+      return query;
+    };
+    await expect(prepareSmokeAccount(admin, TEST)).rejects.toThrow(
+      'duplicate key'
+    );
+    expect(updated).toEqual(['insert refused']);
+    expect(tables.subscriptions).toEqual([
+      { account_id: 'ws-1', razorpay_subscription_id: 'sub_x' },
+    ]);
   });
 
   const refusals: [string, Parameters<typeof fakeAdmin>, string][] = [
@@ -208,7 +269,14 @@ describe('preparing the AI billing smoke account', () => {
       [
         undefined,
         {
-          accounts: [{ id: 'ws-1', name: 'Real', owner_user_id: 'login-1' }],
+          accounts: [
+            {
+              id: 'ws-1',
+              name: 'Real',
+              owner_user_id: 'login-1',
+              updated_at: 'v1',
+            },
+          ],
         },
       ],
       'test name',
@@ -265,10 +333,7 @@ describe('resetting the AI billing smoke wallet', () => {
   it('touches only the smoke workspace', async () => {
     const { admin, writes } = fakeAdmin();
     await resetSmokeWallet(admin, TEST, SMOKE, 16);
-    expect(writes).toEqual([
-      'update credit_wallets ws-1',
-      'delete credit_transactions ws-1',
-    ]);
+    expect(writes).toEqual(['update credit_wallets ws-1']);
   });
 
   it.each<[string, Parameters<typeof fakeAdmin>, Row, string]>([
@@ -277,13 +342,33 @@ describe('resetting the AI billing smoke wallet', () => {
       [
         undefined,
         {
-          accounts: [{ id: 'ws-1', name: 'Real', owner_user_id: 'login-1' }],
+          accounts: [
+            {
+              id: 'ws-1',
+              name: 'Real',
+              owner_user_id: 'login-1',
+              updated_at: 'v1',
+            },
+          ],
         },
       ],
       SMOKE,
       'test name',
     ],
     ['another account id', [], { ...SMOKE, accountId: 'real' }, 'changed'],
+    [
+      'a workspace that paid for credits',
+      [
+        undefined,
+        {
+          credit_transactions: [
+            { id: 'c', account_id: 'ws-1', gateway_order_id: 'order_x' },
+          ],
+        },
+      ],
+      SMOKE,
+      'real billing',
+    ],
     [
       'a login that is not the test one',
       [[login({ phone: '' })]],
@@ -306,11 +391,33 @@ describe('resetting the AI billing smoke wallet', () => {
     expect(writes).toEqual([]);
   });
 
-  it('keeps the ledger when the wallet was not reset', async () => {
+  it('counts only ledger rows added after the reset', async () => {
+    const { admin, tables, writes } = fakeAdmin();
+    const before = await resetSmokeWallet(admin, TEST, SMOKE, 16);
+    expect(await smokeLedgerSince(admin, 'ws-1', before)).toEqual([]);
+    tables.credit_transactions.push({ id: 'c-3', account_id: 'ws-1' });
+    const rows = await smokeLedgerSince(admin, 'ws-1', before);
+    expect(rows.map((row: Row) => row.id)).toEqual(['c-3']);
+    expect(writes.join()).not.toContain('delete');
+  });
+
+  it('writes nothing when the wallet changed after it was read', async () => {
+    const { admin, writes } = fakeAdmin(undefined, undefined, {
+      beforeWrite: (table, tables) => {
+        if (table === 'credit_wallets') tables[table][0].updated_at = 'v2';
+      },
+    });
+    await expect(resetSmokeWallet(admin, TEST, SMOKE, 0)).rejects.toThrow(
+      'changed while it was being checked'
+    );
+    expect(writes).toEqual([]);
+  });
+
+  it('stops when there is no wallet', async () => {
     const { admin, writes } = fakeAdmin(undefined, { credit_wallets: [] });
     await expect(resetSmokeWallet(admin, TEST, SMOKE, 0)).rejects.toThrow(
       'expected one wallet'
     );
-    expect(writes.join()).not.toContain('credit_transactions');
+    expect(writes).toEqual([]);
   });
 });

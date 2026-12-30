@@ -43,13 +43,24 @@ interface World {
   nullTable?: string;
   deleteReturnsNothing?: boolean;
   failLoginDelete?: boolean;
+  beforeDelete?: (tables: Record<string, Row[]>) => void;
 }
 
 function fakeAdmin(world: World = {}) {
   const users = world.users ?? [login()];
   const tables: Record<string, Row[]> = {
-    accounts: [{ id: 'ws-1', name: TEST.name, owner_user_id: 'login-1' }],
+    accounts: [
+      {
+        id: 'ws-1',
+        name: TEST.name,
+        owner_user_id: 'login-1',
+        updated_at: 'v1',
+      },
+    ],
     profiles: [{ id: 'p-1', user_id: 'login-1', account_id: 'ws-1' }],
+    account_invitations: [],
+    subscriptions: [],
+    credit_transactions: [],
     den_users: [],
     buyer_users: [],
     whatsapp_config: [],
@@ -66,6 +77,7 @@ function fakeAdmin(world: World = {}) {
         return { data: null, error: { message: `${table} unavailable` } };
       }
       if (world.nullTable === table) return { data: null, error: null };
+      if (deleting) world.beforeDelete?.(tables);
       const rows = tables[table].filter((row) => filters.every((f) => f(row)));
       if (!deleting) return { data: rows, error: null };
       if (world.deleteReturnsNothing) return { data: [], error: null };
@@ -81,6 +93,16 @@ function fakeAdmin(world: World = {}) {
     const query = {
       select: () => query,
       limit: () => query,
+      or: () => {
+        filters.push((row) =>
+          Boolean(row.gateway_order_id || row.gateway_payment_id)
+        );
+        return query;
+      },
+      is: (column: string, value: unknown) => {
+        filters.push((row) => (row[column] ?? null) === value);
+        return query;
+      },
       delete: () => {
         deleting = true;
         return query;
@@ -228,6 +250,7 @@ describe('deleting the E2E test login', () => {
     id: 'ws-1',
     name: TEST.name,
     owner_user_id: 'login-1',
+    updated_at: 'v1',
     ...over,
   });
   const profile = (over: Row = {}) => ({
@@ -290,6 +313,56 @@ describe('deleting the E2E test login', () => {
       { users: [login({ email: 'someone@example.test' })] },
       'test email',
     ],
+    [
+      'an open team invitation',
+      { tables: { account_invitations: [{ id: 'i', account_id: 'ws-1' }] } },
+      'open team invitation',
+    ],
+    [
+      'a paid subscription',
+      {
+        tables: {
+          subscriptions: [
+            { account_id: 'ws-1', razorpay_subscription_id: 'sub_x' },
+          ],
+        },
+      },
+      'real billing',
+    ],
+    [
+      'a credit payment',
+      {
+        tables: {
+          credit_transactions: [
+            { id: 'c', account_id: 'ws-1', gateway_payment_id: 'pay_x' },
+          ],
+        },
+      },
+      'real billing',
+    ],
+    [
+      'a workspace with no version',
+      { tables: { accounts: [account({ updated_at: null })] } },
+      'no version',
+    ],
+    ...(
+      [
+        ['updated', { updated_at: 'v2' }],
+        ['renamed', { name: 'Real Agency' }],
+        ['given to another owner', { owner_user_id: 'x' }],
+      ] as [string, Row][]
+    ).map(([name, change]): [string, World, string] => [
+      `a workspace ${name} after the checks`,
+      {
+        beforeDelete: (tables) => {
+          tables.accounts = tables.accounts.map((row) => ({
+            ...row,
+            ...change,
+          }));
+        },
+      },
+      'was not deleted',
+    ]),
     ['a missing login', { users: [] }, 'not found'],
     [
       'a workspace delete that removed nothing',
@@ -302,6 +375,9 @@ describe('deleting the E2E test login', () => {
       'den_users',
       'buyer_users',
       'whatsapp_config',
+      'account_invitations',
+      'subscriptions',
+      'credit_transactions',
     ].flatMap((table): [string, World, string][] => [
       [`a failed ${table} read`, { failTable: table }, 'unavailable'],
       [`an empty ${table} reply`, { nullTable: table }, 'without rows'],
@@ -397,9 +473,9 @@ describe('the E2E scripts', () => {
       provision.indexOf('await seedContactFollowupFixtures(')
     );
     const inventory = read('agent-inventory-sharing.mjs');
-    expect(inventory).toContain('created.accounts.push(workspace.id)');
-    expect(inventory.indexOf('await findOwnTestWorkspace(')).toBeLessThan(
-      inventory.indexOf('created.accounts.push(')
+    expect(inventory).toContain('accountId: workspace.id');
+    expect(inventory).not.toMatch(
+      /from\('(properties|contacts)'\)\s*\.delete\(/
     );
   });
 });

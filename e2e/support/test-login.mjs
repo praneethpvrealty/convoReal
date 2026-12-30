@@ -12,7 +12,7 @@ function refuse(reason) {
   throw new Error(`Refusing to touch a login or workspace: ${reason}`);
 }
 
-async function readRows(query, what) {
+export async function readRows(query, what) {
   const { data, error } = await query;
   if (error) throw new Error(`Could not read ${what}: ${error.message}`);
   if (!Array.isArray(data)) refuse(`${what} came back without rows`);
@@ -123,7 +123,10 @@ export async function findOwnTestWorkspace(admin, userId, expected) {
   assertExpected(expected);
   if (!userId) refuse('no login id was given');
   const owned = await readRows(
-    admin.from('accounts').select('id, name').eq('owner_user_id', userId),
+    admin
+      .from('accounts')
+      .select('id, name, updated_at')
+      .eq('owner_user_id', userId),
     `workspaces owned by ${userId}`
   );
   const profiles = await readRows(
@@ -152,6 +155,9 @@ export async function findOwnTestWorkspace(admin, userId, expected) {
   if (!workspace.id || workspace.name !== expected.name) {
     refuse(`workspace ${workspace.id} does not have the test name`);
   }
+  if (!workspace.updated_at) {
+    refuse(`workspace ${workspace.id} has no version to check`);
+  }
   if (profiles.length !== 1 || profiles[0].account_id !== workspace.id) {
     refuse(`login ${userId} is not a member of only workspace ${workspace.id}`);
   }
@@ -172,6 +178,42 @@ export async function findOwnTestWorkspace(admin, userId, expected) {
   );
   if (connected.length > 0) {
     refuse(`workspace ${workspace.id} has a WhatsApp number connected`);
+  }
+  const invited = await readRows(
+    admin
+      .from('account_invitations')
+      .select('id')
+      .eq('account_id', workspace.id)
+      .is('accepted_at', null)
+      .limit(1),
+    `open invitations of ${workspace.id}`
+  );
+  if (invited.length > 0) {
+    refuse(`workspace ${workspace.id} has an open team invitation`);
+  }
+  const subscriptions = await readRows(
+    admin
+      .from('subscriptions')
+      .select('razorpay_subscription_id, razorpay_customer_id')
+      .eq('account_id', workspace.id),
+    `subscription of ${workspace.id}`
+  );
+  const payments = await readRows(
+    admin
+      .from('credit_transactions')
+      .select('id')
+      .eq('account_id', workspace.id)
+      .or('gateway_order_id.not.is.null,gateway_payment_id.not.is.null')
+      .limit(1),
+    `payments of ${workspace.id}`
+  );
+  if (
+    payments.length > 0 ||
+    subscriptions.some(
+      (row) => row.razorpay_subscription_id || row.razorpay_customer_id
+    )
+  ) {
+    refuse(`workspace ${workspace.id} has real billing`);
   }
   return workspace;
 }
@@ -205,6 +247,7 @@ export async function deleteTestLogin(admin, userId, expected) {
         .eq('id', workspace.id)
         .eq('owner_user_id', userId)
         .eq('name', expected.name)
+        .eq('updated_at', workspace.updated_at)
         .select('id'),
       `the deletion of workspace ${workspace.id}`
     );
