@@ -11,6 +11,7 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { assignTagsToContact } from '@/app/api/leads/email-webhook/db-utils';
 import { sanitizeAreaList } from '@/lib/contacts/area-fragments';
+import { enquiryStatusUpdate } from '@/lib/contacts/enquiry-review';
 import { classificationAfterSubscribe } from '@/lib/flows/alerts-subscribe';
 import { mergeWinnerId } from '@/lib/contacts/merge-chain';
 import { resolveSellerPage } from '@/lib/showcase/seller-page';
@@ -228,18 +229,17 @@ export async function POST(request: Request) {
         )
       : [];
 
+    const referrerId = sellerId || linkReferrerId || null;
     const contactFields = {
       name: (name || 'Website Lead').trim(),
       email: email ? email.trim().toLowerCase() : null,
       classification: 'Buyer' as const,
-      status: 'pending_review' as const,
       min_budget: resolvedMinBudget,
       max_budget: resolvedMaxBudget,
       areas_of_interest: sanitizeAreaList(locations || []),
       property_interests: categories || [],
       min_roi: minRoi || null,
       requirements: notes || null,
-      referrer_contact_id: sellerId || linkReferrerId || null,
       ...(statedListingTypes.length > 0
         ? { pref_listing_types: statedListingTypes }
         : {}),
@@ -256,10 +256,11 @@ export async function POST(request: Request) {
         classification:
           classificationAfterSubscribe(existingContact.classification) ??
           existingContact.classification,
+        ...enquiryStatusUpdate(false),
+        ...(referrerId && referrerId !== contactId
+          ? { referrer_contact_id: referrerId }
+          : {}),
       };
-      if (updates.referrer_contact_id === contactId) {
-        delete updates.referrer_contact_id;
-      }
       // Never re-grant for someone who has opted out — a new form
       // submission is not permission to resume messaging they stopped.
       if (grantsAlerts && existingContact.buyer_alerts_consent !== 'declined') {
@@ -277,6 +278,8 @@ export async function POST(request: Request) {
             user_id: targetAgentUserId,
             phone: normalizedPhone,
             referrer: 'Website Requirements Form',
+            referrer_contact_id: referrerId,
+            ...enquiryStatusUpdate(true),
             ...(grantsAlerts ? { buyer_alerts_consent: 'granted' } : {}),
             ...contactFields,
           },

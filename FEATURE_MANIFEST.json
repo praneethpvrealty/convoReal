@@ -2024,6 +2024,16 @@
               "case": "[CTM-031]"
             }
           ]
+        },
+        {
+          "id": "CTM-032",
+          "rule": "The website requirements form, from a contact's own number or that of a contact merged into them, changes an existing contact's referrer only when it comes through a valid referral link or seller page of the account; no link, an unknown or another account's link, and their own link all keep the referrer they had. An existing contact also keeps their review status (as in CTM-009), so an approved lead is not approved again and sent the old listing's details twice; the note, high-priority task and inbox thread still bring the form to the team. A new contact goes to Needs Review. Alert consent is granted only by an explicit opt-in and never for someone who declined.",
+          "tests": [
+            {
+              "file": "src/app/api/public/requirements/merged-number.test.ts",
+              "case": "[CTM-032]"
+            }
+          ]
         }
       ]
     },

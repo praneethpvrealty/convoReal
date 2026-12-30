@@ -180,3 +180,105 @@ describe('[CTM-031] the contact type after the requirements form', () => {
     expect(tables.contacts.at(-1)).toMatchObject({ classification: 'Buyer' });
   });
 });
+
+describe.each([
+  ['their own number', '+919000000010'],
+  ['the number of a contact merged into them', DUPLICATE_PHONE],
+])('[CTM-032] an existing contact submitting from %s', (_name, phone) => {
+  beforeEach(() => {
+    by('kept').referrer_contact_id = 'friend';
+    by('kept').status = 'active';
+    tables.contacts.push(
+      contact('new-friend', '+919000000014'),
+      contact('merged-friend', '+919000000015', {
+        is_merged: true,
+        merged_into_id: 'new-friend',
+      }),
+      contact('foreign', '+919000000016', {
+        account_id: 'acc-2',
+        seller_page_slug: 'pqrstvwxyz',
+      })
+    );
+  });
+
+  it.each([
+    ['no link', {}],
+    ['an empty referral', { referrerContactId: '' }],
+    ['a link of another account', { referrerContactId: 'foreign' }],
+    ['another account’s seller page', { sellerPage: 'pqrstvwxyz' }],
+    ['an unknown contact', { referrerContactId: 'nobody' }],
+    ['their own link', { referrerContactId: 'kept' }],
+    ['the merged contact’s link', { referrerContactId: 'duplicate' }],
+  ])('keeps their referrer with %s', async (_link, body) => {
+    expect((await submit({ phone, ...body })).status).toBe(200);
+    expect(by('kept')).toMatchObject({
+      referrer_contact_id: 'friend',
+      requirements: 'Corner plot',
+    });
+  });
+
+  it.each(['new-friend', 'merged-friend'])(
+    'takes the referrer of a valid link (%s)',
+    async (referrerContactId) => {
+      await submit({ phone, referrerContactId });
+      expect(by('kept').referrer_contact_id).toBe('new-friend');
+    }
+  );
+
+  it('gains no referrer from a form without a link', async () => {
+    by('kept').referrer_contact_id = null;
+    await submit({ phone });
+    expect(by('kept').referrer_contact_id).toBeNull();
+  });
+
+  it.each(['active', 'pending_review'])(
+    'keeps their review status (%s) and is still put in front of the team',
+    async (status) => {
+      by('kept').status = status;
+      await submit({ phone });
+      expect(by('kept').status).toBe(status);
+      expect(tables.todos).toMatchObject([
+        { contact_id: 'kept', priority: 'high' },
+      ]);
+      expect(tables.contact_notes).toMatchObject([{ contact_id: 'kept' }]);
+      expect(tables.conversations).toMatchObject([{ contact_id: 'kept' }]);
+    }
+  );
+
+  it.each([
+    ['declined', true, 'declined'],
+    ['declined', undefined, 'declined'],
+    ['granted', undefined, 'granted'],
+    ['pending', undefined, 'pending'],
+    ['pending', true, 'granted'],
+  ])(
+    'has alert consent %s, opt-in %s: ends %s',
+    async (before, alertsConsent, after) => {
+      Object.assign(by('kept'), {
+        buyer_alerts_consent: before,
+        do_not_contact: true,
+      });
+      await submit({ phone, alertsConsent });
+      expect(by('kept')).toMatchObject({
+        buyer_alerts_consent: after,
+        do_not_contact: true,
+      });
+    }
+  );
+});
+
+describe('[CTM-032] a new contact from the requirements form', () => {
+  it.each([
+    [{}, null],
+    [{ referrerContactId: 'duplicate' }, 'kept'],
+  ])(
+    'goes to Needs Review with the link’s referrer',
+    async (body, referrer) => {
+      await submit({ phone: '+919000000099', ...body });
+      expect(tables.contacts.at(-1)).toMatchObject({
+        status: 'pending_review',
+        referrer_contact_id: referrer,
+      });
+    }
+  );
+});
