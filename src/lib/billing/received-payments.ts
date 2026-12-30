@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PaymentGateway } from '@/lib/credits/types';
+import { notifyPlatformAdmins } from '@/lib/notifications/platform-admins';
+import { logText } from '@/lib/whatsapp/inbound/log-text';
 import type { RefundKind } from './types';
 
 export interface PaymentFacts {
@@ -18,6 +20,11 @@ export interface PaymentOwner {
   accountId: string;
   kind: Exclude<RefundKind, 'unmatched'>;
 }
+
+export const GATEWAY_NAME: Record<PaymentGateway, string> = {
+  razorpay: 'Razorpay',
+  stripe: 'Stripe',
+};
 
 interface RazorpayPaymentEntity {
   id?: unknown;
@@ -60,33 +67,68 @@ export function toRazorpayPayment(
   };
 }
 
-/** One row per payment. Several events can report one payment and not all of
- *  them carry every fact, so a later one fills gaps and never clears a fact
- *  already saved. */
+/** Several events can report one payment. The first says whose it is, and a
+ *  later one only fills gaps. One that contradicts it changes nothing, and since
+ *  sending it again would not help, the platform admins are told instead. Throws
+ *  when the payment could not be saved, which is worth trying again. */
 export async function savePayment(
   admin: SupabaseClient,
   { accountId, kind }: PaymentOwner,
   payment: PaymentFacts
 ): Promise<void> {
-  const facts = {
-    order_id: payment.orderId,
-    subscription_id: payment.subscriptionId,
-    invoice_id: payment.invoiceId,
-    amount: payment.amount,
-    currency: payment.currency,
-    paid_at: payment.paidAt,
-  };
-  const { error } = await admin.from('billing_payments').upsert(
-    {
-      account_id: accountId,
-      kind,
-      gateway: payment.gateway,
-      payment_id: payment.paymentId,
-      ...Object.fromEntries(
-        Object.entries(facts).filter(([, value]) => value !== null)
-      ),
-    },
-    { onConflict: 'gateway,payment_id' }
-  );
+  const { data, error } = await admin.rpc('save_billing_payment', {
+    p_account_id: accountId,
+    p_kind: kind,
+    p_gateway: payment.gateway,
+    p_payment_id: payment.paymentId,
+    p_order_id: payment.orderId,
+    p_subscription_id: payment.subscriptionId,
+    p_invoice_id: payment.invoiceId,
+    p_amount: payment.amount,
+    p_currency: payment.currency,
+    p_paid_at: payment.paidAt,
+  });
   if (error) throw new Error(`[billing-payments] ${error.message}`);
+
+  const conflicts = (data ?? []) as string[];
+  if (!conflicts.length) return;
+  const gateway = GATEWAY_NAME[payment.gateway];
+  const different = conflicts.join(', ');
+  console.error(
+    `[billing-payments] ${gateway} payment ${logText(payment.paymentId)} was reported again, for account ${accountId}, with a different ${different}; the first record was kept`
+  );
+  await notifyPlatformAdmins({
+    type: 'payment_record',
+    title: `A ${gateway} payment was reported with different details`,
+    body: `Payment ${payment.paymentId} is already saved with a different ${different}. The first record was kept. Check the payment in the ${gateway} dashboard.`,
+    link: '/admin',
+    channels: { inApp: true, whatsapp: false, push: true },
+  });
+}
+
+/** A top-up order counts as paid only once its payment is saved. One whose
+ *  payment could not be saved stays open, so it can be confirmed again. */
+export async function settleTopupOrder(
+  admin: SupabaseClient,
+  order: { accountId: string; orderId: string; paymentId: string },
+  payment: PaymentFacts | null
+): Promise<void> {
+  if (payment) {
+    await savePayment(
+      admin,
+      { accountId: order.accountId, kind: 'credit_topup' },
+      payment
+    );
+  }
+  const { data, error } = await admin
+    .from('razorpay_orders')
+    .update({ status: 'paid', payment_id: order.paymentId })
+    .eq('order_id', order.orderId)
+    .eq('account_id', order.accountId)
+    .select('id');
+  if (error || !data?.length) {
+    throw new Error(
+      `[billing-payments] order not marked paid: ${error?.message ?? 'not found'}`
+    );
+  }
 }

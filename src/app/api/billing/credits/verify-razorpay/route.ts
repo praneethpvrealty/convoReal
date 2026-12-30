@@ -3,10 +3,12 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { createClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
-  savePayment,
+  settleTopupOrder,
   toRazorpayPayment,
 } from '@/lib/billing/received-payments';
 import { creditPurchase } from '@/lib/credits/grant';
+import { notifyPlatformAdmins } from '@/lib/notifications/platform-admins';
+import { logText } from '@/lib/whatsapp/inbound/log-text';
 
 interface RazorpayPayment {
   id: string;
@@ -103,34 +105,31 @@ export async function POST(request: Request) {
       currency: order.currency,
     });
 
-    // Update the order status in our database
-    // The payment is captured and the credit already granted; if this
-    // audit row does not move, say so in the log rather than telling the
-    // buyer their paid top-up failed.
-    const { data: markedPaid } = await supabaseAdmin()
-      .from('razorpay_orders')
-      .update({ status: 'paid', payment_id: capturedPayment.id })
-      .eq('id', order.id)
-      .eq('account_id', ctx.accountId)
-      .select('id');
-
-    if (!markedPaid?.length) {
-      console.warn(
-        '[verify-razorpay] Order not marked paid:',
-        order.id,
-        capturedPayment.id
-      );
-    }
-
-    const facts = toRazorpayPayment(capturedPayment);
-    if (facts) {
-      await savePayment(
+    // The payment is captured and the credit already granted, so a failure here
+    // is never told to the buyer as a failed top-up. The order stays open for
+    // Verify Payments, and the manual grant can finish it at any time.
+    try {
+      await settleTopupOrder(
         supabaseAdmin(),
-        { accountId: ctx.accountId, kind: 'credit_topup' },
-        facts
-      ).catch((err: unknown) =>
-        console.error('[verify-razorpay] payment not saved:', err)
+        {
+          accountId: ctx.accountId,
+          orderId,
+          paymentId: capturedPayment.id,
+        },
+        toRazorpayPayment(capturedPayment)
       );
+    } catch (err) {
+      console.error(
+        `[verify-razorpay] payment ${logText(capturedPayment.id)} of order ${logText(orderId)} not saved:`,
+        err
+      );
+      await notifyPlatformAdmins({
+        type: 'payment_record',
+        title: 'A credit top-up payment was not saved',
+        body: `The credits were added. Run the manual credit grant for order ${orderId} to save payment ${capturedPayment.id}. It never adds credits twice.`,
+        link: '/admin',
+        channels: { inApp: true, whatsapp: false, push: true },
+      });
     }
 
     if (result.credited) {

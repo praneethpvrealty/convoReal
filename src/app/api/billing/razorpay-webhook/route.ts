@@ -21,6 +21,7 @@ import { recordRefund, toRazorpayRefund } from '@/lib/billing/payment-refunds';
 import { isPaymentDue } from '@/lib/billing/plan-config';
 import {
   savePayment,
+  settleTopupOrder,
   toRazorpayPayment,
   type PaymentFacts,
   type PaymentOwner,
@@ -158,9 +159,9 @@ async function handleMarketplacePayment(
   return acknowledgePayment(admin, owner, payment);
 }
 
-/** Adds the credits, then marks the order paid, which is what Admin → Billing
- *  counts as revenue. Both can run again, so a failure answers 500 for Razorpay
- *  to retry. Null when the order is not a top-up. */
+/** Adds the credits, saves the payment, then marks the order paid, which is
+ *  what Admin → Billing counts as revenue. Each can run again, so a failure
+ *  answers 500 for Razorpay to retry. Null when the order is not a top-up. */
 async function handleCreditTopupPayment(
   admin: ReturnType<typeof supabaseAdmin>,
   orderId: string,
@@ -187,21 +188,17 @@ async function handleCreditTopupPayment(
       gatewayPaymentId: paymentId,
       currency: order.currency,
     });
-    const { error: paidError } = await admin
-      .from('razorpay_orders')
-      .update({ status: 'paid', payment_id: paymentId })
-      .eq('order_id', orderId);
-    if (paidError) throw new Error(`order not saved: ${paidError.message}`);
+    await settleTopupOrder(
+      admin,
+      { accountId: order.account_id, orderId, paymentId },
+      payment
+    );
     console.log('[razorpay-webhook] credit top-up:', { orderId, ...result });
   } catch (err) {
     console.error('[razorpay-webhook] credit top-up failed:', err);
     return NextResponse.json({ error: 'Top-up failed' }, { status: 500 });
   }
-  return acknowledgePayment(
-    admin,
-    { accountId: order.account_id, kind: 'credit_topup' },
-    payment
-  );
+  return NextResponse.json({ received: true });
 }
 
 // Maps Razorpay plan IDs back to our internal plan name.

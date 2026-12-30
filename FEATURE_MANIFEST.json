@@ -10705,7 +10705,7 @@
         },
         {
           "id": "BIL-010",
-          "rule": "A paid credit top-up is credited once and its order marked paid, whichever of the webhook, Verify Payments or the platform admin's manual grant confirms it, so the payment counts as revenue and leaves the pending list. What was bought, and for which workspace, is read from the order the server saved before the buyer could pay, never from the payment; checkout offers no payment when that order cannot be saved, and only the server writes these orders. A lookup, credit or save that fails answers 500, to Razorpay and to Stripe, so the payment is reported again. A payment for no order here, or for a workspace deleted since, is acknowledged and logged by its id so it can be refunded.",
+          "rule": "A paid credit top-up is credited once and, when its payment is saved (BIL-012), its order marked paid, whichever of the webhook, Verify Payments or the platform admin's manual grant confirms it, so the payment counts as revenue and leaves the pending list. What was bought, and for which workspace, is read from the order the server saved before the buyer could pay, never from the payment; checkout offers no payment when that order cannot be saved, and only the server writes these orders. A lookup, credit or save that fails answers 500, to Razorpay and to Stripe, so the payment is reported again. A payment for no order here, or for a workspace deleted since, is acknowledged and logged by its id so it can be refunded.",
           "tests": [
             {
               "file": "src/app/api/billing/razorpay-webhook/topup.test.ts",
@@ -10739,7 +10739,7 @@
         },
         {
           "id": "BIL-012",
-          "rule": "Every payment a workspace makes to us is saved once in billing_payments, for a plan, a credit top-up or an add-on: its amount, currency, date and the gateway's payment, order, subscription and invoice ids. Each is only what Razorpay or Stripe reported; one it left out stays empty and is never worked out from our prices, and payments made before the table existed are not filled in. Several events can report one payment, so a later one fills gaps in the same row and never clears a fact already saved, including an event the plan logic skips as already processed. Nothing is saved for an activation that charged nothing, a checkout whose money has not arrived, or a payment of no workspace here. Saving comes after the plan, credits or add-on are delivered, so a failure holds nothing back from the customer: a webhook answers 500 to be sent the event again and grants nothing twice, and Verify Payments and the manual grant only log it. It does not change what Admin → Billing counts as revenue. Only the server can read or write the rows, they are deleted with the workspace, and /privacy says what they hold.",
+          "rule": "Every payment a workspace makes to us is saved once in billing_payments, for a plan, a credit top-up or an add-on: its amount, currency, date and the gateway's payment, order, subscription and invoice ids. Each is only what Razorpay or Stripe reported; one it left out stays empty and is never worked out from our prices, and payments made before the table existed are not filled in. Several events can report one payment, so a later one fills gaps in the same row and never clears or changes a fact already saved, including an event the plan logic skips as already processed. The first report says which workspace and what kind of payment it is. One that names another workspace, kind or fact changes nothing, is acknowledged because sending it again would not help, and the platform admins are told what differed. The database decides this in one step, so reports arriving together cannot mix, and that step is the only way the server can write a row. Nothing is saved for an activation that charged nothing, a checkout whose money has not arrived, or a payment of no workspace here. Saving comes after the plan, credits or add-on are delivered, so a failure holds nothing back from the customer: a webhook answers 500 to be sent the event again and grants nothing twice. A top-up's order is marked paid only after its payment is saved, so one that failed stays in the pending list and Verify Payments, the webhook or the manual grant can each finish it without adding credits again; Verify Payments tells the platform admins which order that is, and the manual grant says so in its answer. It does not change what Admin → Billing counts as revenue. Only the server can read or write the rows, they are deleted with the workspace, and /privacy says what they hold.",
           "tests": [
             {
               "file": "src/app/api/billing/razorpay-webhook/payments.test.ts",
@@ -10751,6 +10751,10 @@
             },
             {
               "file": "src/app/api/billing/credits/verify-razorpay/route.test.ts",
+              "case": "[BIL-012]"
+            },
+            {
+              "file": "src/app/api/billing/credits/topup-payment-recovery.test.ts",
               "case": "[BIL-012]"
             },
             {

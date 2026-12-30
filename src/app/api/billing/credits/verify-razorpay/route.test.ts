@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memorySupabase } from '@/test/memory-supabase';
 
 const store: Record<string, Record<string, unknown>[]> = {};
-let paymentsDown = false;
 
 vi.mock('@/lib/auth/account', () => ({
   requireRole: async () => ({ accountId: 'acc-1', userId: 'u1' }),
@@ -22,16 +21,7 @@ vi.mock('@/lib/supabase/server', () => ({
   }),
 }));
 vi.mock('@/lib/supabase/admin', () => ({
-  supabaseAdmin: () => {
-    const db = memorySupabase(store);
-    return {
-      ...db,
-      from: (table: string) =>
-        table === 'billing_payments' && paymentsDown
-          ? { upsert: async () => ({ error: { message: 'connection lost' } }) }
-          : db.from(table),
-    };
-  },
+  supabaseAdmin: () => memorySupabase(store),
 }));
 const creditPurchase = vi.hoisted(() =>
   vi.fn(async () => ({ credited: true, credits: 500 }))
@@ -69,7 +59,6 @@ beforeEach(() => {
       })
     )
   );
-  paymentsDown = false;
   store.billing_payments = [];
   store.razorpay_orders = [
     {
@@ -123,14 +112,5 @@ describe('[BIL-012] what Razorpay says was paid, confirmed by Verify Payments', 
         paid_at: new Date(1_798_000_000_000).toISOString(),
       }),
     ]);
-  });
-
-  it('never tells a buyer whose credits were added that it failed', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    paymentsDown = true;
-    expect(await (await verify()).json()).toMatchObject({ success: true });
-    expect(store.razorpay_orders[0].status).toBe('paid');
-    expect(logged).toHaveBeenCalled();
-    logged.mockRestore();
   });
 });

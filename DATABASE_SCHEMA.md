@@ -673,7 +673,9 @@ are written only by the service role.
   can pay: `account_id`, the unique `order_id`, `package_key`, `amount` in
   paise, `currency`, `status` and the `payment_id` once paid. The webhook reads
   what was bought from it and sets `status` to `paid`, which is what
-  Admin → Billing counts as top-up revenue. Members can read their workspace's
+  Admin → Billing counts as top-up revenue. That happens only once the payment
+  is in `billing_payments`, so an order whose credits were added but whose
+  payment was not saved is still open. Members can read their workspace's
   rows; only the server writes them.
 
 ### Group P: Payments received (migration 20261230182500)
@@ -683,8 +685,12 @@ are written only by the service role.
   marketplace), `order_id`, `subscription_id`, `invoice_id` (Razorpay's invoice
   for a plan charge, not one of ours), `amount` in the currency's smallest unit,
   `currency` and `paid_at`. Each fact is what the gateway reported and stays
-  NULL when it reported none; several events can fill in one row. Payments made
-  before this migration have no row. Admin → Billing does not read it: revenue
+  NULL when it reported none. `save_billing_payment(...)` is the only way to
+  write a row, for the service role too: the first report decides whose payment
+  it is, later ones only fill what is NULL, and one that contradicts the row
+  changes nothing and returns the names of what differed. A wrong first record
+  can be corrected only by the database owner. Payments made before this
+  migration have no row. Admin → Billing does not read it: revenue
   still comes from `subscription_events` and `razorpay_orders`. `/privacy` says
   what a row holds, so change it with this table. RLS on, no policies: service
   role only.
