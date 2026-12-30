@@ -123,10 +123,7 @@ export async function findOwnTestWorkspace(admin, userId, expected) {
   assertExpected(expected);
   if (!userId) refuse('no login id was given');
   const owned = await readRows(
-    admin
-      .from('accounts')
-      .select('id, name, updated_at')
-      .eq('owner_user_id', userId),
+    admin.from('accounts').select('id, name').eq('owner_user_id', userId),
     `workspaces owned by ${userId}`
   );
   const profiles = await readRows(
@@ -154,9 +151,6 @@ export async function findOwnTestWorkspace(admin, userId, expected) {
   const [workspace] = owned;
   if (!workspace.id || workspace.name !== expected.name) {
     refuse(`workspace ${workspace.id} does not have the test name`);
-  }
-  if (!workspace.updated_at) {
-    refuse(`workspace ${workspace.id} has no version to check`);
   }
   if (profiles.length !== 1 || profiles[0].account_id !== workspace.id) {
     refuse(`login ${userId} is not a member of only workspace ${workspace.id}`);
@@ -240,18 +234,16 @@ export async function confirmTestWorkspace(admin, userId, expected) {
 export async function deleteTestLogin(admin, userId, expected) {
   const workspace = await readTestWorkspace(admin, userId, expected);
   if (workspace) {
-    const deleted = await readRows(
-      admin
-        .from('accounts')
-        .delete()
-        .eq('id', workspace.id)
-        .eq('owner_user_id', userId)
-        .eq('name', expected.name)
-        .eq('updated_at', workspace.updated_at)
-        .select('id'),
-      `the deletion of workspace ${workspace.id}`
+    const { data: deletedId, error } = await admin.rpc(
+      'delete_e2e_test_workspace',
+      { p_account_id: workspace.id, p_user_id: userId }
     );
-    if (deleted.length !== 1 || deleted[0].id !== workspace.id) {
+    if (error) {
+      throw new Error(
+        `Could not delete workspace ${workspace.id}, so its login stays: ${error.message}`
+      );
+    }
+    if (deletedId !== workspace.id) {
       refuse(`workspace ${workspace.id} was not deleted, so its login stays`);
     }
     if (await findOwnTestWorkspace(admin, userId, expected)) {
