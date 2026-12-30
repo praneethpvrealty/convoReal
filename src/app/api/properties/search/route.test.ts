@@ -305,6 +305,28 @@ describe('[PRP-105] ranking and paging', () => {
 });
 
 describe('[PRP-105] who may search', () => {
+  it.each([
+    ['search', 'lakeside\\",id.not.is.null,title.ilike."'],
+    ['location', 'Testnagar\\" id.not.is.null "'],
+  ])('keeps %s text inside its quotes', async (name, text) => {
+    const sent = connect();
+    await viaGet(new URLSearchParams({ [name]: text }));
+    const filters = sent.flatMap(({ query }) => query.getAll('or'));
+    expect(filters.length).toBeGreaterThan(0);
+    for (const filter of filters) {
+      const outsideQuotes = filter.replace(/"(?:\\.|[^"\\])*"/g, 'TEXT');
+      expect(outsideQuotes).toMatch(/^\((?:\w+\.ilike\.TEXT,?)+\)$/);
+    }
+  });
+
+  it('reads a backslash in the search text as it always has', async () => {
+    const plain = connect();
+    await viaGet(new URLSearchParams({ search: 'lakeside home' }));
+    const slashed = connect();
+    await viaGet(new URLSearchParams({ search: 'lake\\side home\\' }));
+    expect(wire(slashed)).toEqual(wire(plain));
+  });
+
   it('returns only the caller account, even to a member of two', async () => {
     connect(['account-1', 'account-2']);
     const { data } = (await (

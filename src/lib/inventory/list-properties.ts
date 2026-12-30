@@ -56,6 +56,12 @@ const GEOCODE_RETRY_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 // asks for JV/JD listings.
 const JV_INTENT = /\bjv\b|\bjd\b|\bjoint\s*(?:venture|development)\b/i;
 
+/** Text as a quoted PostgREST contains-pattern. PostgREST drops a lone
+ *  backslash inside quotes, and one before a quote would end them. */
+function containsPattern(text: string): string {
+  return `"%${text.replace(/["\\]/g, (ch) => (ch === '"' ? '\\"' : ''))}%"`;
+}
+
 function localityOrFilter(locations: string[]): string {
   return locations
     .flatMap((location) => {
@@ -63,8 +69,8 @@ function localityOrFilter(locations: string[]): string {
       return stem ? [location, stem] : [location];
     })
     .map((location) => {
-      const clean = location.replace(/"/g, '\\"');
-      return `location.ilike."%${clean}%",sublocality.ilike."%${clean}%",city.ilike."%${clean}%"`;
+      const term = containsPattern(location);
+      return `location.ilike.${term},sublocality.ilike.${term},city.ilike.${term}`;
     })
     .join(',');
 }
@@ -315,7 +321,7 @@ export async function listProperties(
 
       // Full-text fallback on remaining terms after stripping structured intent
       if (parsed.remainingSearch) {
-        const term = `"%${parsed.remainingSearch.replace(/"/g, '\\"')}%"`;
+        const term = containsPattern(parsed.remainingSearch);
         query = query.or(
           `title.ilike.${term},` +
             `location.ilike.${term},` +
