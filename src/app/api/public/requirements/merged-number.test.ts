@@ -1,16 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  EMPTY_PREFERENCES,
+  type ExtractedPreferences,
+} from '@/lib/ai/preference-types';
+import { ASSISTANT_NOTE_PREFIX } from '@/lib/showcase/assistant-note';
 import { memorySupabase } from '@/test/memory-supabase';
 
 type Row = Record<string, unknown>;
 
 let tables: Record<string, Row[]>;
+const deferred: (() => Promise<void>)[] = [];
+const extract = vi.fn<() => Promise<ExtractedPreferences>>();
 
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => memorySupabase(tables),
 }));
 vi.mock('next/server', async (original) => ({
   ...(await original<object>()),
-  after: () => undefined,
+  after: (task: () => Promise<void>) => void deferred.push(task),
+}));
+vi.mock('@/lib/ai/preference-extraction', async (original) => ({
+  ...(await original<object>()),
+  extractContactPreferences: () => extract(),
+}));
+vi.mock('@/lib/radar/engine', () => ({
+  generateMatchEventForContact: async () => undefined,
 }));
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: async () => ({ success: true }),
@@ -60,6 +74,8 @@ async function submit(body: Row = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  deferred.length = 0;
+  extract.mockResolvedValue(EMPTY_PREFERENCES);
   tables = {
     accounts: [{ id: ACCOUNT, owner_user_id: 'user-1' }],
     profiles: [],
@@ -281,4 +297,162 @@ describe('[CTM-032] a new contact from the requirements form', () => {
       });
     }
   );
+});
+
+describe.each([
+  ['their own number', '+919000000010'],
+  ['the number of a contact merged into them', DUPLICATE_PHONE],
+])('[CTM-033] saved answers, submitting from %s', (_name, phone) => {
+  const CR = 10_000_000;
+  const saved = {
+    requirements: 'East-facing villa',
+    min_budget: 5 * CR,
+    max_budget: 8 * CR,
+    areas_of_interest: ['Whitefield'],
+    property_interests: ['Villa'],
+    min_roi: 4,
+    pref_listing_types: ['Sale'],
+    pref_budget_min: 5 * CR,
+    pref_budget_max: 8 * CR,
+    pref_areas: ['Whitefield'],
+    pref_projects: ['Palm Meadows'],
+    pref_property_types: ['Villa'],
+    pref_property_categories: ['residential'],
+    pref_bhk_min: 3,
+    pref_bhk_max: 4,
+    pref_floor_min: 1,
+    pref_floor_max: null,
+    pref_min_roi: 4,
+    pref_requires_tenanted: true,
+    pref_facing: ['East'],
+    pref_towers: ['A'],
+    pref_suggested_tags: ['Investor'],
+    pref_excluded_areas: ['Hebbal', 'Yelahanka'],
+  };
+  const blank = {
+    phone,
+    name: '',
+    locations: [],
+    categories: [],
+    minBudget: null,
+    maxBudget: null,
+    minRoi: null,
+    notes: undefined,
+  };
+  const learn = (prefs: Partial<ExtractedPreferences>) =>
+    extract.mockResolvedValue({ ...EMPTY_PREFERENCES, ...prefs });
+  const send = async (body: Row = {}) => {
+    expect((await submit({ ...blank, ...body })).status).toBe(200);
+    for (const task of deferred) await task();
+  };
+
+  beforeEach(() => {
+    Object.assign(by('kept'), structuredClone(saved));
+  });
+
+  it.each([
+    ['empty', {}],
+    ['spaces', { notes: '   ', locations: ['  '] }],
+    ['zero', { minBudget: 0, maxBudget: 0, minRoi: 0 }],
+    [
+      'missing',
+      { locations: undefined, categories: undefined, minBudget: undefined },
+    ],
+  ])('stay when every answer is %s', async (_kind, body) => {
+    await send(body);
+    expect(by('kept')).toMatchObject(saved);
+  });
+
+  it('are replaced by the answers given, and only those', async () => {
+    await send({ locations: ['Sarjapur'], minRoi: 6 });
+    expect(by('kept')).toMatchObject({
+      ...saved,
+      areas_of_interest: ['Sarjapur'],
+      min_roi: 6,
+    });
+  });
+
+  it.each([
+    [{ maxBudget: 9 * CR }, 5 * CR, 9 * CR],
+    [{ minBudget: 6 * CR }, 6 * CR, 8 * CR],
+    [{ maxBudget: 2 * CR }, null, 2 * CR],
+    [{ minBudget: 10 * CR }, 10 * CR, null],
+    [{ minBudget: 1 * CR, maxBudget: 2 * CR }, 1 * CR, 2 * CR],
+  ])('keep a sensible budget range with %o', async (body, min, max) => {
+    await send(body);
+    expect(by('kept')).toMatchObject({
+      min_budget: min,
+      max_budget: max,
+      pref_budget_min: min,
+      pref_budget_max: max,
+    });
+  });
+
+  it('that were learned stay when the notes do not mention them', async () => {
+    await send({ notes: 'Call me after six' });
+    expect(extract).toHaveBeenCalledOnce();
+    expect(by('kept')).toMatchObject({
+      ...saved,
+      requirements: 'Call me after six',
+    });
+    expect(by('kept').pref_source_hash).toBeTruthy();
+  });
+
+  it('that were learned give way to what the notes say', async () => {
+    learn({
+      areas: ['Hebbal'],
+      property_categories: ['commercial'],
+      budget_max: 2 * CR,
+      bhk_min: 2,
+      bhk_max: 2,
+    });
+    await send({ notes: 'Office in Hebbal, up to 2 Cr' });
+    expect(by('kept')).toMatchObject({
+      pref_areas: ['Hebbal'],
+      pref_excluded_areas: ['Yelahanka'],
+      pref_property_types: [],
+      pref_property_categories: ['commercial'],
+      min_budget: null,
+      max_budget: 2 * CR,
+      pref_budget_min: null,
+      pref_budget_max: 2 * CR,
+      pref_bhk_min: 2,
+      pref_bhk_max: 2,
+      pref_projects: ['Palm Meadows'],
+      pref_facing: ['East'],
+    });
+  });
+
+  it('in words outlive the assistant’s own note', async () => {
+    const notes = `${ASSISTANT_NOTE_PREFIX} Intent: Buy.`;
+    await send({ notes, listingTypes: ['Sale'] });
+    expect(by('kept')).toMatchObject(saved);
+    by('kept').requirements = null;
+    await send({ notes, listingTypes: ['Sale'] });
+    expect(by('kept').requirements).toBe(notes);
+  });
+
+  it('do not turn a purchase budget into a monthly rent', async () => {
+    await send({ listingTypes: ['Rent'] });
+    expect(by('kept')).toMatchObject({
+      pref_listing_types: ['Rent'],
+      min_budget: null,
+      max_budget: null,
+      pref_budget_min: null,
+      pref_budget_max: null,
+      areas_of_interest: ['Whitefield'],
+    });
+  });
+
+  it('do the same when renting is only said in the notes', async () => {
+    learn({ listing_types: ['Rent'], budget_max: 60_000 });
+    await send({ notes: 'Looking to rent, 60k a month' });
+    expect(by('kept')).toMatchObject({
+      pref_listing_types: ['Rent'],
+      min_budget: null,
+      max_budget: 60_000,
+      pref_budget_min: null,
+      pref_budget_max: 60_000,
+    });
+  });
 });

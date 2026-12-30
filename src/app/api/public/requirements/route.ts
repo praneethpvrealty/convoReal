@@ -11,6 +11,11 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { assignTagsToContact } from '@/app/api/leads/email-webhook/db-utils';
 import { sanitizeAreaList } from '@/lib/contacts/area-fragments';
+import {
+  learnedPreferencesUpdate,
+  requirementAnswersUpdate,
+  SAVED_BRIEF_COLUMNS,
+} from '@/lib/contacts/requirement-answers';
 import { enquiryStatusUpdate } from '@/lib/contacts/enquiry-review';
 import { classificationAfterSubscribe } from '@/lib/flows/alerts-subscribe';
 import { mergeWinnerId } from '@/lib/contacts/merge-chain';
@@ -164,7 +169,7 @@ export async function POST(request: Request) {
     const { data: existingContacts, error: findError } = await admin
       .from('contacts')
       .select(
-        'id, name, email, classification, buyer_alerts_consent, is_merged'
+        `id, name, email, classification, buyer_alerts_consent, is_merged, ${SAVED_BRIEF_COLUMNS}`
       )
       .eq('account_id', accountId)
       .eq('phone', normalizedPhone);
@@ -193,7 +198,7 @@ export async function POST(request: Request) {
         ? await admin
             .from('contacts')
             .select(
-              'id, name, email, classification, buyer_alerts_consent, is_merged'
+              `id, name, email, classification, buyer_alerts_consent, is_merged, ${SAVED_BRIEF_COLUMNS}`
             )
             .eq('id', keptId)
             .eq('account_id', accountId)
@@ -215,6 +220,11 @@ export async function POST(request: Request) {
 
     const resolvedMinBudget = resolveBudgetVal(minBudget);
     const resolvedMaxBudget = resolveBudgetVal(maxBudget);
+
+    const statedBudget = {
+      min: resolvedMinBudget || null,
+      max: resolvedMaxBudget || null,
+    };
 
     const grantsAlerts = alertsConsent === true;
 
@@ -250,7 +260,15 @@ export async function POST(request: Request) {
       contactId = existingContact.id;
       // Update existing contact preferences
       const updates: Record<string, unknown> = {
-        ...contactFields,
+        ...requirementAnswersUpdate(existingContact, {
+          budget: statedBudget,
+          listingTypes: statedListingTypes,
+          areas: contactFields.areas_of_interest,
+          categories: contactFields.property_interests,
+          minRoi: contactFields.min_roi,
+          notes: contactFields.requirements,
+        }),
+        updated_at: contactFields.updated_at,
         name: existingContact.name || contactFields.name,
         email: existingContact.email || contactFields.email,
         classification:
@@ -522,35 +540,52 @@ export async function POST(request: Request) {
       after(async () => {
         try {
           const prefs = await extractContactPreferences(sourceText);
+          const { data: saved, error: savedErr } = existingContact
+            ? await admin
+                .from('contacts')
+                .select(SAVED_BRIEF_COLUMNS)
+                .eq('id', contactId)
+                .eq('account_id', accountId)
+                .single()
+            : { data: null, error: null };
+          if (savedErr) throw savedErr;
+          const learned = saved
+            ? learnedPreferencesUpdate(saved, prefs, {
+                budget: statedBudget,
+                areas: contactFields.areas_of_interest,
+              })
+            : {
+                pref_property_types: prefs.property_types,
+                pref_property_categories: prefs.property_categories,
+                pref_bhk_min: prefs.bhk_min,
+                pref_bhk_max: prefs.bhk_max,
+                pref_budget_min: prefs.budget_min,
+                pref_budget_max: prefs.budget_max,
+                pref_areas: prefs.areas,
+                pref_excluded_areas: prefs.excluded_areas,
+                pref_projects: prefs.projects,
+                pref_suggested_tags: prefs.suggested_tags,
+                pref_min_roi: prefs.min_roi,
+                pref_requires_tenanted: prefs.requires_tenanted,
+                pref_facing: prefs.facing,
+                pref_towers: prefs.towers,
+                pref_floor_min: prefs.floor_min,
+                pref_floor_max: prefs.floor_max,
+                // A tapped intent outranks the model's reading of a
+                // note: extraction returns [] for a plain buyer by
+                // design, and writing that back would erase the answer
+                // the visitor actually gave.
+                pref_listing_types:
+                  prefs.listing_types.length > 0
+                    ? prefs.listing_types
+                    : statedListingTypes.length > 0
+                      ? statedListingTypes
+                      : prefs.listing_types,
+              };
           const { error: prefErr } = await admin
             .from('contacts')
             .update({
-              pref_property_types: prefs.property_types,
-              pref_property_categories: prefs.property_categories,
-              pref_bhk_min: prefs.bhk_min,
-              pref_bhk_max: prefs.bhk_max,
-              pref_budget_min: prefs.budget_min,
-              pref_budget_max: prefs.budget_max,
-              pref_areas: prefs.areas,
-              pref_excluded_areas: prefs.excluded_areas,
-              pref_projects: prefs.projects,
-              pref_suggested_tags: prefs.suggested_tags,
-              pref_min_roi: prefs.min_roi,
-              pref_requires_tenanted: prefs.requires_tenanted,
-              pref_facing: prefs.facing,
-              pref_towers: prefs.towers,
-              pref_floor_min: prefs.floor_min,
-              pref_floor_max: prefs.floor_max,
-              // A tapped intent outranks the model's reading of a
-              // note: extraction returns [] for a plain buyer by
-              // design, and writing that back would erase the answer
-              // the visitor actually gave.
-              pref_listing_types:
-                prefs.listing_types.length > 0
-                  ? prefs.listing_types
-                  : statedListingTypes.length > 0
-                    ? statedListingTypes
-                    : prefs.listing_types,
+              ...learned,
               pref_source_hash: preferenceSourceHash(sourceText),
               pref_extracted_at: new Date().toISOString(),
             })

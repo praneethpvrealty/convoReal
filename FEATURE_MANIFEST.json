@@ -2034,6 +2034,16 @@
               "case": "[CTM-032]"
             }
           ]
+        },
+        {
+          "id": "CTM-033",
+          "rule": "An answer left blank on the website requirements form never erases what an existing contact already has, from their own number or that of a contact merged into them: budget, areas, property types, yield, requirement text and the preferences learned from notes change only when the form or its notes state something new. One end of a budget range given keeps the other saved end unless the two contradict. A saved budget is dropped when the contact switches between buying and renting, because rent is matched as a monthly figure. The showcase assistant's automatic note never replaces a requirement in words.",
+          "tests": [
+            {
+              "file": "src/app/api/public/requirements/merged-number.test.ts",
+              "case": "[CTM-033]"
+            }
+          ]
         }
       ]
     },

@@ -3,6 +3,7 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { MessageCircle, UserPlus } from 'lucide-react';
 import { LeadBot } from '@/components/chat/lead-bot';
+import { ASSISTANT_NOTE_PREFIX } from '@/lib/showcase/assistant-note';
 import { useLeadFunnel, type LeadFunnelApi } from '@/hooks/useLeadFunnel';
 import {
   FUNNEL_ENGINE,
@@ -236,7 +237,7 @@ export const ShowcaseLeadBot = memo(function ShowcaseLeadBot({
       const localities = answerList(answers, 'locality');
 
       const notes = [
-        `Captured by the showcase assistant.`,
+        ASSISTANT_NOTE_PREFIX,
         intent ? `Intent: ${intent}.` : '',
         // Rent figures are monthly and would be misread by the sale
         // budget parser, so they ride in the note instead.
