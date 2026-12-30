@@ -4268,6 +4268,30 @@ describe('[SHR-003] the web modules the mobile bundle runs are dependency-free',
   });
 });
 
+describe('a near search keeps the position out of the URL on both surfaces', () => {
+  it('[PRP-105] every screen that can search nearby builds its request with the shared rule', () => {
+    const web = [
+      'app/(dashboard)/inventory/inventory-content.tsx',
+      'components/inventory/showcase-share-dialog.tsx',
+    ].map(webSource);
+    const mobile = [
+      'app/(app)/(tabs)/properties.tsx',
+      'app/(app)/properties-map.tsx',
+      'components/showcase-share-sheet.tsx',
+    ].map(mobileSource);
+    for (const source of [...web, ...mobile]) {
+      expect(source).not.toContain('/api/properties?');
+    }
+    for (const source of web) {
+      expect(source).toContain('propertyListRequest(');
+    }
+    for (const source of mobile) {
+      expect(source).toMatch(/(?:listRequest|cardListRequest)\(/);
+      expect(source).toContain('...nearSearchCacheOptions(');
+    }
+  });
+});
+
 describe('mobile updates', () => {
   it('publishes each platform on its own, since "all" also exports the web app and fails', () => {
     const workflow = readFileSync(

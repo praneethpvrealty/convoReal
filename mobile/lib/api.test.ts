@@ -139,6 +139,38 @@ describe('apiFetch timeouts', () => {
     }
   );
 
+  it('[PRP-105] treats a POST that only reads like a GET', async () => {
+    const body = JSON.stringify({ params: { near_lat: '12.34' } });
+    const sent: Array<[string, RequestInit]> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        sent.push([url, init]);
+        return sent.length === 1
+          ? response({ url: 'https://www.api.test/x' })
+          : { ...response({}), json: () => new Promise(() => {}) };
+      })
+    );
+    const { apiFetch } = await freshClient();
+
+    const pending = apiFetch('/api/properties/search', {
+      method: 'POST',
+      readOnly: true,
+      body,
+    }).catch((err) => err);
+    await vi.advanceTimersByTimeAsync(20_001);
+
+    expect(((await pending) as Error).message).toMatch(/did not respond/i);
+    expect(sent.map(([url]) => url)).toEqual([
+      'https://api.test/api/properties/search',
+      'https://www.api.test/api/properties/search',
+    ]);
+    for (const [, init] of sent) {
+      expect(init.body).toBe(body);
+      expect(init).not.toHaveProperty('readOnly');
+    }
+  });
+
   it('[UIX-059] confirms a save without waiting for the reply body', async () => {
     vi.stubGlobal(
       'fetch',

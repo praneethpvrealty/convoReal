@@ -17,7 +17,10 @@ import { nativeMapsAvailable } from '@/lib/maps-support';
 import { openInMaps } from '@/lib/open-maps';
 import { formatInr } from '@/lib/format';
 import { buildPropertyParams } from '@/app/(app)/(tabs)/properties';
-import { cardListRequest } from '@/lib/property-card-request';
+import {
+  cardListRequest,
+  nearSearchCacheOptions,
+} from '@/lib/property-card-request';
 import { propertyFiltersKey } from '@/lib/property-filters';
 import { usePropertySearch } from '@/lib/property-search-store';
 import { mapPin, radius, spacing, useTheme, fonts } from '@/lib/theme';
@@ -70,6 +73,7 @@ export default function PropertiesMapScreen() {
       const { path, init } = cardListRequest(params);
       return apiFetch<PropertiesResponse>(path, init);
     },
+    ...nearSearchCacheOptions(near),
   });
 
   const pinned = useMemo(

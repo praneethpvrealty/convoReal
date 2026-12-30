@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 30 December 2026
 
+- **"Near me" no longer puts your position in a web address.** On web and mobile the
+  search now travels in the body of the request, both to ConvoReal and on to its
+  database, and a search around your own position is no longer saved on the phone or in
+  the browser. Results, filters and order are unchanged. App versions installed before
+  this keep sending the position in the address until they update. **Migration
+  required, before deploying:** `20261230180943_properties_in_bounds.sql`.
+
 - **You can archive enquiries in Showcase Pulse.** Archive one you have dealt with,
   or clear everything with no activity for 30 days in one step; requests still
   awaiting approval stay. Archived ones move to their own list, where you can restore

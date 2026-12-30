@@ -10,6 +10,7 @@ on:
       - 'e2e/agent-inventory-sharing.mjs'
       - 'src/app/api/agents/inventory-sync/**'
       - 'src/app/api/properties/route.ts'
+      - 'src/lib/inventory/list-properties.ts'
       - 'src/app/api/properties/**/approve/**'
       - 'src/app/api/properties/**/share-to-agent-account/**'
       - 'src/lib/agents/source-inventory-sync.ts'

@@ -7,6 +7,8 @@ import {
 import { persistQueryClient } from '@tanstack/react-query-persist-client';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 
+import { holdsDevicePosition } from '@/lib/inventory/near-search-request';
+
 export const QUERY_CACHE_STORAGE_PREFIX = 'convoreal-query-cache:';
 
 export const QUERY_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -32,6 +34,7 @@ export function isPersistedQueryKey(queryKey: QueryKey): boolean {
 export function shouldPersistQuery(query: Query): boolean {
   return (
     isPersistedQueryKey(query.queryKey) &&
+    !holdsDevicePosition(query.queryKey) &&
     query.state.status === 'success' &&
     defaultShouldDehydrateQuery(query)
   );

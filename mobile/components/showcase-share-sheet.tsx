@@ -13,6 +13,10 @@ import {
 } from 'react-native';
 
 import { fetchPropertyPage } from '@/app/(app)/(tabs)/properties';
+import {
+  listRequest,
+  nearSearchCacheOptions,
+} from '@/lib/property-card-request';
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
 import { ContactPickerSheet } from '@/components/contact-picker-sheet';
 import { ProjectShareForContact } from '@/components/project-share-for-contact';
@@ -191,21 +195,25 @@ export function ShowcaseShareSheet({
       baseParams.delete('exclude_archived');
       baseParams.set('status', 'Available');
       baseParams.set('is_published', 'true');
+      const firstPage = listRequest(baseParams);
       const first = await apiFetch<PropertiesResponse>(
-        `/api/properties?${baseParams.toString()}`
+        firstPage.path,
+        firstPage.init
       );
       if (first.pagination.totalPages <= 1) return first.data;
       const remaining = await Promise.all(
         Array.from({ length: first.pagination.totalPages - 1 }, (_, index) => {
           const params = new URLSearchParams(baseParams);
           params.set('page', String(index + 1));
-          return apiFetch<PropertiesResponse>(
-            `/api/properties?${params.toString()}`
-          ).then((response) => response.data);
+          const { path, init } = listRequest(params);
+          return apiFetch<PropertiesResponse>(path, init).then(
+            (response) => response.data
+          );
         })
       );
       return [first.data, ...remaining].flat();
     },
+    ...nearSearchCacheOptions(activeSearchParams),
   });
 
   const searchKeys = useMemo(
