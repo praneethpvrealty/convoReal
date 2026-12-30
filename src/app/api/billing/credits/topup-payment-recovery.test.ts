@@ -242,27 +242,114 @@ describe.each<Step>(['payment', 'order'])(
   }
 );
 
-describe('[BIL-012] a top-up whose payment is saved for another workspace', () => {
+const ownRecord = {
+  id: 'saved',
+  account_id: 'acc-1',
+  kind: 'credit_topup',
+  gateway: 'razorpay',
+  payment_id: 'pay_1',
+  order_id: 'order_1',
+  amount: 49900,
+  currency: 'INR',
+};
+
+describe.each<[string, Row, string]>([
+  ['for another workspace', { account_id: 'acc-2' }, 'workspace'],
+  ['for another order', { order_id: 'order_2' }, 'order'],
+  ['as a plan payment', { kind: 'subscription' }, 'kind'],
+  ['with another amount', { amount: 100 }, 'amount'],
+])(
+  '[BIL-012] a top-up whose payment is already saved %s',
+  (_, wrong, named) => {
+    const first = { ...ownRecord, ...wrong };
+
+    beforeEach(() => {
+      state.store.billing_payments = [{ ...first }];
+    });
+
+    const expectOpen = () => {
+      expect(credited()).toEqual([500]);
+      expect(state.store.billing_payments).toEqual([first]);
+      expect(order()).toMatchObject({ status: 'created', payment_id: null });
+    };
+
+    it('is credited but not marked paid by the webhook, which is not sent it again', async () => {
+      expect((await webhook()).status).toBe(200);
+      expectOpen();
+      expect(notices()).toHaveLength(1);
+    });
+
+    it('is credited but not marked paid by Verify Payments, which alerts once', async () => {
+      expect(await verify()).toMatchObject({ success: true, credits: 500 });
+      expectOpen();
+      expect(await pending()).toEqual(['order_1']);
+      expect(notices()).toEqual([
+        expect.objectContaining({
+          userId: 'boss',
+          type: 'payment_record',
+          body: expect.stringMatching(
+            new RegExp(`a different ${named}\\..*Order order_1 stays open`)
+          ),
+          channels: { inApp: true, whatsapp: false, push: true },
+        }),
+      ]);
+    });
+
+    it('is never reported as saved by the manual grant, however often it runs', async () => {
+      expect(await grant()).toMatchObject({
+        success: true,
+        credits: 500,
+        message: expect.stringContaining('correct that record'),
+        paymentSaved: false,
+      });
+      expect(await grant()).toMatchObject({
+        success: false,
+        credits: 0,
+        paymentSaved: false,
+      });
+      expectOpen();
+    });
+
+    it.each([
+      ['the manual grant', grant],
+      ['Verify Payments', verify],
+      ['the webhook', webhook],
+    ])(
+      'is finished by %s once the record is corrected, with no second credit',
+      async (__, finish) => {
+        await webhook();
+        await verify();
+        expectOpen();
+
+        state.store.billing_payments = [{ ...ownRecord }];
+        await finish();
+        expectSettled();
+        expect(await pending()).toEqual([]);
+      }
+    );
+
+    it('is finished the same way once the wrong record is removed', async () => {
+      await verify();
+      state.store.billing_payments = [];
+      expect(await grant()).toMatchObject({ credits: 0, paymentSaved: true });
+      expectSettled();
+    });
+  }
+);
+
+describe.each([
+  ['comes without its id', { id: undefined }],
+  ['names another order', { order_id: 'order_2' }],
+])('[BIL-012] a top-up payment that %s', (_, odd) => {
   it.each([
     ['Verify Payments', verify],
     ['the manual grant', grant],
-  ])(
-    'is not moved by %s, which tells the platform admins',
-    async (_, confirm) => {
-      const first = {
-        id: 'saved',
-        account_id: 'acc-2',
-        kind: 'credit_topup',
-        gateway: 'razorpay',
-        payment_id: 'pay_1',
-        amount: 49900,
-      };
-      state.store.billing_payments = [{ ...first }];
-      expect(await confirm()).toMatchObject({ success: true, credits: 500 });
-      expect(state.store.billing_payments).toEqual([first]);
-      expect(await pending()).toEqual([]);
-      expect(notices()).toHaveLength(1);
-      expect(notices()[0].body).toContain('a different workspace.');
-    }
-  );
+  ])('is not saved, nor its order marked paid, by %s', async (__, confirm) => {
+    vi.mocked(fetch).mockImplementation(async () =>
+      Response.json({ items: [{ ...payment, ...odd }] })
+    );
+    await confirm();
+    expect(state.store.billing_payments).toEqual([]);
+    expect(order().status).toBe('created');
+  });
 });

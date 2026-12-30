@@ -239,6 +239,25 @@ describe.skipIf(!canRunPostgres)('[BIL-012] payments, in SQL', () => {
     ).toBe('order_1|sub_1|inv_1|79900|INR');
   });
 
+  it('accepts the report again once the database owner corrects the row', () => {
+    const report = save(plan('disputed', { p_amount: 79900 }));
+    sql('postgres', save(plan('disputed', { p_account_id: 'Beta' })));
+    expect(sql('postgres', report)).toBe('workspace');
+    sql(
+      'postgres',
+      `UPDATE billing_payments SET account_id = ${key('Acme')}
+       WHERE payment_id = 'disputed';`
+    );
+    expect(sql('postgres', report)).toBe('');
+    expect(
+      sql(
+        'postgres',
+        `SELECT a.name, p.amount FROM billing_payments p
+         JOIN accounts a ON a.id = p.account_id WHERE payment_id = 'disputed';`
+      )
+    ).toBe('Acme|79900');
+  });
+
   it('is written through the function alone, even by the server', () => {
     for (const statement of [
       `INSERT INTO billing_payments (account_id, kind, gateway, payment_id)

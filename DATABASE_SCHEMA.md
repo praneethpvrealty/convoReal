@@ -674,8 +674,9 @@ are written only by the service role.
   paise, `currency`, `status` and the `payment_id` once paid. The webhook reads
   what was bought from it and sets `status` to `paid`, which is what
   Admin → Billing counts as top-up revenue. That happens only once the payment
-  is in `billing_payments`, so an order whose credits were added but whose
-  payment was not saved is still open. Members can read their workspace's
+  is in `billing_payments` for this workspace and order, with the details
+  reported. An order whose credits were added but whose payment was not saved, or
+  is saved with different details, is still open. Members can read their workspace's
   rows; only the server writes them.
 
 ### Group P: Payments received (migration 20261230182500)
@@ -689,7 +690,8 @@ are written only by the service role.
   write a row, for the service role too: the first report decides whose payment
   it is, later ones only fill what is NULL, and one that contradicts the row
   changes nothing and returns the names of what differed. A wrong first record
-  can be corrected only by the database owner. Payments made before this
+  can be corrected only by the database owner; the manual credit grant for its
+  order then finishes the order. Payments made before this
   migration have no row. Admin → Billing does not read it: revenue
   still comes from `subscription_events` and `razorpay_orders`. `/privacy` says
   what a row holds, so change it with this table. RLS on, no policies: service

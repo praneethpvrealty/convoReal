@@ -28,8 +28,8 @@ than a written entry. Newest first.
   with the same notice to platform admins as Razorpay ones. A saved payment never
   moves to another workspace or changes: if it is reported again with different
   details, the first record stays and platform admins are told. A top-up whose
-  payment could not be saved still gets its credits and stays under Verify
-  Payments until it is. The privacy policy says what is kept.
+  payment could not be saved, or is saved with different details, still gets its
+  credits, but its order stays open until that is put right. The privacy policy says what is kept.
   **Migration required, before the app update:**
   `20261230182500_billing_payments.sql`; then, after it,
   `20261230182600_refunded_credits_gateway.sql`.

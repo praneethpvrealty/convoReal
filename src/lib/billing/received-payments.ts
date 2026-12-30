@@ -69,13 +69,14 @@ export function toRazorpayPayment(
 
 /** Several events can report one payment. The first says whose it is, and a
  *  later one only fills gaps. One that contradicts it changes nothing, and since
- *  sending it again would not help, the platform admins are told instead. Throws
- *  when the payment could not be saved, which is worth trying again. */
+ *  sending it again would not help, the platform admins are told instead and
+ *  this answers false: the saved record is not this payment's as reported.
+ *  Throws when the payment could not be saved, which is worth trying again. */
 export async function savePayment(
   admin: SupabaseClient,
   { accountId, kind }: PaymentOwner,
   payment: PaymentFacts
-): Promise<void> {
+): Promise<boolean> {
   const { data, error } = await admin.rpc('save_billing_payment', {
     p_account_id: accountId,
     p_kind: kind,
@@ -91,39 +92,49 @@ export async function savePayment(
   if (error) throw new Error(`[billing-payments] ${error.message}`);
 
   const conflicts = (data ?? []) as string[];
-  if (!conflicts.length) return;
+  if (!conflicts.length) return true;
   const gateway = GATEWAY_NAME[payment.gateway];
   const different = conflicts.join(', ');
   console.error(
     `[billing-payments] ${gateway} payment ${logText(payment.paymentId)} was reported again, for account ${accountId}, with a different ${different}; the first record was kept`
   );
+  const openOrder =
+    kind === 'credit_topup' && payment.gateway === 'razorpay'
+      ? ` Order ${payment.orderId} stays open: once the record is corrected, run the manual credit grant for it. It never adds credits twice.`
+      : '';
   await notifyPlatformAdmins({
     type: 'payment_record',
     title: `A ${gateway} payment was reported with different details`,
-    body: `Payment ${payment.paymentId} is already saved with a different ${different}. The first record was kept. Check the payment in the ${gateway} dashboard.`,
+    body: `Payment ${payment.paymentId} is already saved with a different ${different}. The first record was kept. Check the payment in the ${gateway} dashboard.${openOrder}`,
     link: '/admin',
     channels: { inApp: true, whatsapp: false, push: true },
   });
+  return false;
 }
 
-/** A top-up order counts as paid only once its payment is saved. One whose
- *  payment could not be saved stays open, so it can be confirmed again. */
+/** A top-up order counts as paid only once its own payment is saved as reported.
+ *  Otherwise it stays open and can be confirmed again: this throws when trying
+ *  again may work, and answers false when the saved record has to be corrected
+ *  first. */
 export async function settleTopupOrder(
   admin: SupabaseClient,
-  order: { accountId: string; orderId: string; paymentId: string },
+  order: { accountId: string; orderId: string },
   payment: PaymentFacts | null
-): Promise<void> {
-  if (payment) {
-    await savePayment(
-      admin,
-      { accountId: order.accountId, kind: 'credit_topup' },
-      payment
-    );
+): Promise<boolean> {
+  const { orderId } = order;
+  if (!payment || (payment.orderId ?? orderId) !== orderId) {
+    throw new Error('[billing-payments] not a payment of this order');
   }
+  const saved = await savePayment(
+    admin,
+    { accountId: order.accountId, kind: 'credit_topup' },
+    { ...payment, orderId }
+  );
+  if (!saved) return false;
   const { data, error } = await admin
     .from('razorpay_orders')
-    .update({ status: 'paid', payment_id: order.paymentId })
-    .eq('order_id', order.orderId)
+    .update({ status: 'paid', payment_id: payment.paymentId })
+    .eq('order_id', orderId)
     .eq('account_id', order.accountId)
     .select('id');
   if (error || !data?.length) {
@@ -131,4 +142,5 @@ export async function settleTopupOrder(
       `[billing-payments] order not marked paid: ${error?.message ?? 'not found'}`
     );
   }
+  return true;
 }

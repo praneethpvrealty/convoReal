@@ -161,7 +161,9 @@ async function handleMarketplacePayment(
 
 /** Adds the credits, saves the payment, then marks the order paid, which is
  *  what Admin → Billing counts as revenue. Each can run again, so a failure
- *  answers 500 for Razorpay to retry. Null when the order is not a top-up. */
+ *  answers 500 for Razorpay to retry. A payment already saved with different
+ *  details leaves the order open and is not worth a retry. Null when the order
+ *  is not a top-up. */
 async function handleCreditTopupPayment(
   admin: ReturnType<typeof supabaseAdmin>,
   orderId: string,
@@ -188,12 +190,16 @@ async function handleCreditTopupPayment(
       gatewayPaymentId: paymentId,
       currency: order.currency,
     });
-    await settleTopupOrder(
+    const settled = await settleTopupOrder(
       admin,
-      { accountId: order.account_id, orderId, paymentId },
+      { accountId: order.account_id, orderId },
       payment
     );
-    console.log('[razorpay-webhook] credit top-up:', { orderId, ...result });
+    console.log('[razorpay-webhook] credit top-up:', {
+      orderId,
+      settled,
+      ...result,
+    });
   } catch (err) {
     console.error('[razorpay-webhook] credit top-up failed:', err);
     return NextResponse.json({ error: 'Top-up failed' }, { status: 500 });

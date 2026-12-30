@@ -111,11 +111,7 @@ export async function POST(request: Request) {
     try {
       await settleTopupOrder(
         supabaseAdmin(),
-        {
-          accountId: ctx.accountId,
-          orderId,
-          paymentId: capturedPayment.id,
-        },
+        { accountId: ctx.accountId, orderId },
         toRazorpayPayment(capturedPayment)
       );
     } catch (err) {

@@ -109,19 +109,18 @@ export async function POST(request: Request) {
       currency: order.currency,
     });
 
-    let paymentSaved = true;
+    let paymentSaved = false;
+    let nextStep =
+      'The payment is already saved with different details, so the order stays open: correct that record, then run this again. No credits are added twice.';
     try {
-      await settleTopupOrder(
+      paymentSaved = await settleTopupOrder(
         admin,
-        {
-          accountId: order.account_id,
-          orderId,
-          paymentId: capturedPayment.id,
-        },
+        { accountId: order.account_id, orderId },
         toRazorpayPayment(capturedPayment)
       );
     } catch (err) {
-      paymentSaved = false;
+      nextStep =
+        'The payment was not saved: run this again for the same order to save it. No credits are added twice.';
       console.error('[admin/credits/manual-grant] payment not saved:', err);
     }
 
@@ -130,9 +129,7 @@ export async function POST(request: Request) {
       : 'Credits were not granted (may have already been processed)';
     return NextResponse.json({
       success: result.credited,
-      message: paymentSaved
-        ? message
-        : `${message}. The payment was not saved: run this again for the same order to save it. No credits are added twice.`,
+      message: paymentSaved ? message : `${message}. ${nextStep}`,
       credits: result.credited ? result.credits : 0,
       paymentSaved,
     });
