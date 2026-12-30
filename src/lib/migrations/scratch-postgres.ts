@@ -86,12 +86,14 @@ CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
 GRANT USAGE ON SCHEMA auth TO anon, authenticated;
 `;
 
+const LIB_DIR = process.env.POSTGRES_LIB_DIR ?? '/usr/lib/postgresql';
+
 const bin = [
   ...(process.env.PATH ?? '').split(':'),
-  ...(existsSync('/usr/lib/postgresql')
-    ? readdirSync('/usr/lib/postgresql')
+  ...(existsSync(LIB_DIR)
+    ? readdirSync(LIB_DIR)
         .sort((a, b) => Number(b) - Number(a))
-        .map((version) => `/usr/lib/postgresql/${version}/bin`)
+        .map((version) => join(LIB_DIR, version, 'bin'))
     : []),
 ].find((dir) => dir !== '' && existsSync(join(dir, 'initdb')));
 
