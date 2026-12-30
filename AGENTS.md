@@ -740,7 +740,7 @@ Meta Cloud API
 - **Framework**: Vitest on Node 22+.
 - **Unit tests**: `src/**/*.test.ts` / `src/**/*.test.tsx`. Run with `npm test`. They use dummy secrets and do not touch the network.
 - **Integration tests**: `src/**/*.integration.test.ts`. Run with `npm run test:integration`. They hit the live Supabase project using `SUPABASE_SERVICE_ROLE_KEY` and skip if credentials are absent.
-- **Mobile tests**: `mobile/lib/**/*.test.ts`. Run with `cd mobile && npm test` (separate Vitest config and dependency tree). Pure logic only — modules that import Supabase, Expo or React Native have no runtime under a plain Node runner.
+- **Mobile tests**: `mobile/lib/**/*.test.ts` and `mobile/components/**/*.test.tsx`. Run with `cd mobile && npm test` (separate Vitest config and dependency tree). `lib` tests are pure logic — modules that import Supabase, Expo or React Native have no runtime under a plain Node runner. A component test opts into happy-dom, renders through react-native-web and mocks those modules (see `copilot-meeting-card.test.tsx`); it does not replace a check on a phone.
 - **MCP server tests**: `mcp/src/**/*.test.ts`. Run with `cd mcp && npm test` (separate Vitest config and dependency tree, like mobile). They stand up a real HTTP server as `/api/v1` and drive the real MCP server through a real client, so nothing but the app itself is mocked.
 - **Go tests**: `cd go-ingress && go test`.
 - **Husky pre-commit**: runs `eslint` and `vitest related` over staged `src/**` TypeScript only (see `.husky/pre-commit`). The full suite is CI's job.

@@ -242,6 +242,7 @@ export function CopilotSheet({
         role: 'assistant',
         text: answer.reply,
         answer: { ...answer, action: firstAction },
+        actionState: firstAction ? 'pending' : undefined,
         question: message,
       },
       ...moreActions.map((action, index): SheetTurn => {
@@ -250,6 +251,7 @@ export function CopilotSheet({
           role: 'assistant',
           text,
           answer: { reply: text, coverage: 'full', action },
+          actionState: 'pending',
         };
       }),
     ]);

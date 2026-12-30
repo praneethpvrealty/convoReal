@@ -5,6 +5,8 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const shared = fileURLToPath(new URL('../src', import.meta.url));
 
 export default defineConfig({
+  // tsconfig keeps JSX for Metro; the test runner has to compile it.
+  oxc: { jsx: { runtime: 'automatic' } },
   resolve: {
     alias: {
       '@shared': shared.replace(/\/$/, ''),
@@ -13,10 +15,10 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    // Pure logic only. Screens and the lib modules that reach for
-    // Supabase, Expo or React Native need a native runtime this plain
-    // Node runner does not provide — those are covered by `typecheck`
-    // and by running the app.
-    include: ['lib/**/*.test.ts'],
+    // lib tests are pure logic. A component test opts into a DOM per file
+    // (`// @vitest-environment happy-dom`), renders through
+    // react-native-web and mocks every native, Supabase and network
+    // module it reaches. Neither replaces running the app on a phone.
+    include: ['lib/**/*.test.ts', 'components/**/*.test.tsx'],
   },
 });

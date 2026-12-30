@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -65,6 +65,17 @@ export function CopilotEventCardFields({
   const [part, setPart] = useState<CopilotEventCardPart | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const shown = useRef(false);
+
+  // Closing the Helper drops an open editor, so the card stops waiting.
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+      onEditing(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const open = (next: CopilotEventCardPart | null) => {
     haptic.tap();
@@ -89,7 +100,7 @@ export function CopilotEventCardFields({
       setError(friendlyError(err instanceof Error ? err.message : String(err)));
     } finally {
       setSaving(false);
-      onEditing(stillOpen);
+      onEditing(stillOpen && shown.current);
     }
   };
 

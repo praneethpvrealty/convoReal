@@ -142,6 +142,27 @@ describe('CopilotEventCardFields', () => {
     expect(sent()).toEqual({ date: '2026-12-31' });
   });
 
+  it('[CPL-054] stops holding confirm when the Helper closes, even if a change then fails', async () => {
+    let fail!: (error: Error) => void;
+    request.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      })
+    );
+    const view = show();
+    press(/Change What/);
+    press('Update card');
+    expect(onEditing).toHaveBeenLastCalledWith(true);
+    view.unmount();
+    expect(onEditing).toHaveBeenLastCalledWith(false);
+    const calls = onEditing.mock.calls.length;
+    fail(new Error('offline'));
+    await waitFor(() =>
+      expect(onEditing.mock.calls.length).toBeGreaterThan(calls)
+    );
+    expect(onEditing).toHaveBeenLastCalledWith(false);
+  });
+
   it('[CPL-054] offers nothing to change once the card is saved', () => {
     show(true);
     expect(screen.queryAllByRole('button')).toEqual([]);
