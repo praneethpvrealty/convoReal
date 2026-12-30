@@ -5,18 +5,17 @@ import {
   type StyleProp,
   type TextStyle,
 } from 'react-native';
+import { BRANDING } from '@shared/config/branding';
 import { parseWhatsAppFormatting } from '@shared/lib/conversations/text-format';
 import { memberLinkPath } from '@shared/lib/pulse/internal-view';
 import { apiFetch } from '@/lib/api';
-import { ENV } from '@/lib/env';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/lib/theme';
 
 async function openLink(href: string) {
   haptic.tap();
   try {
-    const domain = new URL(ENV.apiBaseUrl).hostname.replace(/^www\./, '');
-    const path = memberLinkPath(href, domain);
+    const path = memberLinkPath(href, BRANDING.baseDomain);
     const url = path
       ? (await apiFetch<{ data: { url: string } }>(`${path}&format=json`)).data
           .url
