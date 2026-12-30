@@ -243,6 +243,8 @@ export interface Contact {
   /** Filed away by an agent (migration 230). Same exclusions as
    *  `is_dead`, and hidden from the contact list. Reversible. */
   is_archived?: boolean;
+  /** Retired by a contact merge; the record in `merged_into_id` lives on. */
+  is_merged?: boolean;
   archived_at?: string | null;
   /** An agent's instruction that nothing is sent to this person — no
    *  WhatsApp (inbox replies included), no bot reply, no call. Unlike

@@ -30,7 +30,7 @@ import type { Contact, Property } from '@/types';
 // renders — the same shape the web inventory fetches for its per-card
 // match counts.
 export const MATCH_CONTACT_COLUMNS =
-  'id, name, phone, classification, name_tag, requirements, requirement_profiles, requirement_active, ' +
+  'id, name, phone, classification, name_tag, requirements, requirement_profiles, requirement_active, is_dead, is_archived, ' +
   'min_budget, max_budget, no_budget, min_roi, property_interests, areas_of_interest, ' +
   'areas_of_interest_geo, projects_of_interest, strict_project_match, strict_area_match, ' +
   'pref_property_types, pref_property_categories, pref_bhk_min, pref_bhk_max, ' +
@@ -178,6 +178,7 @@ export async function hideSameReasonMatches(
       .from('contacts')
       .select(MATCH_CONTACT_COLUMNS)
       .eq('account_id', accountId)
+      .eq('is_merged', false)
       .in('classification', listClassifications)
       .neq('id', contact.id);
     if (poolError) throw poolError;

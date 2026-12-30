@@ -105,6 +105,7 @@ export async function runDealModeSweep(
     .from('contacts')
     .select('*')
     .eq('status', 'active')
+    .eq('is_merged', false)
     .in('classification', ['Buyer', 'Agent'])
     .limit(MAX_CONTACTS);
   if (contactsErr) {

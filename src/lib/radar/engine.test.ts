@@ -386,7 +386,7 @@ describe('[RDR-002] generateMatchEventForProperty', () => {
   };
   const db = (property: Record<string, unknown>) => {
     const tables = {
-      contacts: [{ ...buyer }],
+      contacts: [{ ...buyer, is_merged: false }],
       properties: [property],
       listing_feedback: [],
       property_shares: [],
@@ -407,6 +407,13 @@ describe('[RDR-002] generateMatchEventForProperty', () => {
     const { client, tables } = db({ ...plot });
     await generateMatchEventForProperty(client, 'acc-1', 'p-2nd');
     expect(tables.match_events).toHaveLength(1);
+  });
+
+  it('[PRP-107] records nothing for a buyer merged into another contact', async () => {
+    const { client, tables } = db({ ...plot });
+    tables.contacts[0].is_merged = true;
+    await generateMatchEventForProperty(client, 'acc-1', 'p-2nd');
+    expect(tables.match_events).toHaveLength(0);
   });
 
   it.each([

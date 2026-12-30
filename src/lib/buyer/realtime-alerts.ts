@@ -45,7 +45,7 @@ export interface BuyerAlertSummary {
   failed: number;
 }
 
-type RealtimeAlertContact = Contact & { is_merged?: boolean };
+type RealtimeAlertContact = Contact;
 
 function canReceiveRealtimeAlert(contact: RealtimeAlertContact): boolean {
   return Boolean(

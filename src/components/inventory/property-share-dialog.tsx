@@ -1167,7 +1167,7 @@ export function PropertyShareDialog({
     // Every route out of this dialog is a WhatsApp send, so an
     // email-only contact cannot be a target.
     const targetContacts = contacts.filter(
-      (c) => hasPhone(c) && inMatchPool(c.classification)
+      (c) => hasPhone(c) && !c.is_merged && inMatchPool(c.classification)
     );
     return partitionMatchesByFeedback(
       getMatchingContacts(property, targetContacts, undefined, matchCriteria),

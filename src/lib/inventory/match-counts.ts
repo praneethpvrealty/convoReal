@@ -11,7 +11,7 @@ import {
 export const MATCH_COUNT_MAX_IDS = 100;
 
 export const MATCH_BUYER_COLUMNS =
-  'id, classification, requirements, requirement_profiles, requirement_active, min_budget, max_budget, no_budget, min_roi, requires_tenanted, property_interests, areas_of_interest, areas_of_interest_geo, projects_of_interest, strict_project_match, strict_area_match, pref_property_types, pref_property_categories, pref_bhk_min, pref_bhk_max, pref_budget_min, pref_budget_max, pref_budget_anchor, pref_land_area_min_sqft, pref_land_area_max_sqft, pref_areas, pref_excluded_areas, pref_projects, pref_min_roi, pref_requires_tenanted, pref_facing, pref_towers, pref_floor_min, pref_floor_max, pref_listing_types, pref_extracted_at, contact_notes(note_text)';
+  'id, classification, requirements, requirement_profiles, requirement_active, is_dead, is_archived, min_budget, max_budget, no_budget, min_roi, requires_tenanted, property_interests, areas_of_interest, areas_of_interest_geo, projects_of_interest, strict_project_match, strict_area_match, pref_property_types, pref_property_categories, pref_bhk_min, pref_bhk_max, pref_budget_min, pref_budget_max, pref_budget_anchor, pref_land_area_min_sqft, pref_land_area_max_sqft, pref_areas, pref_excluded_areas, pref_projects, pref_min_roi, pref_requires_tenanted, pref_facing, pref_towers, pref_floor_min, pref_floor_max, pref_listing_types, pref_extracted_at, contact_notes(note_text)';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -58,6 +58,7 @@ export async function loadMatchCounts(
       .from('contacts')
       .select(MATCH_BUYER_COLUMNS)
       .eq('account_id', accountId)
+      .eq('is_merged', false)
       .in('classification', MATCH_BUYER_CLASSIFICATIONS),
   ]);
   if (propertiesResult.error) throw propertiesResult.error;

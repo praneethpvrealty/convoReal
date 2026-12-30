@@ -70,6 +70,7 @@ export const GET = withApiKeyAuth('read', async (ctx, req, routeCtx) => {
     .from('contacts')
     .select(MATCHING_CONTACT_COLUMNS)
     .eq('account_id', ctx.accountId)
+    .eq('is_merged', false)
     .in('classification', MATCH_POOL_CLASSIFICATIONS);
 
   if (contactsError) {

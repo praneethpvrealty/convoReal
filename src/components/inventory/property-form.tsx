@@ -574,8 +574,8 @@ export function PropertyForm({
       rental_income: rentalIncome ? Number(rentalIncome) : undefined,
       roi: roiValue ?? undefined,
     };
-    const targetContacts = contacts.filter((c) =>
-      inMatchPool(c.classification)
+    const targetContacts = contacts.filter(
+      (c) => !c.is_merged && inMatchPool(c.classification)
     );
     return getMatchingContacts(currentProp, targetContacts);
   }, [

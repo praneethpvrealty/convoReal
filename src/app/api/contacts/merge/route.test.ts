@@ -5,6 +5,7 @@ type Row = Record<string, unknown>;
 
 let tables: Record<string, Row[]>;
 let db: ReturnType<typeof memorySupabase>;
+const mergeShares = vi.fn();
 
 vi.mock('@/lib/auth/account', () => ({
   requireRole: async () => ({
@@ -43,6 +44,7 @@ function contact(id: string): Row {
 
 describe('POST /api/contacts/merge', () => {
   beforeEach(() => {
+    mergeShares.mockReset();
     tables = {
       contacts: [contact('keep'), contact('dupe')],
       properties: [
@@ -61,6 +63,10 @@ describe('POST /api/contacts/merge', () => {
     ];
     db = memorySupabase(tables, {
       merge_contact_conversations: () => null,
+      merge_contact_property_shares: (args) => {
+        mergeShares(args, tables.contacts[1].is_merged);
+        return null;
+      },
     });
   });
 
@@ -79,6 +85,38 @@ describe('POST /api/contacts/merge', () => {
     expect(tables.contacts.find((c) => c.id === 'dupe')).toMatchObject({
       is_merged: true,
       merged_into_id: 'keep',
+    });
+  });
+
+  describe('[PRP-107] the duplicate’s listing shares', () => {
+    const merge = () =>
+      POST(
+        new Request('http://localhost/api/contacts/merge', {
+          method: 'POST',
+          body: JSON.stringify({ sourceId: 'dupe', targetId: 'keep' }),
+        }) as never
+      );
+
+    it('move to the surviving contact before the duplicate is hidden', async () => {
+      expect((await merge()).status).toBe(200);
+      expect(mergeShares).toHaveBeenCalledExactlyOnceWith(
+        {
+          p_account_id: 'account-1',
+          p_source_contact_id: 'dupe',
+          p_target_contact_id: 'keep',
+        },
+        false
+      );
+    });
+
+    it('stop the merge when they cannot be moved', async () => {
+      const rpc = db.rpc;
+      db.rpc = (async (name: string, args: Row) =>
+        name === 'merge_contact_property_shares'
+          ? { data: null, error: new Error('refused') }
+          : rpc(name, args)) as typeof rpc;
+      expect((await merge()).status).toBe(500);
+      expect(tables.contacts[1].is_merged).toBe(false);
     });
   });
 

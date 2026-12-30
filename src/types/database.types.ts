@@ -14797,6 +14797,14 @@ export type Database = {
         };
         Returns: string;
       };
+      merge_contact_property_shares: {
+        Args: {
+          p_account_id: string;
+          p_source_contact_id: string;
+          p_target_contact_id: string;
+        };
+        Returns: undefined;
+      };
       park_automation_wait: {
         Args: {
           p_account_id: string;

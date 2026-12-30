@@ -57,6 +57,7 @@ export async function GET(
       .from('contacts')
       .select(MATCH_CONTACT_COLUMNS)
       .eq('account_id', ctx.accountId)
+      .eq('is_merged', false)
       .in('classification', MATCH_POOL_CLASSIFICATIONS);
 
     if (contactsError) {

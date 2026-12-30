@@ -4936,6 +4936,32 @@
               "case": "[PRP-106]"
             }
           ]
+        },
+        {
+          "id": "PRP-107",
+          "rule": "A contact merged into another never ranks as a match of their own: the property match routes (session and /api/v1), the match counts, the same-reason marks, the Match Radar property event, the Portfolio deal-mode sweep, the web property form and the share dialog all leave them out, and the match routes, counts and marks read is_dead and is_archived so the matcher drops those contacts too. A buyer portal login still linked to a merged contact keeps its feed. Merging two contacts moves the duplicate's listing shares to the contact that is kept, through merge_contact_property_shares and before the duplicate is hidden; where both were sent a listing the kept contact's row takes the later send and the other row stays as history with no feedback request pending. A merge whose shares cannot be moved stops with the duplicate still visible.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/match-pool.test.ts",
+              "case": "[PRP-107]"
+            },
+            {
+              "file": "src/app/api/v1/properties/[id]/matches/route.test.ts",
+              "case": "[PRP-107]"
+            },
+            {
+              "file": "src/app/api/contacts/merge/route.test.ts",
+              "case": "[PRP-107]"
+            },
+            {
+              "file": "src/lib/migrations/merge-property-shares.test.ts",
+              "case": "[PRP-107]"
+            },
+            {
+              "file": "src/lib/radar/engine.test.ts",
+              "case": "[PRP-107]"
+            }
+          ]
         }
       ]
     },

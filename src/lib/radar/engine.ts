@@ -144,6 +144,7 @@ export async function generateMatchEventForProperty(
           .select('*, contact_notes(note_text)')
           .eq('account_id', accountId)
           .eq('status', 'active')
+          .eq('is_merged', false)
           .in('classification', ['Buyer', 'Owner & Buyer', 'Agent']),
         db
           .from('listing_feedback')

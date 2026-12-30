@@ -102,6 +102,23 @@ describe('[PRP-051] GET /api/v1/properties/[id]/matches', () => {
     });
   });
 
+  it('[PRP-107] asks for no merged-away contact and ranks no dead or archived one', async () => {
+    rows.contacts = [
+      buyer('c-1', 'Ashwini'),
+      { ...buyer('c-2', 'Kabir'), is_dead: true },
+      { ...buyer('c-3', 'Meera'), is_archived: true },
+    ];
+    const body = await (await get()).json();
+    expect(
+      body.items.map((m: { contact: { id: string } }) => m.contact.id)
+    ).toEqual(['c-1']);
+    expect(calls).toContainEqual({
+      table: 'contacts',
+      op: 'eq',
+      args: ['is_merged', false],
+    });
+  });
+
   it('leaves out a contact marked not a fit and says so', async () => {
     rows.listing_feedback = [
       {
