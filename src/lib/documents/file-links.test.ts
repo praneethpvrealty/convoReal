@@ -20,7 +20,7 @@ const keyOf = (from: ReturnType<typeof request>) =>
 beforeEach(() => vi.stubEnv('ENCRYPTION_KEY', SERVER_KEY));
 afterEach(() => vi.unstubAllEnvs());
 
-describe('[DOC-006] the key in a shared file address', () => {
+describe('[SAF-005] the key in a shared file address', () => {
   it('cannot be used to check a guess without the server key', () => {
     const key = keyOf(request('8391'));
     const message = 'document-files:req-1:8391';

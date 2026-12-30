@@ -64,11 +64,6 @@ than a written entry. Newest first.
   version is deployed, then `20261229150100_content_safety_guards.sql` and
   `20261229150200_archived_workspace_access.sql` after it.
 
-- **Passwords on shared document links are much harder to guess.** The suggested
-  password now has six digits instead of four. A link takes 50 password attempts
-  in all, wherever they come from; after that it stays closed and you send a new
-  one.
-
 - **Your last 5 live Helper results now stay after a restart.** The clock button
   on the live Helper is always there and opens them on your phone and on the web,
   with today's names and details. Only you can see them, they are deleted after
