@@ -13,6 +13,7 @@ const RECORD_MERGES = [
   'merge_contact_property_likes',
   'merge_contact_property_ratings',
   'merge_contact_buyer_links',
+  'merge_contact_showcase_views',
 ];
 const mergeRecords = vi.fn();
 
@@ -102,7 +103,7 @@ describe('POST /api/contacts/merge', () => {
     });
   });
 
-  describe('[PRP-107] [PRP-108] [PRP-109] [PRP-110] the duplicate’s listing and portal records', () => {
+  describe('[PRP-107] [PRP-108] [PRP-109] [PRP-110] [PLS-024] the duplicate’s listing and portal records', () => {
     const merge = () =>
       POST(
         new Request('http://localhost/api/contacts/merge', {

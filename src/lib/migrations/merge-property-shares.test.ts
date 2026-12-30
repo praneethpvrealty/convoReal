@@ -11,6 +11,7 @@ const dealsAndLikes = read('20261230060070_merge_contact_deals_and_likes.sql');
 const ratingsAndLinks = read(
   '20261230060080_merge_contact_ratings_and_buyer_links.sql'
 );
+const showcaseViews = read('20261230060090_merge_contact_showcase_views.sql');
 const backfill = read('20261230060100_move_records_of_merged_contacts.sql');
 
 describe('[PRP-107] moving a duplicate’s listing shares', () => {
@@ -149,6 +150,39 @@ describe('[PRP-110] moving a duplicate’s ratings and buyer portal links', () =
   it('opens no portal access for an old merge of two different numbers', () => {
     expect(backfill).toMatch(
       /IF r\.same_number THEN\s+PERFORM merge_contact_buyer_links\(/
+    );
+  });
+});
+
+describe('[PLS-024] page views of a merged contact', () => {
+  it.each([
+    'merged_contact_winner(UUID, UUID)',
+    'resolve_showcase_visitor(UUID, TEXT, UUID)',
+    'merge_contact_showcase_views(UUID, UUID, UUID)',
+  ])('only the service role can call %s', (signature) => {
+    const [revokes, grant] = [
+      showcaseViews.split(`REVOKE ALL ON FUNCTION public.${signature}`),
+      `GRANT EXECUTE ON FUNCTION public.${signature}\n  TO service_role;`,
+    ];
+    const revoked = revokes
+      .slice(1)
+      .map((part) => part.slice(0, part.indexOf(';')))
+      .join();
+    for (const role of ['PUBLIC', 'anon', 'authenticated'])
+      expect(revoked).toContain(role);
+    expect(showcaseViews).toContain(grant);
+  });
+
+  it('touches no access record', () => {
+    expect(showcaseViews).not.toMatch(
+      /(FROM|INTO|UPDATE|USING|JOIN)\s+(property_share_grants|buyer_contact_links|den_contact_links|property_reshare_links)/i
+    );
+    expect(showcaseViews).not.toMatch(/expires_at|revoked_at|seller_page_slug/);
+  });
+
+  it('is repeated for contacts merged earlier', () => {
+    expect(backfill).toContain(
+      'PERFORM merge_contact_showcase_views(r.account_id, r.alias_id, r.winner_id);'
     );
   });
 });

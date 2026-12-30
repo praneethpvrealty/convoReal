@@ -19,7 +19,7 @@ const OPT_OUT_NOTES = {
 // Body: { sourceId: string, targetId: string, confirmDifferentPhones?: boolean }
 //
 // Merges `source` into `target`:
-//   1. Re-points conversations, notes, custom values, inquiries, appointments, todos, property shares, listing answers, journey entries, deals, likes, ratings, buyer portal links, and owned listings → target
+//   1. Re-points conversations, notes, custom values, inquiries, appointments, todos, property shares, listing answers, journey entries, deals, likes, ratings, buyer portal links, page views, and owned listings → target
 //   2. Safely merges tags, custom values, and inquiries without duplicate constraint errors
 //   3. Merges preferences (budgets, ROI, interest areas, specifications, requirements)
 //      and keeps one photo: the target's, or the source's when the target has none
@@ -307,6 +307,18 @@ export async function POST(request: NextRequest) {
       .eq('id', targetId)
       .eq('account_id', ctx.accountId);
     if (patchError) throw patchError;
+
+    // After the patch: moved views can set off a WhatsApp check-in, so an
+    // opt-out carried over from the duplicate must already be in place.
+    const { error: viewsError } = await admin.rpc(
+      'merge_contact_showcase_views',
+      {
+        p_account_id: ctx.accountId,
+        p_source_contact_id: sourceId,
+        p_target_contact_id: targetId,
+      }
+    );
+    if (viewsError) throw viewsError;
 
     // ── 3. Soft-delete source ──────────────────────────────────────────────
     const { error: retireError } = await admin

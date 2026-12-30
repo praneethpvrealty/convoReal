@@ -7875,6 +7875,24 @@
           ]
         },
         {
+          "id": "PLS-024",
+          "rule": "A visit through a link sent to a contact who has since been merged, or from a device known as that contact's, counts for the contact that was kept, following merges only inside the link's account; so does a visit through that contact's Share button link or seller page. The first-device rule (PLS-003) spans everyone merged into the contact, so a forwarded viewer is never taken for them. Merging also moves the duplicate's devices, past views, share recipients and view follow-ups (check-ins and agent alerts), so nobody is followed up twice, and only after any opt-out has been carried over. This changes who a visit is credited to and never access: expired or revoked share grants and portal links stay as they were.",
+          "tests": [
+            {
+              "file": "src/app/api/public/showcase-events/route.test.ts",
+              "case": "[PLS-024]"
+            },
+            {
+              "file": "src/app/api/contacts/merge/route.test.ts",
+              "case": "[PLS-024]"
+            },
+            {
+              "file": "src/lib/migrations/merge-property-shares.test.ts",
+              "case": "[PLS-024]"
+            }
+          ]
+        },
+        {
           "id": "PLS-014",
           "rule": "When the showcase gate or its Share dialog files a new gate lead (PLS-013), the listing's agent is alerted once through the notification event 'showcase_gate_lead' (Showcase group, app and WhatsApp on by default, switchable in Settings → Notifications on web and mobile): the alert names the visitor, gives their number, says whether they gave their details to keep viewing or to share and names the listing by its stored title and code, never the title the browser sent; it links to the contact and waits out the agent's quiet hours. No alert is sent for a repeat by the same contact on the same listing, for a listing that is not the account's, for an ordinary enquiry, or when the guest-of-a-shared-link notice already covers the enquiry.",
           "tests": [

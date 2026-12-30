@@ -324,6 +324,7 @@ describe('showcase-events beacon — seller page attribution', () => {
   it('[SLP-005] credits a guest on a seller page to that seller and flags the open', async () => {
     queues.contacts = [
       { data: { id: SELLER, account_id: ACCOUNT }, error: null },
+      { data: { id: SELLER, is_merged: false }, error: null },
     ];
 
     const res = await POST(
@@ -376,5 +377,59 @@ describe('showcase-events beacon — seller page attribution', () => {
 
     expect(insertedEvents()[0].via_contact_id).toBeNull();
     expect(queues.contacts).toHaveLength(1);
+  });
+});
+
+describe('[PLS-024] links sent before the contact was merged', () => {
+  const KEPT = '11111111-1111-4111-8111-111111111111';
+  const DUPLICATE = '22222222-2222-4222-8222-222222222222';
+  const merged = {
+    data: { id: DUPLICATE, is_merged: true, merged_into_id: KEPT },
+    error: null,
+  };
+  const kept = {
+    data: { id: KEPT, is_merged: false, merged_into_id: null },
+    error: null,
+  };
+
+  it('credits a visit through the Share button to the kept contact', async () => {
+    queues.contacts = [merged, kept];
+    await POST(beacon({ via: mintForwardToken(ACCOUNT, DUPLICATE) }));
+    expect(insertedEvents()[0]).toMatchObject({
+      contact_id: null,
+      via_contact_id: KEPT,
+    });
+  });
+
+  it('credits a visit to a seller page to the kept contact', async () => {
+    queues.contacts = [
+      { data: { id: DUPLICATE, account_id: ACCOUNT }, error: null },
+      merged,
+      kept,
+    ];
+    await POST(beacon({ seller_page: 'bcdfghjkmn' }));
+    expect(insertedEvents()[0].via_contact_id).toBe(KEPT);
+  });
+
+  it('never makes the kept contact their own guest', async () => {
+    identity = { data: [{ contact_id: KEPT, via_contact_id: null }] };
+    queues.contacts = [merged, kept];
+    await POST(beacon({ via: mintForwardToken(ACCOUNT, DUPLICATE) }));
+    expect(insertedEvents()[0]).toMatchObject({
+      contact_id: KEPT,
+      via_contact_id: null,
+    });
+  });
+
+  it('credits nobody when the merge leads outside the account', async () => {
+    queues.contacts = [merged, { data: null, error: null }];
+    await POST(beacon({ via: mintForwardToken(ACCOUNT, DUPLICATE) }));
+    expect(insertedEvents()[0].via_contact_id).toBeNull();
+  });
+
+  it('credits nobody for a seller page that was turned off', async () => {
+    queues.contacts = [{ data: null, error: null }, merged, kept];
+    await POST(beacon({ seller_page: 'bcdfghjkmn' }));
+    expect(insertedEvents()[0].via_contact_id).toBeNull();
   });
 });

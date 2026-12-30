@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getCurrentAccount } from '@/lib/auth/account';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { mergeWinnerId } from '@/lib/contacts/merge-chain';
 import { resolveSellerPage } from '@/lib/showcase/seller-page';
 import { readForwardToken } from '@/lib/showcase/forward-token';
 import { isGateStep, isGateSurface } from '@/lib/pulse/enquiries';
@@ -20,6 +21,7 @@ import { isGateStep, isGateSurface } from '@/lib/pulse/enquiries';
 //     visitor as a guest referred by that contact, never as the contact
 //   - `via` (the sealed token on a link the Share button made) credits
 //     the visit to the contact who shared it on, never as that contact
+//   - a contact merged away counts as the one that was kept
 //   - batch capped, event types whitelisted, metadata size-clamped
 // No IP or user-agent is stored.
 
@@ -221,20 +223,15 @@ export async function POST(request: NextRequest) {
       ? null
       : readForwardToken(accountId, body?.via);
     if (forwarderId && forwarderId !== contactId) {
-      const { data: forwarder } = await db
-        .from('contacts')
-        .select('id')
-        .eq('id', forwarderId)
-        .eq('account_id', accountId)
-        .maybeSingle();
-      viaContactId = forwarder?.id ?? null;
+      const sharedBy = await mergeWinnerId(db, accountId, forwarderId);
+      viaContactId = sharedBy === contactId ? null : sharedBy;
     }
 
     const sellerPage = body?.seller_page
       ? await resolveSellerPage(db, body.seller_page, accountId)
       : null;
     if (sellerPage && !contactId && !viaContactId) {
-      viaContactId = sellerPage.contactId;
+      viaContactId = await mergeWinnerId(db, accountId, sellerPage.contactId);
     }
 
     // Resolve the share-instance token (?s= on generic showcase shares,
