@@ -1,11 +1,13 @@
 interface RevokeError {
   name?: string;
+  message?: string;
   status?: number;
 }
 
 export interface SessionAuth {
   getSession(): Promise<{
     data: { session: { access_token: string } | null };
+    error?: RevokeError | null;
   }>;
   admin: {
     signOut(
@@ -31,7 +33,7 @@ export function revokeTimeLimit(): TimeLimit {
   return (work) => Promise.race([work.catch(() => null), deadline]);
 }
 
-function sessionIsGone(error: RevokeError | null): boolean {
+export function sessionIsGone(error: RevokeError | null): boolean {
   return (
     !error ||
     error.name === 'AuthSessionMissingError' ||

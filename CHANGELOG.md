@@ -29,7 +29,8 @@ than a written entry. Newest first.
   notifications to phones until they sign in again; a device in use at that
   moment can keep working until its access expires, up to an hour by default.
   Signing out, on the website or in the app, also stops notifications to the
-  phones it signs out, until somebody signs in on them again.
+  phones it signs out, until somebody signs in on them again. So do changing
+  your password and Sign out of all devices in Settings.
   **Migration required:** apply `20261229171000_password_reset_login.sql` before
   this version is deployed. Reset links sent before the update stop working.
 

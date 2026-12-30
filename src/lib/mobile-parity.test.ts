@@ -7689,7 +7689,7 @@ describe('[ACC-010] mobile signs out only on a definitive auth failure and says 
       );
     }
     expect(webSource('components/settings/sessions-card.tsx')).toMatch(
-      /markDeliberateSignOut\(\);\s*const \{ error \} = await supabase\.auth\.signOut\(/
+      /markDeliberateSignOut\(\);\s*const error = await endEverySession\(/
     );
     expect(auth).toContain('SIGN_OUT_REASON_STORAGE_KEY');
     const login = webSource('app/(auth)/login/page.tsx');
@@ -7779,7 +7779,7 @@ describe('[ACC-026] signing out ends the session on this device on both surfaces
   it('[ACC-026] Sign out of all devices reports a failed revoke instead', () => {
     const card = webSource('components/settings/sessions-card.tsx');
     expect(card).toContain(
-      "const { error } = await supabase.auth.signOut({ scope: 'global' });"
+      'const error = await endEverySession(supabase.auth);'
     );
     expect(card).toContain('toast.error(`Sign-out failed: ${error.message}`);');
   });

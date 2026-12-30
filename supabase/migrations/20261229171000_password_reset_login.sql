@@ -105,8 +105,8 @@ GRANT EXECUTE ON FUNCTION public.release_password_reset(UUID, UUID) TO service_r
 -- knows nothing of push registrations, so a signed-out phone would still be sent
 -- notifications. They go in the same transaction as a change made under a claim:
 -- a refused or failed change leaves them, and one that lands after its answer
--- was lost still removes them. A password changed in Settings has no claim and
--- keeps the phone it was changed on.
+-- was lost still removes them. A password changed in Settings has no claim, and
+-- the website removes its phones itself.
 CREATE OR REPLACE FUNCTION public.clear_devices_after_password_reset()
 RETURNS TRIGGER
 LANGUAGE plpgsql

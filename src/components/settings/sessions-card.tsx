@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dialog';
 import { reloadTo } from '@/lib/navigation';
 import { markDeliberateSignOut } from '@/lib/auth/deliberate-sign-out';
+import { endEverySession } from '@/lib/auth/end-session';
 
 export function SessionsCard() {
   const supabase = createClient();
@@ -32,11 +33,11 @@ export function SessionsCard() {
   const onConfirm = async () => {
     setSigningOut(true);
     try {
-      // scope: 'global' revokes every refresh token for this user
-      // across all devices; the next auth-state change on this tab
-      // triggers the usual redirect.
+      // Revokes every refresh token for this user across all devices;
+      // the next auth-state change on this tab triggers the usual
+      // redirect.
       markDeliberateSignOut();
-      const { error } = await supabase.auth.signOut({ scope: 'global' });
+      const error = await endEverySession(supabase.auth);
       if (error) {
         toast.error(`Sign-out failed: ${error.message}`);
         return;

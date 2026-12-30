@@ -1,7 +1,11 @@
 import { AuthClient, createClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { endSession } from './end-session';
+import {
+  endEverySession,
+  endSession,
+  removeSignedOutPhones,
+} from './end-session';
 
 const STORAGE_KEY = 'sb-test-auth-token';
 const HOUR = 3600;
@@ -349,5 +353,62 @@ describe('[ACC-026] signing out takes phones off the notification list', () => {
 
     expect(browser.stored.size).toBe(0);
     expect(removals[0].init.signal?.aborted).toBe(true);
+  });
+
+  describe('from Settings', () => {
+    it('removes every phone before the browser session, once every session has ended', async () => {
+      const browser = signOutWith(revoked);
+
+      expect(await endEverySession(browser.auth)).toBeNull();
+
+      expect(browser.requests).toEqual([
+        'https://auth.test/logout?scope=global',
+      ]);
+      expect(removals.map(({ signedIn }) => signedIn)).toEqual([true]);
+      expect(browser.stored.size).toBe(0);
+    });
+
+    it.each([
+      ['a 503', failure(503)],
+      ['no connection', () => Promise.reject(new TypeError('Failed'))],
+    ])('reports %s and leaves everybody signed in', async (_name, respond) => {
+      const browser = signOutWith(respond);
+
+      expect(await endEverySession(browser.auth)).toMatchObject({
+        message: expect.any(String),
+      });
+
+      expect(removals).toHaveLength(0);
+      expect(browser.stored.has(STORAGE_KEY)).toBe(true);
+    });
+
+    it('leaves phones alone when this session was already gone', async () => {
+      const browser = signOutWith(failure(403, 'session_not_found'));
+
+      expect(await endEverySession(browser.auth)).toBeNull();
+
+      expect(removals).toHaveLength(0);
+      expect(browser.stored.size).toBe(0);
+    });
+
+    it('signs out when the removal hangs', async () => {
+      vi.useFakeTimers();
+      const browser = signOutWith(revoked, noAnswer);
+
+      void endEverySession(browser.auth);
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(browser.stored.size).toBe(0);
+    });
+
+    it('removes phones after a password change and keeps this browser signed in', async () => {
+      const browser = signOutWith(revoked);
+
+      await removeSignedOutPhones(browser.auth);
+
+      expect(removals).toHaveLength(1);
+      expect(browser.requests).toEqual([]);
+      expect(browser.stored.has(STORAGE_KEY)).toBe(true);
+    });
   });
 });
