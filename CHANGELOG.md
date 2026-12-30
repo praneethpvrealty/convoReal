@@ -17,6 +17,12 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 31 December 2026
+
+- **Shared document links have stronger passwords.** The suggested password now
+  has six digits, and a link takes 50 password attempts in all. After that it
+  stays closed and you send a new one.
+
 #### 30 December 2026
 
 - **You can archive enquiries in Showcase Pulse.** Archive one you have dealt with,

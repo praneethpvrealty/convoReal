@@ -11495,6 +11495,25 @@
             "src/app/api/public/properties/[id]/document-request/route.ts",
             "src/app/api/properties/[id]/document-requests/route.ts"
           ]
+        },
+        {
+          "id": "DOC-006",
+          "rule": "The password of a document link can be tried eight times a minute from one address, and 50 times from all addresses together in the 48 hours the link is open. After that the link stays closed, even for the right password, and the visitor is told to ask the agent for a new one. Opening the documents counts as one try, so a recipient can come back many times. The password suggested to the agent is six random digits, each number equally likely; the agent may type another.",
+          "tests": [
+            {
+              "file": "src/app/api/public/documents/verify/route.test.ts",
+              "case": "[DOC-006]"
+            },
+            {
+              "file": "src/lib/documents/password.test.ts",
+              "case": "[DOC-006]"
+            }
+          ],
+          "guards": [
+            "src/app/api/public/documents/verify/route.ts",
+            "src/lib/documents/password.ts",
+            "src/components/inventory/share-documents-dialog.tsx"
+          ]
         }
       ],
       "files": [
