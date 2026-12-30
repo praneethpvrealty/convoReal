@@ -161,7 +161,7 @@ export async function POST(request: Request) {
     // 2. Check if contact exists under this account
     const { data: existingContacts, error: findError } = await admin
       .from('contacts')
-      .select('id, name, email, buyer_alerts_consent')
+      .select('id, name, email, buyer_alerts_consent, is_merged')
       .eq('account_id', accountId)
       .eq('phone', normalizedPhone);
 
@@ -176,10 +176,35 @@ export async function POST(request: Request) {
       );
     }
 
-    const existingContact =
-      existingContacts && existingContacts.length > 0
-        ? existingContacts[0]
-        : null;
+    let existingContact =
+      existingContacts?.find((contact) => !contact.is_merged) ?? null;
+    if (!existingContact && existingContacts?.length) {
+      // The number of a contact merged away: the one that was kept has it.
+      const keptId = await mergeWinnerId(
+        admin,
+        accountId,
+        existingContacts[0].id
+      );
+      const { data: kept } = keptId
+        ? await admin
+            .from('contacts')
+            .select('id, name, email, buyer_alerts_consent, is_merged')
+            .eq('id', keptId)
+            .eq('account_id', accountId)
+            .maybeSingle()
+        : { data: null };
+      if (!kept) {
+        console.error(
+          '[POST /api/public/requirements] Kept contact not found for a merged number'
+        );
+        return NextResponse.json(
+          { error: 'Failed to process requirements' },
+          { status: 500 }
+        );
+      }
+      // Still merged means the kept contact was deleted: start a new one.
+      existingContact = kept.is_merged ? null : kept;
+    }
     let contactId: string;
 
     const resolvedMinBudget = resolveBudgetVal(minBudget);
@@ -224,6 +249,9 @@ export async function POST(request: Request) {
         name: existingContact.name || contactFields.name,
         email: existingContact.email || contactFields.email,
       };
+      if (updates.referrer_contact_id === contactId) {
+        delete updates.referrer_contact_id;
+      }
       // Never re-grant for someone who has opted out — a new form
       // submission is not permission to resume messaging they stopped.
       if (grantsAlerts && existingContact.buyer_alerts_consent !== 'declined') {

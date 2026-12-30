@@ -2004,6 +2004,16 @@
           "guards": [
             "supabase/migrations/20261228114212_contact_delete_clears_deal_papers.sql"
           ]
+        },
+        {
+          "id": "CTM-030",
+          "rule": "The website requirements form, sent from the number of a contact who has since been merged, updates the contact that was kept, with its note, task, tags and inbox thread, never the hidden duplicate; a visible contact holding that number itself comes first. The kept contact's own opt-out decides whether alerts can be granted, and nobody is recorded as their own referrer.",
+          "tests": [
+            {
+              "file": "src/app/api/public/requirements/merged-number.test.ts",
+              "case": "[CTM-030]"
+            }
+          ]
         }
       ]
     },
