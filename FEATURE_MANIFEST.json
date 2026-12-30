@@ -9853,7 +9853,7 @@
         },
         {
           "id": "ACC-012",
-          "rule": "A signed-in caller is identified from their access token, verified against the project's public signing keys (supabase.auth.getClaims through resolveVerifiedUser in src/lib/auth/verified-user.ts), in src/proxy.ts and in getCurrentAccount(), so a request does not make a GoTrue round trip to learn who is calling. A token whose signature or expiry fails verification is signed out with no fallback; only when verification cannot run at all (the signing keys cannot be fetched) is GoTrue asked through getUser. A mobile request's Authorization bearer token is the token verified, never a cookie session. The profile, role, read-only and archived-account checks still read the database on every request, so a removed member or an archived account loses access at once; a session revoked in GoTrue stays usable until its access token expires. requirePlatformAdmin, withDenAuth and withBuyerAuth keep asking GoTrue.",
+          "rule": "A signed-in caller is identified from their access token, verified against the project's public signing keys (supabase.auth.getClaims through resolveVerifiedUser in src/lib/auth/verified-user.ts), in src/proxy.ts and in getCurrentAccount(), so a request does not make a GoTrue round trip to learn who is calling. A token whose signature or expiry fails verification is signed out with no fallback; only when verification cannot run at all (the signing keys cannot be fetched) is GoTrue asked through getUser. A mobile request's Authorization bearer token is the token verified, never a cookie session. The profile, role, read-only and archived-account checks still read the database on every request, so a removed member or an archived account loses access at once; a session revoked in GoTrue stays usable until its access token expires. requirePlatformAdmin, withDenAuth and withBuyerAuth keep asking GoTrue, and so does requireLiveSession when a phone registers for push.",
           "tests": [
             {
               "file": "src/lib/auth/verified-user.test.ts",
@@ -10322,7 +10322,7 @@
         },
         {
           "id": "ACC-047",
-          "rule": "A password reset finds the login by its email however many logins there are, whatever the case of its A-Z letters, and never a deleted or single sign-on login. A look-alike character never matches a plain letter, and the link goes only to the address stored on the login, not to the one typed. The link opens the configured site URL whatever host the request names; only a server with none configured uses the host it was asked on, and never a forwarded one. A reset link works once: it stops as soon as the login's password or email changes, which ends every other link sent before, and after an hour in any case. When several confirmations arrive together, only one may change the password; the others are refused. A link whose password change ended unclearly stays closed for up to two minutes, because the change may still land. One address can be sent three reset emails an hour and one IP address can ask for twenty. The limits count addresses with no login too, so they do not reveal who has one. The answer to a request is the same with and without a login: the email goes out after the answer, so neither a failed nor a slow delivery shows who has one, and the page says a link is sent only if the address has an account. When the lookup fails or the server has no email service, every address gets the same error.",
+          "rule": "A password reset finds the login by its email however many logins there are, whatever the case of its A-Z letters, and never a deleted or single sign-on login. A look-alike character never matches a plain letter, and the link goes only to the address stored on the login, not to the one typed. The link opens the configured site URL whatever host the request names; only a server with none configured uses the host it was asked on, and never a forwarded one. A reset link works once: it stops as soon as the login's password or email changes, which ends every other link sent before, and after an hour in any case. When several confirmations arrive together, only one may change the password; the others are refused. A link whose password change ended unclearly stays closed for up to two minutes, because the change may still land. Changing the password ends every session of the login in Supabase Auth, so no device can renew its sign-in; an access token already issued keeps working until it expires (ACC-012). The claim also removes the login's push registrations, and a phone whose session has ended cannot register again. One address can be sent three reset emails an hour and one IP address can ask for twenty. The limits count addresses with no login too, so they do not reveal who has one. The answer to a request is the same with and without a login: the email goes out after the answer, so neither a failed nor a slow delivery shows who has one, and the page says a link is sent only if the address has an account. When the lookup fails or the server has no email service, every address gets the same error.",
           "tests": [
             {
               "file": "src/app/api/auth/reset-password/request/route.test.ts",
@@ -10335,11 +10335,16 @@
             {
               "file": "src/lib/migrations/password-reset-login.test.ts",
               "case": "[ACC-047]"
+            },
+            {
+              "file": "src/app/api/notifications/register-device/route.test.ts",
+              "case": "[ACC-047]"
             }
           ],
           "guards": [
             "src/lib/auth/password-reset.ts",
-            "src/app/api/auth/reset-password/confirm/route.ts"
+            "src/app/api/auth/reset-password/confirm/route.ts",
+            "src/lib/auth/live-session.ts"
           ]
         }
       ]

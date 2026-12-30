@@ -33,7 +33,7 @@ export interface VerifiedUser {
  * the error is read: a network failure, a 5xx or an unknown error is
  * the service being unavailable, anything else is the token's verdict.
  */
-function isUnavailable(error: unknown): boolean {
+export function isUnavailable(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const { name, status } = error as { name?: unknown; status?: unknown };
   return (

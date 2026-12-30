@@ -50,6 +50,10 @@ REVOKE ALL ON public.password_reset_claims FROM PUBLIC, anon, authenticated;
 -- when the login has changed since the link was sent or another caller has it.
 -- The share lock keeps the login unchanged until the claim is committed. The
 -- two minutes must stay longer than maxDuration of the confirm route.
+--
+-- Supabase Auth ends every session of the login with the password change, but it
+-- knows nothing of push registrations, so a signed-out phone would still be sent
+-- notifications. The claim removes them; a phone registers again at sign-in.
 CREATE OR REPLACE FUNCTION public.claim_password_reset(
   p_user_id UUID,
   p_state TEXT
@@ -78,6 +82,10 @@ BEGIN
   VALUES (p_user_id)
   ON CONFLICT (user_id) DO NOTHING
   RETURNING holder INTO v_holder;
+
+  IF v_holder IS NOT NULL THEN
+    DELETE FROM public.notification_devices WHERE user_id = p_user_id;
+  END IF;
 
   RETURN v_holder;
 END;

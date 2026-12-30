@@ -111,8 +111,9 @@ export default function ResetPasswordPage() {
               Password Updated
             </CardTitle>
             <CardDescription className="text-slate-400">
-              Your password has been changed successfully. You will be
-              redirected to the login page.
+              Your other devices will be signed out and will need the new
+              password. One that is open now may keep working for a short while.
+              You will be redirected to the login page.
             </CardDescription>
           </CardHeader>
         </Card>

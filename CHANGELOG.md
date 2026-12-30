@@ -25,7 +25,9 @@ than a written entry. Newest first.
   confirmed twice at the same moment, only one password change goes through. The
   page now answers the same whether or not an address has an account, even when
   the email cannot be delivered. The link always opens the site address set in
-  `NEXT_PUBLIC_SITE_URL`.
+  `NEXT_PUBLIC_SITE_URL`. A reset signs out every device and stops push
+  notifications to phones until they sign in again; a device in use at that
+  moment can keep working until its access expires, up to an hour by default.
   **Migration required:** apply `20261229171000_password_reset_login.sql` before
   this version is deployed. Reset links sent before the update stop working.
 

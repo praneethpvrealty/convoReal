@@ -17,6 +17,7 @@ CREATE TABLE auth.users (
   is_sso_user boolean NOT NULL DEFAULT false,
   deleted_at timestamptz
 );
+CREATE TABLE notification_devices (user_id uuid NOT NULL, expo_push_token text NOT NULL);
 INSERT INTO auth.users (id, email, encrypted_password)
   SELECT md5('user' || n)::uuid, 'user' || n || '@example.com', 'hash' || n
     FROM generate_series(1, 200) n;
@@ -181,6 +182,27 @@ describe.skipIf(!canRunPostgres)('[ACC-047] claim_password_reset', () => {
       "UPDATE password_reset_claims SET claimed_at = now() - INTERVAL '121 seconds';"
     );
     expect(sql(`${claim};`)).not.toBe('');
+  });
+
+  it('removes the push registrations of that login, and only with a claim', () => {
+    const phones = () =>
+      sql(
+        "SELECT string_agg(expo_push_token, ',' ORDER BY expo_push_token) FROM notification_devices;"
+      );
+    const add = (login: string, phone: string) =>
+      sql(
+        `INSERT INTO notification_devices VALUES (${key(login)}, '${phone}');`
+      );
+    add('user1', 'phone');
+    add('user1', 'tablet');
+    add('user2', 'theirs');
+    expect(sql(`SELECT public.claim_password_reset(${user}, 'old');`)).toBe('');
+    expect(phones()).toBe('phone,tablet,theirs');
+    expect(sql(`${claim};`)).not.toBe('');
+    expect(phones()).toBe('theirs');
+    add('user1', 'new phone');
+    expect(sql(`${claim};`)).toBe('');
+    expect(phones()).toBe('new phone,theirs');
   });
 
   it('is closed to signed-in and signed-out visitors', () => {
