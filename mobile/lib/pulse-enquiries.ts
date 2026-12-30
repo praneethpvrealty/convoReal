@@ -89,12 +89,15 @@ export async function setPulseEnquiryArchived(
   row: Pick<PulseEnquiryRow, 'kind' | 'id'>,
   archived: boolean
 ): Promise<void> {
-  const { error } = await supabase.rpc('set_pulse_enquiry_archived', {
-    p_account_id: accountId,
-    p_kind: row.kind,
-    p_id: row.id,
-    p_archived: archived,
-  });
+  const { error } = await withAnalyticsTimeout(
+    supabase.rpc('set_pulse_enquiry_archived', {
+      p_account_id: accountId,
+      p_kind: row.kind,
+      p_id: row.id,
+      p_archived: archived,
+    }),
+    'Showcase Pulse archive'
+  );
   if (error) throw error;
 }
 
@@ -102,11 +105,14 @@ export async function archiveOldPulseEnquiries(
   accountId: string,
   kind: PulseEnquiryKind | null = null
 ): Promise<number> {
-  const { data, error } = await supabase.rpc('archive_old_pulse_enquiries', {
-    p_account_id: accountId,
-    p_before: pulseEnquiryArchiveBefore(),
-    p_kind: kind,
-  });
+  const { data, error } = await withAnalyticsTimeout(
+    supabase.rpc('archive_old_pulse_enquiries', {
+      p_account_id: accountId,
+      p_before: pulseEnquiryArchiveBefore(),
+      p_kind: kind,
+    }),
+    'Showcase Pulse bulk archive'
+  );
   if (error) throw error;
   return Number(data) || 0;
 }

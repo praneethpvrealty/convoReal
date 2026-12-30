@@ -7738,6 +7738,14 @@
             {
               "file": "src/lib/pulse/enquiry-archive-migration.test.ts",
               "case": "[PLS-023]"
+            },
+            {
+              "file": "src/lib/migrations/pulse-enquiry-archive.test.ts",
+              "case": "[PLS-023]"
+            },
+            {
+              "file": "mobile/lib/pulse-enquiry-archive.test.ts",
+              "case": "[PLS-023]"
             }
           ],
           "guards": [
