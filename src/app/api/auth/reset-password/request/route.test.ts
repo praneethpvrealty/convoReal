@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const EMAIL = 'member@example.com';
 
-const { sendTransactionalEmail, lookup, email, deferred } = vi.hoisted(() => ({
-  email: { configured: true },
-  deferred: [] as (() => Promise<void>)[],
-  sendTransactionalEmail: vi.fn(),
-  lookup: { error: null as { message: string } | null },
-}));
+const { sendTransactionalEmail, lookup, lookedUp, email, deferred } =
+  vi.hoisted(() => ({
+    lookedUp: [] as string[],
+    email: { configured: true },
+    deferred: [] as (() => Promise<void>)[],
+    sendTransactionalEmail: vi.fn(),
+    lookup: { error: null as { message: string } | null },
+  }));
 
 vi.mock('next/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/server')>()),
@@ -19,13 +21,19 @@ vi.mock('@/lib/email', () => ({
 }));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
-    rpc: async (_name: string, args: { p_email: string }) => ({
-      data:
-        args.p_email.toLowerCase() === EMAIL
-          ? [{ user_id: 'user-1', state: 'state-1', email: EMAIL }]
-          : [],
-      error: lookup.error,
-    }),
+    rpc: async (_name: string, args: { p_email: string }) => {
+      lookedUp.push(args.p_email);
+      const asTheDatabaseReadsIt = args.p_email
+        .replace(/^ +| +$/g, '')
+        .replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+      return {
+        data:
+          asTheDatabaseReadsIt === EMAIL
+            ? [{ user_id: 'user-1', state: 'state-1', email: EMAIL }]
+            : [],
+        error: lookup.error,
+      };
+    },
   }),
 }));
 
@@ -63,6 +71,7 @@ beforeEach(() => {
   lookup.error = null;
   email.configured = true;
   deferred.length = 0;
+  lookedUp.length = 0;
   sendTransactionalEmail.mockReset();
   logged = '';
   for (const method of METHODS) {
@@ -261,6 +270,60 @@ describe('[ACC-047] what the typed address decides', () => {
     );
     expect(res.status).toBe(400);
     expect(deferred).toEqual([]);
+  });
+
+  it('never gets past the limits, however it is written', async () => {
+    sendTransactionalEmail.mockResolvedValue({ success: true });
+    const sameLogin = [
+      EMAIL,
+      EMAIL.toUpperCase(),
+      ` ${EMAIL}`,
+      `${EMAIL}\n`,
+      `\t${EMAIL}\u00a0`,
+      `\ufeffMember@Example.com\u2028`,
+      'mEmBeR@eXaMpLe.CoM',
+    ];
+    for (const [index, address] of sameLogin.entries()) {
+      const { status } = await request(address, `10.0.1.${index}`);
+      expect(status).toBe(index < 3 ? 200 : 429);
+    }
+    expect(lookedUp).toHaveLength(3);
+    expect(sendTransactionalEmail).toHaveBeenCalledTimes(3);
+  });
+
+  it('sends nothing for a look-alike, which only spends its own limit', async () => {
+    for (const address of [
+      'member@example.com\u200b',
+      'me\u043cber@example.com',
+      '\uff4dember@example.com',
+      `${EMAIL}\u0000`,
+      `${EMAIL},other@example.net`,
+      `${EMAIL}\nother@example.net`,
+      '%',
+      `member@example.co_`,
+    ]) {
+      expect((await request(address)).status).toBe(200);
+    }
+    expect(sendTransactionalEmail).not.toHaveBeenCalled();
+    expect((await request()).status).toBe(200);
+    expect(sendTransactionalEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not looked up once the caller has used up its limit', async () => {
+    for (let i = 0; i < 20; i += 1) await request(`person${i}@example.com`);
+    lookedUp.length = 0;
+    for (const address of [
+      EMAIL,
+      'x',
+      '0',
+      'false',
+      'null',
+      'x'.repeat(9_999),
+    ]) {
+      expect((await request(address)).status).toBe(429);
+    }
+    expect((await request(' ')).status).toBe(400);
+    expect(lookedUp).toEqual([]);
   });
 
   it('is never where the link goes: that is the address on the login', async () => {
