@@ -7,7 +7,19 @@ const store: Record<string, Row[]> = {};
 let downTable: string | null = null;
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => {
-    const db = memorySupabase(store);
+    const db = memorySupabase(store, {
+      purchase_credits_tx: (args) => {
+        store.credit_transactions.push({
+          account_id: args.p_account_id,
+          type: 'purchase',
+          amount: args.p_amount,
+          payment_gateway: args.p_gateway,
+          gateway_order_id: args.p_gateway_order_id,
+          gateway_payment_id: args.p_gateway_payment_id,
+        });
+        return [{ balance_after: 0, success: true }];
+      },
+    });
     return {
       ...db,
       from: (table: string) => {
@@ -30,10 +42,14 @@ vi.mock('@/lib/credits/stripe', () => ({
 }));
 const creditPurchase = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/credits/grant', () => ({ creditPurchase }));
+vi.mock('@/lib/credits/notify', () => ({ notifyManagerCreditsAdded: vi.fn() }));
 const notify = vi.hoisted(() => vi.fn(async () => ({})));
 vi.mock('@/lib/notifications/create', () => ({ createNotification: notify }));
 
 const { POST } = await import('./route');
+const { creditPurchase: realCreditPurchase } = await vi.importActual<
+  typeof import('@/lib/credits/grant')
+>('@/lib/credits/grant');
 
 const AT = 1_798_000_000;
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
@@ -138,6 +154,78 @@ describe('[BIL-010] a credit top-up paid through Stripe', () => {
   });
 });
 
+describe('[BIL-010] credits wait for the money', () => {
+  const SUCCEEDED = 'checkout.session.async_payment_succeeded';
+  const FAILED = 'checkout.session.async_payment_failed';
+  const unpaid = { payment_status: 'unpaid' };
+  const credited = () =>
+    store.credit_transactions.map((t) => [t.gateway_order_id, t.amount]);
+
+  beforeEach(() => {
+    store.credit_packages = [{ key: 'small', name: 'Small', credits: 500 }];
+    store.credit_wallets = [
+      {
+        account_id: 'acc-1',
+        monthly_reset_at: new Date(Date.now() + 864e5).toISOString(),
+      },
+    ];
+    creditPurchase.mockImplementation(realCreditPurchase);
+  });
+
+  it('adds them at checkout when it is already paid', async () => {
+    expect((await pay()).status).toBe(200);
+    expect(credited()).toEqual([['cs_1', 500]]);
+  });
+
+  it('adds none for a checkout that is not paid yet', async () => {
+    expect((await pay(unpaid)).status).toBe(200);
+    expect(credited()).toEqual([]);
+    expect(creditPurchase).not.toHaveBeenCalled();
+  });
+
+  it('adds them when the payment succeeds later', async () => {
+    await pay(unpaid);
+    expect((await pay({}, SUCCEEDED, AT + 86_400)).status).toBe(200);
+    expect(credited()).toEqual([['cs_1', 500]]);
+  });
+
+  it('adds none when the payment fails later', async () => {
+    await pay(unpaid);
+    expect((await pay(unpaid, FAILED, AT + 86_400)).status).toBe(200);
+    expect(credited()).toEqual([]);
+    expect(store.billing_payments).toEqual([]);
+  });
+
+  it.each([
+    ['checkout that was paid', ['checkout.session.completed']],
+    ['payment that succeeded later', [SUCCEEDED]],
+    ['payment told both ways', ['checkout.session.completed', SUCCEEDED]],
+  ])('adds them once for a %s, however often it is sent', async (_, types) => {
+    for (const type of [...types, ...types]) {
+      expect((await pay({}, type)).status).toBe(200);
+    }
+    expect(credited()).toEqual([['cs_1', 500]]);
+    expect(store.billing_payments).toHaveLength(1);
+  });
+
+  it('adds none when the unpaid checkout is sent again after the money arrived', async () => {
+    await pay({}, SUCCEEDED);
+    expect((await pay(unpaid)).status).toBe(200);
+    expect(credited()).toEqual([['cs_1', 500]]);
+  });
+
+  it('answers 500 for a later payment it could not credit, then credits the retry', async () => {
+    await pay(unpaid);
+    downTable = 'credit_packages';
+    expect((await pay({}, SUCCEEDED)).status).toBe(500);
+    expect(credited()).toEqual([]);
+
+    downTable = null;
+    expect((await pay({}, SUCCEEDED)).status).toBe(200);
+    expect(credited()).toEqual([['cs_1', 500]]);
+  });
+});
+
 describe('[BIL-012] what Stripe says was paid', () => {
   it.each([
     ['usd', 1900],
@@ -166,7 +254,6 @@ describe('[BIL-012] what Stripe says was paid', () => {
     await pay({ payment_status: 'unpaid' });
     expect(store.billing_payments).toEqual([]);
 
-    creditPurchase.mockResolvedValue({ credited: false, credits: 0 });
     await pay({}, 'checkout.session.async_payment_succeeded', AT + 86_400);
     expect(store.billing_payments).toEqual([
       expect.objectContaining({ amount: 1900, paid_at: iso(AT + 86_400) }),
