@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { requireRole, createLiveInvoice, checkRateLimit } = vi.hoisted(() => ({
-  requireRole: vi.fn(),
-  createLiveInvoice: vi.fn(),
-  checkRateLimit: vi.fn(),
-}));
+const { requireWriteRole, createLiveInvoice, checkRateLimit } = vi.hoisted(
+  () => ({
+    requireWriteRole: vi.fn(),
+    createLiveInvoice: vi.fn(),
+    checkRateLimit: vi.fn(),
+  })
+);
 
 vi.mock('@/lib/auth/account', () => ({
-  requireRole,
+  requireWriteRole,
   toErrorResponse: () => Response.json({ error: 'no' }, { status: 403 }),
 }));
 vi.mock('@/lib/copilot/config', () => ({ COPILOT_LIVE_ENABLED: true }));
@@ -31,7 +33,7 @@ const post = (body: unknown) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  requireRole.mockResolvedValue({ userId: 'user', accountId: 'acct' });
+  requireWriteRole.mockResolvedValue({ userId: 'user', accountId: 'acct' });
   checkRateLimit.mockResolvedValue({ success: true });
   createLiveInvoice.mockResolvedValue({
     navigateTo: '/deals/d',
@@ -46,7 +48,7 @@ describe('POST /api/copilot/live/invoice', () => {
       source: 'mobile',
     });
     expect(res.status).toBe(201);
-    expect(requireRole).toHaveBeenCalledWith('agent');
+    expect(requireWriteRole).toHaveBeenCalledWith('agent');
     expect(createLiveInvoice.mock.calls[0].slice(1, 3)).toEqual([
       { contactId: CONTACT, percent: 1 },
       'mobile',
@@ -58,7 +60,7 @@ describe('POST /api/copilot/live/invoice', () => {
     expect((await post({ invoice: {} })).status).toBe(400);
     checkRateLimit.mockResolvedValue({ success: false });
     expect((await post({ invoice: { contactId: CONTACT } })).status).toBe(429);
-    requireRole.mockRejectedValue(new Error('viewer'));
+    requireWriteRole.mockRejectedValue(new Error('viewer'));
     expect((await post({ invoice: { contactId: CONTACT } })).status).toBe(403);
     expect(createLiveInvoice).not.toHaveBeenCalled();
   });

@@ -3,6 +3,7 @@ import { defaultStageForConversion } from '@/lib/deals/conversion';
 import { resolveDefaultPipeline } from '@/lib/deals/default-pipeline';
 import type { DealEventSource } from '@/lib/deals/events';
 import { focusNewDealJourney } from '@/lib/deals/new-deal-focus';
+import { standardMilestoneRows } from '@/lib/deals/milestones';
 import { participantsToStore } from '@/lib/deals/participants';
 import { syncDealParticipants } from '@/lib/deals/participants-server';
 import { actorName } from '@/lib/deals/server';
@@ -23,6 +24,12 @@ import {
 } from '@/lib/invoices/line-items';
 import { contactDisplayName } from '@/lib/invoices/prefill';
 import type { InvoiceBasis } from '@/lib/invoices/types';
+import { setListingStatusFromDeal } from '@/lib/inventory/listing-status-sync';
+import { splitUnitNumber } from '@/lib/inventory/unit-number';
+import {
+  dealStatusForStage,
+  propertyStatusForPipelineStage,
+} from '@/lib/pipelines/stage-semantics';
 import { entityHref } from '../entities';
 import {
   dealInvoiceHref,
@@ -50,6 +57,7 @@ interface ListingRow {
   property_code: string | null;
   price: number | null;
   owner_contact_id: string | null;
+  status: string | null;
 }
 
 interface Worked {
@@ -61,6 +69,9 @@ interface Worked {
   saved: InvoiceDraftDeal | null;
   prepared: PreparedInvoice;
   asking: boolean;
+  /** A listing offered in place of the property named, which has another
+   *  number. Linking it would mark the wrong listing as sold. */
+  standIn: string | null;
 }
 
 function indiaToday(now: Date): string {
@@ -129,7 +140,9 @@ async function workOut(
   if (propertyId) {
     const { data, error } = await ctx.supabase
       .from('properties')
-      .select('id, title, unit_no, property_code, price, owner_contact_id')
+      .select(
+        'id, title, unit_no, property_code, price, owner_contact_id, status'
+      )
       .eq('id', propertyId)
       .eq('account_id', ctx.accountId)
       .maybeSingle();
@@ -139,9 +152,15 @@ async function workOut(
     }
     listing = data as ListingRow;
   }
+  let standIn: string | null = null;
+  if (listing && !asked.dealId && isAnotherUnit(asked.property, listing)) {
+    standIn = listing.title || listing.property_code || 'That listing';
+    listing = null;
+  }
+  const linked = { ...asked, propertyId: listing?.id };
 
   const title = newDealTitle(customer, asked.property, listing);
-  const saved = early ?? (await findDeal(ctx, asked, title));
+  const saved = early ?? (await findDeal(ctx, linked, title));
   if (saved && 'error' in saved) return saved;
 
   const dealValue = Number(saved?.value) || 0;
@@ -184,7 +203,9 @@ async function workOut(
   const terms: InvoiceDraftTerms = {
     side,
     invoiceDate: indiaToday(now),
-    ...(stated ? { basis: agreed, sharePercent: 100 } : {}),
+    ...(stated
+      ? { basis: agreed, sharePercent: 100 }
+      : { sharePercent: asked.share }),
     subject: asked.property,
     discount: asked.discount,
   };
@@ -198,9 +219,10 @@ async function workOut(
   return {
     invoice: {
       ...asked,
-      ...(listing ? { propertyId: listing.id } : {}),
+      propertyId: listing?.id,
       ...(saved?.id ? { dealId: saved.id } : {}),
       ...(stated && value ? { value } : {}),
+      ...(stated ? {} : { share: prepared.prefill.share_percent }),
       side: prepared.prefill.side === 'seller' ? 'seller' : 'buyer',
     },
     customer,
@@ -209,6 +231,7 @@ async function workOut(
     saved,
     prepared,
     asking: !asked.value && !dealValue && type === 'percentage',
+    standIn,
   };
 }
 
@@ -222,6 +245,8 @@ export async function planLiveInvoice(
   const { prefill } = worked.prepared;
   const basis = printedBasis(prefill.line_items[0], prefill.share_percent);
   const { saved, listing } = worked;
+  const marksListing =
+    !saved && marksUnderContract(listing, await expectedStage(ctx));
   const differs =
     !!saved &&
     ((Number(saved.value) > 0 &&
@@ -268,6 +293,14 @@ export async function planLiveInvoice(
             'Worked out on the listing’s asking price. Say the sale value if it was different.',
           ]
         : []),
+      ...(marksListing
+        ? ['Creating the deal also marks this listing Under Contract.']
+        : []),
+      ...(worked.standIn
+        ? [
+            `${worked.standIn} is a different property, so it is not linked to this deal.`,
+          ]
+        : []),
       ...(listing
         ? []
         : [
@@ -287,6 +320,57 @@ export async function planLiveInvoice(
   };
 }
 
+type StageRow = Parameters<typeof defaultStageForConversion>[0][number];
+
+function isAnotherUnit(
+  words: string | undefined,
+  listing: ListingRow
+): boolean {
+  const named = splitUnitNumber(words)?.unit;
+  if (!named) return false;
+  const saved =
+    listing.unit_no?.toLowerCase() ||
+    splitUnitNumber(listing.title ?? undefined)?.unit;
+  return (
+    !!saved && !new RegExp(`(^|[^0-9a-z])${named}([^0-9a-z]|$)`).test(saved)
+  );
+}
+
+function marksUnderContract(
+  listing: ListingRow | null,
+  stage: StageRow | null
+): boolean {
+  return (
+    listing?.status === 'Available' &&
+    !!stage &&
+    propertyStatusForPipelineStage(stage) === 'Under Contract'
+  );
+}
+
+async function closingStage(
+  ctx: InvoiceContext,
+  pipelineId: string
+): Promise<StageRow | null> {
+  const { data: stages } = await ctx.supabase
+    .from('pipeline_stages')
+    .select('id, name, position, stage_type')
+    .eq('pipeline_id', pipelineId)
+    .order('position');
+  return defaultStageForConversion(stages ?? [], 'closing');
+}
+
+/** The stage a new deal would open on, without creating a pipeline. */
+async function expectedStage(ctx: InvoiceContext): Promise<StageRow | null> {
+  const { data } = await ctx.supabase
+    .from('pipelines')
+    .select('id')
+    .eq('account_id', ctx.accountId)
+    .order('created_at')
+    .limit(1);
+  const pipelineId = data?.[0]?.id as string | undefined;
+  return pipelineId ? closingStage(ctx, pipelineId) : null;
+}
+
 async function openDeal(
   ctx: InvoiceContext,
   worked: Worked,
@@ -294,12 +378,7 @@ async function openDeal(
 ): Promise<string | Refusal> {
   const pipeline = await resolveDefaultPipeline(ctx);
   if ('error' in pipeline) return { error: pipeline.error, status: 500 };
-  const { data: stages } = await ctx.supabase
-    .from('pipeline_stages')
-    .select('id, name, position, stage_type')
-    .eq('pipeline_id', pipeline.id)
-    .order('position');
-  const stage = defaultStageForConversion(stages ?? [], 'closing');
+  const stage = await closingStage(ctx, pipeline.id);
   if (!stage) {
     return {
       error: 'Your pipeline has no active stage to open a deal on.',
@@ -319,7 +398,7 @@ async function openDeal(
       property_id: deal.property_id,
       pipeline_id: pipeline.id,
       stage_id: stage.id,
-      status: 'open',
+      status: dealStatusForStage(stage),
       ...agreedBrokerage(deal),
     })
     .select('id')
@@ -331,6 +410,20 @@ async function openDeal(
     };
   }
   const dealId = created.id as string;
+  const { error: milestonesError } = await ctx.supabase
+    .from('deal_milestones')
+    .insert(standardMilestoneRows(ctx.accountId, dealId));
+  if (milestonesError) {
+    console.warn('[live-invoice] milestones not added:', milestonesError);
+  }
+  if (deal.property_id && marksUnderContract(worked.listing, stage)) {
+    await setListingStatusFromDeal(
+      ctx.supabase,
+      ctx.accountId,
+      deal.property_id,
+      'Under Contract'
+    );
+  }
   try {
     await focusNewDealJourney(ctx.supabase, {
       accountId: ctx.accountId,

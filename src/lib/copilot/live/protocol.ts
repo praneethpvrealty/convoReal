@@ -68,6 +68,9 @@ export interface LiveInvoice {
   amount?: number;
   side?: 'buyer' | 'seller';
   discount?: number;
+  /** The share of the deal's brokerage on the card, so pressing twice
+   *  bills the same amount. */
+  share?: number;
 }
 
 /** The record the member tapped when a result asked which one they meant. */

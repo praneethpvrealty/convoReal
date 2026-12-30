@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { requireWriteRole, toErrorResponse } from '@/lib/auth/account';
 import { COPILOT_LIVE_ENABLED } from '@/lib/copilot/config';
 import { LIVE_INVOICE_WHO, readLiveInvoice } from '@/lib/copilot/live/invoice';
 import { createLiveInvoice } from '@/lib/copilot/live/invoice-draft';
@@ -13,7 +13,7 @@ import {
 
 export async function POST(request: Request) {
   try {
-    const ctx = await requireRole('agent');
+    const ctx = await requireWriteRole('agent');
     if (!COPILOT_LIVE_ENABLED) {
       return NextResponse.json(
         { error: 'Helper Live is switched off.' },

@@ -9156,7 +9156,7 @@
         },
         {
           "id": "CPL-052",
-          "rule": "Helper Live prepares a brokerage invoice when asked for one. The card shows the customer, property, deal, brokerage, discount, GST and total worked out by the code that makes the invoice, and nothing is written until the member presses Create draft invoice. That makes a draft on the customer's open deal, or on a new deal, and opens it to check; it is never issued or sent by the Helper. A property that is not in the inventory is printed in the member's words, a different listing is never put in its place, and figures already on a deal are not replaced. A correction in the next message carries on with the same invoice. Pressing twice opens the same draft. A view-only member cannot create one.",
+          "rule": "Helper Live prepares a brokerage invoice when asked for one. The card shows the customer, property, deal, brokerage, discount, GST and total worked out by the code that makes the invoice, and nothing is written until the member presses Create draft invoice. That makes a draft on the customer's open deal, or on a new deal, and opens it to check; it is never issued or sent by the Helper. A property that is not in the inventory is printed in the member's words, a listing with another number is never linked in its place, the card says when creating the deal marks its listing Under Contract, and figures already on a deal are not replaced. A correction in the next message carries on with the same invoice. Pressing twice opens the same draft. A view-only member cannot create one.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",

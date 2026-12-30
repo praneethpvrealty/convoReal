@@ -53,12 +53,12 @@ export function readPercent(value: unknown): number | null {
 }
 
 const PREPARES_INVOICE =
-  /\b(?:raise|create|make|prepare|draft|generate|issue|do|need|want)\b(?:\W+\w+){0,8}?\W+invoices?\b|^\s*(?:an?\s+)?(?:brokerage\s+)?invoice\s+(?:for|to)\b/i;
-const ASKS_HOW =
-  /^\s*(?:how|where|what|when|why|which|who|is|are|does|did|do\s+i)\b/i;
+  /\b(?:(?:raise|create|make|prepare|generate|issue)\b(?:\s+[\w'’-]+){0,4}?|(?:need|want|draft)\s+(?:an?|the|one|his|her|their|my)\b(?:\s+[\w'’-]+){0,2}?)\s+invoices?\b|^\s*(?:an?\s+)?(?:brokerage\s+)?invoice\s+(?:for|to)\b/i;
+const ASKS_ABOUT =
+  /\b(?:how|where|when|why|whether|which|know|explain|list|show|find)\b[^.?!]*\binvoices?\b|^\s*(?:what|who|is|are|does|did|do|can\s+i|have)\b/i;
 
 export function isLiveInvoice(message: string): boolean {
-  return PREPARES_INVOICE.test(message) && !ASKS_HOW.test(message);
+  return PREPARES_INVOICE.test(message) && !ASKS_ABOUT.test(message);
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -82,6 +82,7 @@ export function readLiveInvoice(raw: unknown): LiveInvoice | null {
   const amount = readRupees(input.amount);
   const percent = readPercent(input.percent);
   const discount = readRupees(input.discount);
+  const share = readPercent(input.share);
   return {
     contactId,
     ...(propertyId ? { propertyId } : {}),
@@ -93,6 +94,7 @@ export function readLiveInvoice(raw: unknown): LiveInvoice | null {
       ? { side: input.side }
       : {}),
     ...(discount ? { discount } : {}),
+    ...(share ? { share } : {}),
   };
 }
 

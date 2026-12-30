@@ -17,6 +17,11 @@ vi.mock('@/lib/invoices/create-draft', async (original) => ({
   insertInvoiceDraft: vi.fn(),
 }));
 
+vi.mock('@/lib/inventory/listing-status-sync', () => ({
+  setListingStatusFromDeal: vi.fn(async () => true),
+}));
+
+import { setListingStatusFromDeal } from '@/lib/inventory/listing-status-sync';
 import {
   insertInvoiceDraft,
   prepareInvoice,
@@ -116,10 +121,17 @@ beforeEach(() => {
   tables = {
     contacts: [{ id: CONTACT, name: 'Ravi', phone: '1' }],
     properties: [
-      { id: LISTING, title: 'Corner site', unit_no: '7', price: 90000000 },
+      {
+        id: LISTING,
+        title: 'Corner site',
+        unit_no: '7',
+        price: 90000000,
+        status: 'Available',
+      },
     ],
     deals: [],
     invoices: [],
+    pipelines: [{ id: 'pipe' }],
     pipeline_stages: [
       {
         id: 's1',
@@ -141,6 +153,7 @@ beforeEach(() => {
     settings: SETTINGS,
     partyId: null,
   }));
+  vi.mocked(setListingStatusFromDeal).mockClear();
   vi.mocked(insertInvoiceDraft).mockReset();
   vi.mocked(insertInvoiceDraft).mockResolvedValue({
     invoice: { id: 'inv1' },
@@ -175,7 +188,9 @@ describe('an invoice asked for in Helper Live', () => {
     });
     expect(writes.map(({ table, kind }) => `${kind} ${table}`)).toEqual([
       'insert deals',
+      'insert deal_milestones',
     ]);
+    expect(setListingStatusFromDeal).not.toHaveBeenCalled();
     expect(writes[0].row).toMatchObject({
       account_id: 'acct',
       contact_id: CONTACT,
@@ -255,5 +270,66 @@ describe('an invoice asked for in Helper Live', () => {
     if ('error' in plan) throw new Error(plan.error);
     expect(plan.brokerage).toBe(900000);
     expect(plan.notes.join(' ')).toContain('asking price');
+  });
+
+  it('[CPL-052] marks the listing under contract, and says so first', async () => {
+    tables.pipeline_stages[0].stage_type = 'committed';
+    const asked = { ...ASKED, propertyId: LISTING };
+    const plan = await planLiveInvoice(ctx, asked, NOW);
+    expect('error' in plan ? '' : plan.notes.join(' ')).toContain(
+      'marks this listing Under Contract'
+    );
+    expect(setListingStatusFromDeal).not.toHaveBeenCalled();
+    await createLiveInvoice(ctx, asked, 'web', REQUEST, NOW);
+    expect(setListingStatusFromDeal).toHaveBeenCalledWith(
+      expect.anything(),
+      'acct',
+      LISTING,
+      'Under Contract'
+    );
+  });
+
+  it('[CPL-052] leaves a listing already marked sold alone', async () => {
+    tables.pipeline_stages[0].stage_type = 'committed';
+    tables.properties[0].status = 'Sold';
+    await createLiveInvoice(
+      ctx,
+      { ...ASKED, propertyId: LISTING },
+      'web',
+      REQUEST,
+      NOW
+    );
+    expect(setListingStatusFromDeal).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-052] never links a listing that stands in for another number', async () => {
+    tables.properties[0].unit_no = '8';
+    const asked = { ...ASKED, propertyId: LISTING };
+    const plan = await planLiveInvoice(ctx, asked, NOW);
+    if ('error' in plan) throw new Error(plan.error);
+    expect(plan.listing).toBeNull();
+    expect(plan.invoice.propertyId).toBeUndefined();
+    expect(plan.notes.join(' ')).toContain('is a different property');
+    await createLiveInvoice(ctx, asked, 'web', REQUEST, NOW);
+    expect(writes[0].row.property_id).toBeNull();
+  });
+
+  it('[CPL-052] carries the share so a second press bills the same', async () => {
+    tables.deals = [
+      deal({
+        value: 100000000,
+        brokerage_type: 'percentage',
+        brokerage_value: 1,
+      }),
+    ];
+    const plan = await planLiveInvoice(
+      ctx,
+      { contactId: CONTACT, dealId: 'd1' },
+      NOW
+    );
+    if ('error' in plan) throw new Error(plan.error);
+    expect(plan.invoice.share).toBe(50);
+    await createLiveInvoice(ctx, plan.invoice, 'web', REQUEST, NOW);
+    expect(vi.mocked(prepareInvoice).mock.lastCall?.[2].sharePercent).toBe(50);
   });
 });

@@ -195,11 +195,7 @@ export async function PATCH(
     if (update.line_items || body.discount !== undefined) {
       const lines =
         (update.line_items as InvoiceLineItem[]) ?? invoice.line_items ?? [];
-      if (
-        body.discount !== undefined &&
-        discount > 0 &&
-        discount >= invoiceGross(lines)
-      ) {
+      if (discount > 0 && discount >= invoiceGross(lines)) {
         return NextResponse.json(
           { error: INVOICE_DISCOUNT_TOO_BIG },
           { status: 400 }

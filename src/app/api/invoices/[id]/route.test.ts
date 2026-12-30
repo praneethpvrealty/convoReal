@@ -80,6 +80,12 @@ describe('PATCH /api/invoices/[id]', () => {
     expect(saved?.taxable_total).toBe(499000);
   });
 
+  it('[INV-011] refuses a brokerage lowered below the saved discount', async () => {
+    const res = await patch({ line_items: [{ ...LINE, taxable_value: 800 }] });
+    expect(res.status).toBe(400);
+    expect(saved).toBeNull();
+  });
+
   it('[INV-011] refuses a discount as large as the brokerage', async () => {
     expect((await patch({ discount: 500000 })).status).toBe(400);
     expect((await patch({ discount: -5 })).status).toBe(400);

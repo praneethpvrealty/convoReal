@@ -48,6 +48,8 @@ describe('Helper Live invoice requests', () => {
   it.each([
     'Can you raise the invoice to Ravi for his purchase of site number 7 for full 1%?',
     'Create a brokerage invoice for Ravi',
+    'I want to raise an invoice for Ravi',
+    'I need an invoice for Ravi, 5 lakh',
     'Invoice for Ravi, 2% of 80 lakh',
   ])('[CPL-052] takes "%s" as a request', (message) => {
     expect(isLiveInvoice(message)).toBe(true);
@@ -57,6 +59,11 @@ describe('Helper Live invoice requests', () => {
     'How do I create an invoice?',
     'Where can I raise an invoice',
     'Show my unpaid invoices',
+    'I want to know how to send an invoice on WhatsApp',
+    'I need the list of invoices issued this month',
+    'Do you have my invoices for December',
+    'Open the draft invoice for Ravi',
+    'Can I create an invoice here?',
   ])('[CPL-052] leaves "%s" to the Helper', (message) => {
     expect(isLiveInvoice(message)).toBe(false);
   });
