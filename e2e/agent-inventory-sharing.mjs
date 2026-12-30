@@ -3,7 +3,11 @@ import { randomBytes } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { launch, login, BASE } from './support/browser.mjs';
 import { check } from './support/assert.mjs';
-import { deleteTestLogin } from './support/delete-test-login.mjs';
+import {
+  assertTestPhoneUnused,
+  deleteTestLogin,
+  findOwnTestWorkspace,
+} from './support/test-login.mjs';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -30,6 +34,13 @@ async function createAgent(label, phoneSuffix) {
   const email = `inventory-${label.toLowerCase()}-${stamp}@convoreal-test.invalid`;
   const phone = `+9199${phoneSuffix}${String(Date.now()).slice(-6)}`;
   const invite = `e2e-inventory-${label.toLowerCase()}-${randomBytes(8).toString('base64url')}`;
+  const identity = {
+    email,
+    phone,
+    name: `Inventory Agent ${label}`,
+    invitePrefix: `e2e-inventory-${label.toLowerCase()}-`,
+  };
+  await assertTestPhoneUnused(admin, phone);
   const { data: tokenHash, error: hashError } = await admin.rpc(
     'hash_beta_token',
     {
@@ -54,12 +65,12 @@ async function createAgent(label, phoneSuffix) {
     phone_confirm: true,
     user_metadata: {
       beta_invite: invite,
-      full_name: `Inventory Agent ${label}`,
+      full_name: identity.name,
     },
   });
   if (error) throw error;
   const userId = data.user.id;
-  created.users.push(userId);
+  created.users.push({ userId, identity });
 
   const { data: profile, error: profileError } = await admin
     .from('profiles')
@@ -71,7 +82,11 @@ async function createAgent(label, phoneSuffix) {
       profileError ?? new Error(`Agent ${label} account was not bootstrapped.`)
     );
   }
-  created.accounts.push(profile.account_id);
+  const workspace = await findOwnTestWorkspace(admin, userId, identity);
+  if (workspace?.id !== profile.account_id) {
+    throw new Error(`Agent ${label} did not get a workspace of its own.`);
+  }
+  created.accounts.push(workspace.id);
   return {
     label,
     email,
@@ -130,9 +145,9 @@ async function cleanup() {
     await admin.from('properties').delete().in('account_id', created.accounts);
     await admin.from('contacts').delete().in('account_id', created.accounts);
   }
-  for (const userId of created.users) {
+  for (const { userId, identity } of created.users) {
     try {
-      await deleteTestLogin(admin, userId);
+      await deleteTestLogin(admin, userId, identity);
     } catch (error) {
       console.error(error);
       process.exitCode = 1;
@@ -144,10 +159,8 @@ async function cleanup() {
 }
 
 try {
-  const [agentA, agentB] = await Promise.all([
-    createAgent('A', '10'),
-    createAgent('B', '20'),
-  ]);
+  const agentA = await createAgent('A', '10');
+  const agentB = await createAgent('B', '20');
 
   const { data: bContact, error: bContactError } = await admin
     .from('contacts')

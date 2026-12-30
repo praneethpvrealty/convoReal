@@ -21,6 +21,12 @@ then its login (a login that owns a workspace cannot be deleted), and starts
 clean — a lost password is recovered by re-running, not by hunting
 for the old one.
 
+The scripts delete a login and workspace only through
+`support/test-login.mjs`, which stops with an error unless the email, phone,
+name and invite are all the test ones and the workspace has the test name, no
+other member and no WhatsApp number. If it refuses, look at the login it names
+before removing anything by hand.
+
 The account it creates has a pre-confirmed phone and the setup wizard
 dismissed. Both are load-bearing: without them every screen redirects to
 `/verify-phone` or renders behind the onboarding modal.
