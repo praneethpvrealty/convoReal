@@ -7,19 +7,18 @@
 // by calling the route directly — which is exactly the door the gate
 // exists to hold, since scripts come through it too.
 //
-// Every row this creates is deleted in the finally block, and the
-// account's template count is asserted back to its starting value.
+// It stops before writing anything if the account already has a template
+// in the test language, and deletes only the draft it created itself.
 // WHATSAPP_TEMPLATES_DRY_RUN=true must be set: the last case submits
 // a reviewed template, and nothing here should reach Meta.
 // ============================================================
 
 import { launch, login, openTemplates, SHOTS } from './support/browser.mjs';
 import {
-  db,
-  deleteTemplates,
   resetLocale,
-  templateCount,
+  rewordTemplate,
   templatesInLanguage,
+  trackTemplates,
 } from './support/db.mjs';
 import { check, summary } from './support/assert.mjs';
 
@@ -28,6 +27,8 @@ const UNDRAFTED = 'location_reveal';
 
 const { browser, page } = await launch();
 let drafted = null;
+let tracked = null;
+let localeChanged = false;
 
 const post = (url, payload) =>
   page.evaluate(
@@ -50,13 +51,10 @@ const payloadFor = (name) => ({
 });
 
 try {
+  tracked = await trackTemplates(LANGUAGE);
+  check('starting from no templates in the test language', true);
+  localeChanged = true;
   await resetLocale();
-  const startingCount = await templateCount();
-  check(
-    'starting from no templates in the test language',
-    (await templatesInLanguage(LANGUAGE)).length === 0,
-    `account holds ${startingCount}`
-  );
 
   await login(page);
   await openTemplates(page);
@@ -103,9 +101,18 @@ try {
     `${noDraft.status} ${noDraft.body?.code ?? ''}`
   );
 
-  await page.getByRole('button', { name: 'Create draft' }).first().click();
+  const [draftResponse] = await Promise.all([
+    page.waitForResponse(
+      (res) =>
+        new URL(res.url()).pathname === '/api/whatsapp/templates/draft' &&
+        res.request().method() === 'POST'
+    ),
+    page.getByRole('button', { name: 'Create draft' }).first().click(),
+  ]);
+  const draftId = (await draftResponse.json())?.data?.id;
+  await tracked.record(draftId);
   await page.waitForTimeout(3500);
-  drafted = (await templatesInLanguage(LANGUAGE))[0];
+  drafted = (await templatesInLanguage(LANGUAGE)).find((r) => r.id === draftId);
   check(
     '"Create draft" writes an unreviewed local draft',
     drafted?.status === 'DRAFT' && drafted?.translation_reviewed_at === null,
@@ -186,10 +193,7 @@ try {
   const current = (await templatesInLanguage(LANGUAGE)).find(
     (r) => r.id === drafted.id
   );
-  await db
-    .from('message_templates')
-    .update({ body_text: `${current.body_text} ಬದಲಾವಣೆ` })
-    .eq('id', current.id);
+  await rewordTemplate(current.id, `${current.body_text} ಬದಲಾವಣೆ`);
   const reworded = (await templatesInLanguage(LANGUAGE)).find(
     (r) => r.id === drafted.id
   );
@@ -204,13 +208,23 @@ try {
     .screenshot({ path: `${SHOTS}/error-review-gate.png`, fullPage: true })
     .catch(() => {});
 } finally {
-  const leftover = await templatesInLanguage(LANGUAGE);
-  await deleteTemplates(leftover.map((r) => r.id));
-  check(
-    'every row this suite created was removed',
-    (await templatesInLanguage(LANGUAGE)).length === 0
-  );
-  await resetLocale();
+  try {
+    if (tracked) {
+      const leftover = await tracked.cleanup();
+      check(
+        'every row this suite created was removed',
+        leftover.length === 0,
+        leftover.map((r) => `left in place: ${r.name} (${r.id})`).join(', ')
+      );
+    }
+  } catch (err) {
+    check('template cleanup finished', false, err.message);
+  }
+  try {
+    if (localeChanged) await resetLocale();
+  } catch (err) {
+    check('display language was reset', false, err.message);
+  }
   await browser.close();
 }
 

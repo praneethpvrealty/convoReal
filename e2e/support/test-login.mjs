@@ -47,8 +47,7 @@ function assertTestIdentity(user, expected) {
   }
 }
 
-export async function findTestLogin(admin, expected) {
-  assertExpected(expected);
+export async function findLogins(admin, isMatch) {
   const matches = new Map();
   const seen = new Set();
   let total = 0;
@@ -72,24 +71,30 @@ export async function findTestLogin(admin, expected) {
     for (const user of data.users) {
       if (!user?.id) refuse(`page ${page} holds a login with no id`);
       seen.add(user.id);
-      if (
-        lower(user.email) === lower(expected.email) ||
-        digits(user.phone) === digits(expected.phone)
-      ) {
-        matches.set(user.id, user);
-      }
+      if (isMatch(user)) matches.set(user.id, user);
     }
     if (seen.size === before) refuse(`page ${page} of logins repeats`);
   }
   if (seen.size < total) {
     refuse(`read ${seen.size} of ${total} logins`);
   }
-  if (matches.size > 1) {
+  return [...matches.values()];
+}
+
+export async function findTestLogin(admin, expected) {
+  assertExpected(expected);
+  const matches = await findLogins(
+    admin,
+    (user) =>
+      lower(user.email) === lower(expected.email) ||
+      digits(user.phone) === digits(expected.phone)
+  );
+  if (matches.length > 1) {
     refuse(
-      `${matches.size} logins match the test email or phone: ${[...matches.keys()].join(', ')}`
+      `${matches.length} logins match the test email or phone: ${matches.map((user) => user.id).join(', ')}`
     );
   }
-  const [match] = matches.values();
+  const [match] = matches;
   if (!match) return null;
   assertTestIdentity(match, expected);
   return match;

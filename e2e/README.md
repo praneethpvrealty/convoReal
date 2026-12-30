@@ -70,11 +70,11 @@ npm run dev                       # in one shell
 npm run test:e2e                  # in another
 ```
 
-| File                          | Covers                                                                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `language-switcher.mjs`       | All seven languages, the two-language cap, the header toggle, persistence to `profiles` and across a reload.              |
-| `template-languages.mjs`      | Per-language template tabs and their `n/7` counts; the language-usage card and its API. Read-only.                        |
-| `translation-review-gate.mjs` | Draft → review → submit, both refusals, and that rewording withdraws a sign-off. Creates rows, deletes them in `finally`. |
+| File                          | Covers                                                                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `language-switcher.mjs`       | All seven languages, the two-language cap, the header toggle, persistence to `profiles` and across a reload.               |
+| `template-languages.mjs`      | Per-language template tabs and their `n/7` counts; the language-usage card and its API. Read-only.                         |
+| `translation-review-gate.mjs` | Draft → review → submit, both refusals, and that rewording withdraws a sign-off. Creates one draft, deletes only that one. |
 
 Unlike `drive.ts` these read `E2E_EMAIL` / `E2E_PASSWORD` from `.env.local`
 rather than `.env.e2e.local`, so they can be pointed at any account. The
@@ -91,10 +91,14 @@ That is what caught the `template_language_coverage` phantom-row count
 fixed in migration 250.
 
 Point these at a throwaway account (`provision.ts`) where you can. Run
-against a live one they will still clean up after themselves, but the
-review-gate suite writes and deletes `message_templates` rows, and a
-concurrent user drafting a translation at the same moment would have it
-deleted by the cleanup.
+against a live one, the language suites reset that agent's display language to
+English. The review-gate suite stops before writing if the workspace already
+has a Kannada template, and deletes only the draft it created: a draft someone
+else adds meanwhile is left in place and reported as a failure.
+
+The lookup reads every page of logins and stops unless exactly one login, one
+profile and one workspace match `E2E_EMAIL`. `E2E_USER_ID` and `E2E_ACCOUNT_ID`
+must agree with it when they are set.
 
 ## Contact follow-up regressions
 
