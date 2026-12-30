@@ -80,7 +80,7 @@ Pending team member invitations.
 #### `password_reset_claims` (migration 20261229171000)
 
 - `user_id` (UUID, PK), `holder` (UUID), `claimed_at` (TIMESTAMPTZ): one row while a reset is changing a login's password. No `account_id`, because it belongs to a login and not a workspace. RLS on with no policies: service role only.
-- `claim_password_reset(p_user_id, p_state)`: gives one caller a holder id, or NULL when the login has changed since the link was sent or another caller holds the claim. A claim lapses after two minutes. Taking one deletes the login's `notification_devices` rows. SECURITY DEFINER, service role only.
+- `claim_password_reset(p_user_id, p_state)`: gives one caller a holder id, or NULL when the login has changed since the link was sent or another caller holds the claim. A claim lapses after two minutes. A password change made while one is held deletes the login's `notification_devices` rows, through a trigger on `auth.users`. SECURITY DEFINER, service role only.
 - `release_password_reset(p_user_id, p_holder)`: ends the claim of that holder only. SECURITY DEFINER, service role only.
 
 ---

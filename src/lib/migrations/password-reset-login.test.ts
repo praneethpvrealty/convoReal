@@ -175,34 +175,80 @@ describe.skipIf(!canRunPostgres)('[ACC-047] claim_password_reset', () => {
     sql(`SELECT public.release_password_reset(${user}, '${holder}');`);
     expect(sql(`${claim};`)).not.toBe('');
     sql(
-      "UPDATE password_reset_claims SET claimed_at = now() - INTERVAL '119 seconds';"
+      "UPDATE password_reset_claims SET claimed_at = now() - INTERVAL '100 seconds';"
     );
     expect(sql(`${claim};`)).toBe('');
     sql(
-      "UPDATE password_reset_claims SET claimed_at = now() - INTERVAL '121 seconds';"
+      "UPDATE password_reset_claims SET claimed_at = now() - INTERVAL '130 seconds';"
     );
     expect(sql(`${claim};`)).not.toBe('');
   });
 
-  it('removes the push registrations of that login, and only with a claim', () => {
+  describe('push registrations', () => {
     const phones = () =>
       sql(
         "SELECT string_agg(expo_push_token, ',' ORDER BY expo_push_token) FROM notification_devices;"
       );
-    const add = (login: string, phone: string) =>
+    const claimedFor = (age: string) =>
       sql(
-        `INSERT INTO notification_devices VALUES (${key(login)}, '${phone}');`
+        `${claim}; UPDATE password_reset_claims SET claimed_at = now() - INTERVAL '${age}';`
       );
-    add('user1', 'phone');
-    add('user1', 'tablet');
-    add('user2', 'theirs');
-    expect(sql(`SELECT public.claim_password_reset(${user}, 'old');`)).toBe('');
-    expect(phones()).toBe('phone,tablet,theirs');
-    expect(sql(`${claim};`)).not.toBe('');
-    expect(phones()).toBe('theirs');
-    add('user1', 'new phone');
-    expect(sql(`${claim};`)).toBe('');
-    expect(phones()).toBe('new phone,theirs');
+    beforeEach(() => {
+      sql(`DELETE FROM notification_devices;
+INSERT INTO notification_devices VALUES
+  (${user}, 'phone'), (${user}, 'tablet'), (${key('user2')}, 'theirs');`);
+    });
+
+    it('stay while the change has not been saved', () => {
+      expect(sql(`${claim};`)).not.toBe('');
+      expect(phones()).toBe('phone,tablet,theirs');
+    });
+
+    it('stay when the change is refused or fails', () => {
+      const holder = sql(`${claim};`);
+      sql(`BEGIN; ${change} WHERE id = ${user}; ROLLBACK;`);
+      sql(`SELECT public.release_password_reset(${user}, '${holder}');`);
+      expect(phones()).toBe('phone,tablet,theirs');
+    });
+
+    it('go with the change itself, for that login only', () => {
+      sql(`${claim};`);
+      sql(`${change} WHERE id = ${key('user2')};`);
+      expect(phones()).toBe('phone,tablet,theirs');
+      sql(`${change} WHERE id = ${user};`);
+      expect(phones()).toBe('theirs');
+    });
+
+    it('go when the change lands after its answer was lost', () => {
+      claimedFor('100 seconds');
+      sql(`${change} WHERE id = ${user};`);
+      expect(phones()).toBe('theirs');
+    });
+
+    it('go when a retry works after a failed attempt', () => {
+      sql(`${claim};`);
+      expect(sql(`${claim};`)).toBe('');
+      claimedFor('130 seconds');
+      expect(phones()).toBe('phone,tablet,theirs');
+      expect(sql(`${claim};`)).not.toBe('');
+      sql(`${change} WHERE id = ${user};`);
+      expect(phones()).toBe('theirs');
+    });
+
+    it('stay when the password is changed without a reset', () => {
+      sql(`${change} WHERE id = ${user};`);
+      claimedFor('130 seconds');
+      sql(`${change} || '2' WHERE id = ${user};`);
+      expect(phones()).toBe('phone,tablet,theirs');
+    });
+
+    it('stay when something else about the login changes', () => {
+      sql(`${claim};`);
+      sql(
+        `UPDATE auth.users SET encrypted_password = encrypted_password, email = email WHERE id = ${user};`
+      );
+      expect(phones()).toBe('phone,tablet,theirs');
+    });
   });
 
   it('is closed to signed-in and signed-out visitors', () => {

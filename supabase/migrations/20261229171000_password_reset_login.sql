@@ -50,10 +50,6 @@ REVOKE ALL ON public.password_reset_claims FROM PUBLIC, anon, authenticated;
 -- when the login has changed since the link was sent or another caller has it.
 -- The share lock keeps the login unchanged until the claim is committed. The
 -- two minutes must stay longer than maxDuration of the confirm route.
---
--- Supabase Auth ends every session of the login with the password change, but it
--- knows nothing of push registrations, so a signed-out phone would still be sent
--- notifications. The claim removes them; a phone registers again at sign-in.
 CREATE OR REPLACE FUNCTION public.claim_password_reset(
   p_user_id UUID,
   p_state TEXT
@@ -83,10 +79,6 @@ BEGIN
   ON CONFLICT (user_id) DO NOTHING
   RETURNING holder INTO v_holder;
 
-  IF v_holder IS NOT NULL THEN
-    DELETE FROM public.notification_devices WHERE user_id = p_user_id;
-  END IF;
-
   RETURN v_holder;
 END;
 $$;
@@ -108,3 +100,35 @@ REVOKE ALL ON FUNCTION public.claim_password_reset(UUID, TEXT) FROM PUBLIC, anon
 GRANT EXECUTE ON FUNCTION public.claim_password_reset(UUID, TEXT) TO service_role;
 REVOKE ALL ON FUNCTION public.release_password_reset(UUID, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.release_password_reset(UUID, UUID) TO service_role;
+
+-- Supabase Auth ends every session of the login with the password change, but it
+-- knows nothing of push registrations, so a signed-out phone would still be sent
+-- notifications. They go in the same transaction as a change made under a claim:
+-- a refused or failed change leaves them, and one that lands after its answer
+-- was lost still removes them. A password changed in Settings has no claim and
+-- keeps the phone it was changed on.
+CREATE OR REPLACE FUNCTION public.clear_devices_after_password_reset()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.password_reset_claims c
+     WHERE c.user_id = NEW.id
+       AND c.claimed_at >= now() - INTERVAL '2 minutes'
+  ) THEN
+    DELETE FROM public.notification_devices WHERE user_id = NEW.id;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.clear_devices_after_password_reset() FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE TRIGGER on_auth_user_password_reset
+  AFTER UPDATE OF encrypted_password ON auth.users
+  FOR EACH ROW
+  WHEN (OLD.encrypted_password IS DISTINCT FROM NEW.encrypted_password)
+  EXECUTE FUNCTION public.clear_devices_after_password_reset();

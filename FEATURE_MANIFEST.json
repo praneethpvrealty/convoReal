@@ -10322,7 +10322,7 @@
         },
         {
           "id": "ACC-047",
-          "rule": "A password reset finds the login by its email however many logins there are, whatever the case of its A-Z letters, and never a deleted or single sign-on login. A look-alike character never matches a plain letter, and the link goes only to the address stored on the login, not to the one typed. The link opens the configured site URL whatever host the request names; only a server with none configured uses the host it was asked on, and never a forwarded one. A reset link works once: it stops as soon as the login's password or email changes, which ends every other link sent before, and after an hour in any case. When several confirmations arrive together, only one may change the password; the others are refused. A link whose password change ended unclearly stays closed for up to two minutes, because the change may still land. Changing the password ends every session of the login in Supabase Auth, so no device can renew its sign-in; an access token already issued keeps working until it expires (ACC-012). The claim also removes the login's push registrations, and a phone whose session has ended cannot register again. One address can be sent three reset emails an hour and one IP address can ask for twenty. The limits count addresses with no login too, so they do not reveal who has one. The answer to a request is the same with and without a login: the email goes out after the answer, so neither a failed nor a slow delivery shows who has one, and the page says a link is sent only if the address has an account. When the lookup fails or the server has no email service, every address gets the same error.",
+          "rule": "A password reset finds the login by its email however many logins there are, whatever the case of its A-Z letters, and never a deleted or single sign-on login. A look-alike character never matches a plain letter, and the link goes only to the address stored on the login, not to the one typed. The link opens the configured site URL whatever host the request names; only a server with none configured uses the host it was asked on, and never a forwarded one. A reset link works once: it stops as soon as the login's password or email changes, which ends every other link sent before, and after an hour in any case. When several confirmations arrive together, only one may change the password; the others are refused. A link whose password change ended unclearly stays closed for up to two minutes, because the change may still land. Changing the password ends every session of the login in Supabase Auth, so no device can renew its sign-in; an access token already issued keeps working until it expires (ACC-012). The login's push registrations go in the same transaction as a password change made under a claim: a refused or failed change keeps them, one that lands after its answer was lost still removes them, and a password changed in Settings leaves them alone. A phone whose session has ended cannot register again, and the app registers after every sign-in, not once per launch. One address can be sent three reset emails an hour and one IP address can ask for twenty. The limits count addresses with no login too, so they do not reveal who has one. The answer to a request is the same with and without a login: the email goes out after the answer, so neither a failed nor a slow delivery shows who has one, and the page says a link is sent only if the address has an account. When the lookup fails or the server has no email service, every address gets the same error.",
           "tests": [
             {
               "file": "src/app/api/auth/reset-password/request/route.test.ts",
@@ -10339,12 +10339,17 @@
             {
               "file": "src/app/api/notifications/register-device/route.test.ts",
               "case": "[ACC-047]"
+            },
+            {
+              "file": "mobile/lib/push.test.ts",
+              "case": "[ACC-047]"
             }
           ],
           "guards": [
             "src/lib/auth/password-reset.ts",
             "src/app/api/auth/reset-password/confirm/route.ts",
-            "src/lib/auth/live-session.ts"
+            "src/lib/auth/live-session.ts",
+            "mobile/lib/push.ts"
           ]
         }
       ]
