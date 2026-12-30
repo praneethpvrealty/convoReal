@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 31 December 2026
 
+- **Figures roll and bars move when the numbers change.** The four headline figures
+  on the web dashboard count up as they load and roll when they refresh, as they
+  already did on mobile. In Team analytics and Lead sources, switching the range
+  keeps the old figures on screen, dimmed, until the new ones arrive, then rolls the
+  tiles and moves the bars to them.
+
 - **Uploads show how far they have got.** Adding photos or documents to a listing
   now fills a bar file by file, and a walkthrough video fills it as it sends. When
   the upload finishes, a tick appears beside the number of files that went through,

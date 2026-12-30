@@ -144,3 +144,34 @@ describe('[MOT-003] an upload shows how far it has got and finishes on a tick', 
     );
   });
 });
+
+describe('[MOT-004] a figure rolls to its new value instead of jumping', () => {
+  it('passes dashboard figures as numbers so the card can roll them', () => {
+    const dashboard = web('app/(dashboard)/dashboard/dashboard-content.tsx');
+    expect(dashboard).toContain('value={metrics.activeConversations.current}');
+    expect(dashboard).toContain('value={metrics.newContactsToday.current}');
+    expect(dashboard).toContain('value={metrics.messagesSentToday.current}');
+    expect(dashboard).toContain(
+      'format={(amount) => formatCurrency(amount, currency)}'
+    );
+    expect(mobile('app/(app)/dashboard.tsx')).toContain('<AnimatedCounter');
+  });
+
+  it('keeps the last range on screen while the next one loads, so figures and bars move to it', () => {
+    for (const path of [
+      'app/(dashboard)/dashboard/team-analytics-content.tsx',
+      'app/(dashboard)/contacts/sources-content.tsx',
+    ]) {
+      const source = web(path);
+      expect(source).toContain('placeholderData: (prev) => prev,');
+      expect(source).toContain('<AnimatedCounter');
+      expect(source).toContain(".isPlaceholderData && 'opacity-60'");
+    }
+  });
+
+  it('animates bars to new data and leaves reduced motion to the chart library', () => {
+    const chart = web('components/tremor/bar-chart.tsx');
+    expect(chart).toContain('isAnimationActive="auto"');
+    expect(chart).toContain('animationDuration={450}');
+  });
+});
