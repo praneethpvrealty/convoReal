@@ -77,6 +77,12 @@ Pending team member invitations.
 
 - Finds one login by email or id and returns its id and a hash of its password hash and email. A reset link is signed with that hash, so it stops working once either changes (ACC-047). SECURITY DEFINER, execute granted to the service role only.
 
+#### `password_reset_claims` (migration 20261229171000)
+
+- `user_id` (UUID, PK), `holder` (UUID), `claimed_at` (TIMESTAMPTZ): one row while a reset is changing a login's password. No `account_id`, because it belongs to a login and not a workspace. RLS on with no policies: service role only.
+- `claim_password_reset(p_user_id, p_state)`: gives one caller a holder id, or NULL when the login has changed since the link was sent or another caller holds the claim. A claim lapses after two minutes. SECURITY DEFINER, service role only.
+- `release_password_reset(p_user_id, p_holder)`: ends the claim of that holder only. SECURITY DEFINER, service role only.
+
 ---
 
 ### Group B: Contacts Book

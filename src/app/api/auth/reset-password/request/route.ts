@@ -1,9 +1,13 @@
 import { createHash } from 'node:crypto';
 
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 
-import { createResetToken, findLoginByEmail } from '@/lib/auth/password-reset';
-import { sendTransactionalEmail } from '@/lib/email';
+import {
+  createResetToken,
+  findLoginByEmail,
+  type ResetLogin,
+} from '@/lib/auth/password-reset';
+import { isEmailConfigured, sendTransactionalEmail } from '@/lib/email';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -16,46 +20,18 @@ function getClientIp(request: Request): string {
   return request.headers.get('x-real-ip')?.trim() || 'unknown';
 }
 
-export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const email = typeof body?.email === 'string' ? body.email.trim() : '';
+async function sendResetEmail(
+  email: string,
+  login: ResetLogin,
+  origin: string
+) {
+  const token = createResetToken(login);
+  const resetLink = `${origin}/reset-password?token=${token}`;
 
-    if (!email) {
-      return NextResponse.json({ error: 'Email is required' }, { status: 400 });
-    }
-
-    const byIp = await checkRateLimit(
-      `password-reset-ip:${getClientIp(request)}`,
-      RATE_LIMITS.passwordResetIp
-    );
-    if (!byIp.success) return rateLimitResponse(byIp);
-
-    const emailKey = createHash('sha256')
-      .update(email.toLowerCase())
-      .digest('hex');
-    const byEmail = await checkRateLimit(
-      `password-reset:${emailKey}`,
-      RATE_LIMITS.passwordReset
-    );
-    if (!byEmail.success) return rateLimitResponse(byEmail);
-
-    const login = await findLoginByEmail(email);
-
-    if (!login) {
-      // Don't reveal whether the email exists — return success silently
-      return NextResponse.json({ success: true });
-    }
-
-    const token = createResetToken(login);
-    const requestUrl = new URL(request.url);
-    const origin = requestUrl.origin;
-    const resetLink = `${origin}/reset-password?token=${token}`;
-
-    // Build the email template
-    const appName = process.env.NEXT_PUBLIC_DEFAULT_WEBSITE_NAME || 'ConvoReal';
-    const emailSubject = `Reset your ${appName} password`;
-    const emailHtml = `
+  // Build the email template
+  const appName = process.env.NEXT_PUBLIC_DEFAULT_WEBSITE_NAME || 'ConvoReal';
+  const emailSubject = `Reset your ${appName} password`;
+  const emailHtml = `
       <div style="font-family: system-ui, -apple-system, sans-serif; max-width: 570px; margin: 0 auto; padding: 32px 24px; color: #0f172a; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05);">
         <h2 style="color: #7c3aed; margin-top: 0; margin-bottom: 16px; font-size: 20px; font-weight: 700; text-align: center;">Reset Your Password</h2>
         <p style="font-size: 15px; line-height: 1.6; color: #475569; margin-bottom: 24px;">
@@ -79,31 +55,71 @@ export async function POST(request: Request) {
       </div>
     `;
 
-    // Try sending email
-    const res = await sendTransactionalEmail({
-      to: email,
-      subject: emailSubject,
-      html: emailHtml,
-    });
+  if (!isEmailConfigured()) {
+    console.log(`[reset-password] Reset link: ${resetLink}`);
+    return;
+  }
 
-    if (!res.success) {
-      if (
-        process.env.NODE_ENV === 'development' &&
-        res.error === 'Email service not configured'
-      ) {
-        console.log(`[reset-password] Reset link: ${resetLink}`);
-        return NextResponse.json({
-          success: true,
-          message: 'Development Mode: Reset link logged to console.',
-        });
-      }
-      console.error('[reset-password] Reset email was not sent');
-      return NextResponse.json({ error: res.error }, { status: 500 });
+  const { success } = await sendTransactionalEmail({
+    to: email,
+    subject: emailSubject,
+    html: emailHtml,
+  });
+  if (!success) console.error('[reset-password] Reset email was not sent');
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const email = typeof body?.email === 'string' ? body.email.trim() : '';
+
+    if (!email) {
+      return NextResponse.json({ error: 'Email is required' }, { status: 400 });
+    }
+
+    if (!isEmailConfigured() && process.env.NODE_ENV !== 'development') {
+      return NextResponse.json(
+        { error: 'Email service not configured' },
+        { status: 503 }
+      );
+    }
+
+    const byIp = await checkRateLimit(
+      `password-reset-ip:${getClientIp(request)}`,
+      RATE_LIMITS.passwordResetIp
+    );
+    if (!byIp.success) return rateLimitResponse(byIp);
+
+    const emailKey = createHash('sha256')
+      .update(email.toLowerCase())
+      .digest('hex');
+    const byEmail = await checkRateLimit(
+      `password-reset:${emailKey}`,
+      RATE_LIMITS.passwordReset
+    );
+    if (!byEmail.success) return rateLimitResponse(byEmail);
+
+    const login = await findLoginByEmail(email);
+
+    // The answer never depends on whether there is a login, and the email goes
+    // out after it, so neither its failure nor its delay shows who has one.
+    if (login) {
+      const { origin } = new URL(request.url);
+      after(async () => {
+        try {
+          await sendResetEmail(email, login, origin);
+        } catch {
+          console.error('[reset-password] Reset email was not sent');
+        }
+      });
     }
 
     return NextResponse.json({ success: true });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: msg }, { status: 500 });
+  } catch {
+    console.error('[reset-password] Request failed');
+    return NextResponse.json(
+      { error: 'Something went wrong. Please try again.' },
+      { status: 500 }
+    );
   }
 }

@@ -2,12 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const EMAIL = 'member@example.com';
 
-const { sendTransactionalEmail, lookup } = vi.hoisted(() => ({
+const { sendTransactionalEmail, lookup, email, deferred } = vi.hoisted(() => ({
+  email: { configured: true },
+  deferred: [] as (() => Promise<void>)[],
   sendTransactionalEmail: vi.fn(),
   lookup: { error: null as { message: string } | null },
 }));
 
-vi.mock('@/lib/email', () => ({ sendTransactionalEmail }));
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: () => Promise<void>) => deferred.push(task),
+}));
+vi.mock('@/lib/email', () => ({
+  sendTransactionalEmail,
+  isEmailConfigured: () => email.configured,
+}));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
     rpc: async (_name: string, args: { p_email: string }) => ({
@@ -26,14 +35,20 @@ import { POST } from './route';
 const METHODS = ['log', 'info', 'warn', 'error', 'debug'] as const;
 let logged: string;
 
-const request = (email = EMAIL, ip = '10.0.0.1') =>
+const answer = (address = EMAIL, ip = '10.0.0.1') =>
   POST(
     new Request('https://www.example.com/api/auth/reset-password/request', {
       method: 'POST',
       headers: { 'x-forwarded-for': ip },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email: address }),
     })
   );
+
+const request = async (address?: string, ip?: string) => {
+  const res = await answer(address, ip);
+  for (const task of deferred.splice(0)) await task();
+  return res;
+};
 
 const emailedLink = () =>
   /href="([^"]+\/reset-password\?token=[^"]+)"/.exec(
@@ -45,6 +60,8 @@ beforeEach(() => {
   vi.stubEnv('REDIS_URL', '');
   __resetRateLimitForTests();
   lookup.error = null;
+  email.configured = true;
+  deferred.length = 0;
   sendTransactionalEmail.mockReset();
   logged = '';
   for (const method of METHODS) {
@@ -67,21 +84,17 @@ const expectNothingSecretLogged = () => {
 };
 
 describe('[ACC-046] POST /api/auth/reset-password/request', () => {
-  it.each([
-    ['production', 'Resend is down'],
-    ['production', 'Email service not configured'],
-    ['test', 'Email service not configured'],
-    ['development', 'Resend is down'],
-  ])(
-    'in %s, logs neither the link nor the address when sending fails with "%s"',
-    async (environment, error) => {
+  it.each(['production', 'test', 'development'])(
+    'in %s, logs neither the link nor the address when sending fails',
+    async (environment) => {
       vi.stubEnv('NODE_ENV', environment);
-      sendTransactionalEmail.mockResolvedValue({ success: false, error });
+      sendTransactionalEmail.mockResolvedValue({
+        success: false,
+        error: `Resend refused ${EMAIL}`,
+      });
 
-      const res = await request();
+      await request();
 
-      expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ error });
       expect(logged).toContain('Reset email was not sent');
       expectNothingSecretLogged();
     }
@@ -100,14 +113,23 @@ describe('[ACC-046] POST /api/auth/reset-password/request', () => {
 
   it('prints the link on a local dev server that has no email service', async () => {
     vi.stubEnv('NODE_ENV', 'development');
-    sendTransactionalEmail.mockResolvedValue({
-      success: false,
-      error: 'Email service not configured',
-    });
+    email.configured = false;
 
-    expect((await request()).status).toBe(200);
-    expect(logged).toContain(emailedLink());
+    expect(await (await request()).json()).toEqual({ success: true });
+    expect(logged).toMatch(/Reset link: \S+\/reset-password\?token=\S+/);
     expect(logged).not.toContain(EMAIL);
+    expect(sendTransactionalEmail).not.toHaveBeenCalled();
+  });
+
+  it('writes no part of an unreadable request to the log', async () => {
+    const res = await POST(
+      new Request('http://localhost/api/auth/reset-password/request', {
+        method: 'POST',
+        body: EMAIL,
+      })
+    );
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(await res.json()) + logged).not.toContain('member');
   });
 
   it('answers an unknown address like a known one and logs nothing', async () => {
@@ -157,5 +179,64 @@ describe('[ACC-047] how often a password reset can be asked for', () => {
     lookup.error = { message: 'db down' };
     expect((await request()).status).toBe(500);
     expect(sendTransactionalEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe('[ACC-047] what the answer says about who has a login', () => {
+  const UNKNOWN = 'nobody@example.com';
+  const seen = async (address: string) => {
+    __resetRateLimitForTests();
+    const res = await answer(address);
+    return {
+      status: res.status,
+      headers: [...res.headers].filter(([name]) => name !== 'date'),
+      body: await res.text(),
+    };
+  };
+
+  it.each([
+    ['is sent', async () => ({ success: true })],
+    ['is refused', async () => ({ success: false, error: 'Resend is down' })],
+    [
+      'throws',
+      async () => {
+        throw new Error('socket closed');
+      },
+    ],
+    ['never finishes', () => new Promise(() => {})],
+  ])('is the same with and without one when the email %s', async (_, send) => {
+    sendTransactionalEmail.mockImplementation(send);
+    const known = await seen(EMAIL);
+    expect(known).toEqual(await seen(UNKNOWN));
+    expect(known.status).toBe(200);
+    expect(deferred).toHaveLength(1);
+  });
+
+  it('is given before anything is sent', async () => {
+    sendTransactionalEmail.mockResolvedValue({ success: true });
+    await answer();
+    expect(sendTransactionalEmail).not.toHaveBeenCalled();
+    await deferred[0]();
+    expect(sendTransactionalEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['no email service', 'a failed lookup'])(
+    'is the same error for both with %s',
+    async (problem) => {
+      if (problem === 'no email service') email.configured = false;
+      else lookup.error = { message: 'db down' };
+      const known = await seen(EMAIL);
+      expect(known).toEqual(await seen(UNKNOWN));
+      expect(known.status).toBeGreaterThanOrEqual(500);
+      expect(known.body).not.toContain('db down');
+      expect(deferred).toEqual([]);
+    }
+  );
+
+  it('survives a send that throws, without logging the reason', async () => {
+    sendTransactionalEmail.mockRejectedValue(new Error(`no route to ${EMAIL}`));
+    expect((await request()).status).toBe(200);
+    expect(logged).toContain('Reset email was not sent');
+    expect(logged).not.toContain(EMAIL);
   });
 });

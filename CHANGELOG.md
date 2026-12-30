@@ -21,7 +21,10 @@ than a written entry. Newest first.
 
 - **Password-reset links now work only once.** Changing the password or email
   also ends every reset link sent before. One address can get three reset emails
-  an hour, and the reset finds every login however many there are.
+  an hour, and the reset finds every login however many there are. If a link is
+  confirmed twice at the same moment, only one password change goes through. The
+  page now answers the same whether or not an address has an account, even when
+  the email cannot be delivered.
   **Migration required:** apply `20261229171000_password_reset_login.sql` before
   this version is deployed. Reset links sent before the update stop working.
 

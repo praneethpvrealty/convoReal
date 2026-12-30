@@ -11,6 +11,8 @@ function getResend(): Resend | null {
   return _resend;
 }
 
+export const isEmailConfigured = () => Boolean(resendApiKey);
+
 export interface EmailAttachment {
   filename: string;
   content: Buffer;

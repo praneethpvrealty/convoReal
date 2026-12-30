@@ -29,3 +29,70 @@ $$;
 
 REVOKE ALL ON FUNCTION public.password_reset_login(TEXT, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.password_reset_login(TEXT, UUID) TO service_role;
+
+-- One row while a password change is under way. No foreign key to auth.users:
+-- the row is short-lived, belongs to no workspace, and every claim clears the
+-- expired ones.
+CREATE TABLE IF NOT EXISTS public.password_reset_claims (
+  user_id UUID PRIMARY KEY,
+  holder UUID NOT NULL DEFAULT gen_random_uuid(),
+  claimed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.password_reset_claims ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.password_reset_claims FROM PUBLIC, anon, authenticated;
+
+-- Returns a holder id to the one caller that may change the password, or NULL
+-- when the login has changed since the link was sent or another caller has it.
+-- The share lock keeps the login unchanged until the claim is committed. The
+-- two minutes must stay longer than maxDuration of the confirm route.
+CREATE OR REPLACE FUNCTION public.claim_password_reset(
+  p_user_id UUID,
+  p_state TEXT
+)
+RETURNS UUID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_holder UUID;
+BEGIN
+  PERFORM 1 FROM auth.users u WHERE u.id = p_user_id FOR SHARE;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.password_reset_login(p_user_id => p_user_id) l
+     WHERE l.state = p_state
+  ) THEN
+    RETURN NULL;
+  END IF;
+
+  DELETE FROM public.password_reset_claims
+   WHERE claimed_at < now() - INTERVAL '2 minutes';
+
+  INSERT INTO public.password_reset_claims (user_id)
+  VALUES (p_user_id)
+  ON CONFLICT (user_id) DO NOTHING
+  RETURNING holder INTO v_holder;
+
+  RETURN v_holder;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.release_password_reset(
+  p_user_id UUID,
+  p_holder UUID
+)
+RETURNS VOID
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  DELETE FROM public.password_reset_claims
+   WHERE user_id = p_user_id AND holder = p_holder;
+$$;
+
+REVOKE ALL ON FUNCTION public.claim_password_reset(UUID, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_password_reset(UUID, TEXT) TO service_role;
+REVOKE ALL ON FUNCTION public.release_password_reset(UUID, UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.release_password_reset(UUID, UUID) TO service_role;

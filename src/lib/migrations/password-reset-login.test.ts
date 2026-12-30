@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   AUTH_SCHEMA,
@@ -83,5 +83,93 @@ describe.skipIf(!canRunPostgres)('[ACC-047] password_reset_login', () => {
     expect(() => ask("p_email => 'user1@example.com'", role)).toThrow(
       'permission denied for function'
     );
+  });
+});
+
+describe.skipIf(!canRunPostgres)('[ACC-047] claim_password_reset', () => {
+  const db = scratchPostgres('password-reset-claim');
+  const user = key('user1');
+  const current = `(SELECT state FROM public.password_reset_login(p_user_id => ${user}))`;
+  const claim = `SELECT public.claim_password_reset(${user}, ${current})`;
+  const sql = (input: string) => db.sql('postgres', input);
+  const change = "UPDATE auth.users SET encrypted_password = 'new'";
+
+  beforeAll(() => {
+    db.start();
+    sql(SCHEMA);
+  }, 60_000);
+  afterAll(() => db.stop());
+  beforeEach(() => {
+    sql(
+      `DELETE FROM password_reset_claims; UPDATE auth.users SET encrypted_password = 'old' WHERE id = ${user};`
+    );
+  });
+
+  it('gives one claim to many callers at the same moment', async () => {
+    const answers = await Promise.all(
+      Array.from({ length: 12 }, () => db.session('postgres', `${claim};`))
+    );
+    expect(answers.filter((answer) => answer !== '')).toHaveLength(1);
+  });
+
+  it('refuses a caller that waited for another to finish its claim', async () => {
+    const first = db.session(
+      'postgres',
+      `BEGIN; ${claim}; SELECT pg_sleep(0.6); COMMIT;`
+    );
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(await db.session('postgres', `${claim};`)).toBe('');
+    expect(await first).not.toBe('');
+  });
+
+  it('refuses a caller whose link was overtaken by a change still being saved', async () => {
+    const state = sql(`SELECT ${current};`);
+    const saving = db.session(
+      'postgres',
+      `BEGIN; ${change} WHERE id = ${user}; SELECT pg_sleep(0.6); COMMIT;`
+    );
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(
+      await db.session(
+        'postgres',
+        `SELECT public.claim_password_reset(${user}, '${state}');`
+      )
+    ).toBe('');
+    await saving;
+  });
+
+  it('opens again on release by its holder, or after two minutes', () => {
+    const holder = sql(`${claim};`);
+    sql(`SELECT public.release_password_reset(${user}, gen_random_uuid());`);
+    expect(sql(`${claim};`)).toBe('');
+    sql(`SELECT public.release_password_reset(${user}, '${holder}');`);
+    expect(sql(`${claim};`)).not.toBe('');
+    sql(
+      "UPDATE password_reset_claims SET claimed_at = now() - INTERVAL '119 seconds';"
+    );
+    expect(sql(`${claim};`)).toBe('');
+    sql(
+      "UPDATE password_reset_claims SET claimed_at = now() - INTERVAL '121 seconds';"
+    );
+    expect(sql(`${claim};`)).not.toBe('');
+  });
+
+  it('is closed to signed-in and signed-out visitors', () => {
+    for (const role of ['anon', 'authenticated']) {
+      for (const statement of [
+        `SELECT public.claim_password_reset(${user}, 'x')`,
+        `SELECT public.release_password_reset(${user}, ${user})`,
+        'SELECT * FROM password_reset_claims',
+      ]) {
+        expect(() => sql(`SET ROLE ${role}; ${statement};`)).toThrow(
+          'permission denied'
+        );
+      }
+    }
+    expect(
+      sql(
+        `SET ROLE service_role; SELECT public.claim_password_reset(${user}, 'x') IS NULL;`
+      )
+    ).toBe('t');
   });
 });
