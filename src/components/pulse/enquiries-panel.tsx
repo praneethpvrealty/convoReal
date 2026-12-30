@@ -39,6 +39,7 @@ import {
   nextPulseEnquiryCursor,
   pulseEnquiryArchiveOldPrompt,
   pulseEnquiryArchivedText,
+  pulseEnquiryEmptyText,
   pulseEnquiryIsHot,
   pulseEnquiryVisitor,
   type PulseEnquiryCursor,
@@ -311,11 +312,7 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
           <div className="rounded-xl border border-dashed border-slate-800 py-16 text-center">
             <Inbox className="text-slate-650 mx-auto mb-3 size-8" />
             <p className="text-xs font-bold text-slate-500">
-              {archived
-                ? 'Nothing archived here'
-                : filter === 'all'
-                  ? 'No enquiries or requests from your showcase yet'
-                  : 'Nothing of this kind yet'}
+              {pulseEnquiryEmptyText(filter, archived)}
             </p>
           </div>
         ) : (

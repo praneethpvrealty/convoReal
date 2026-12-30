@@ -267,6 +267,16 @@ export function pulseEnquiryArchiveOldPrompt(
   return `Archive ${what} with no activity in the last ${PULSE_ENQUIRY_ARCHIVE_AFTER_DAYS} days? Requests still awaiting approval stay. This applies to your whole team, and you can restore each one from Archived.`;
 }
 
+export function pulseEnquiryEmptyText(
+  filter: PulseEnquiryFilter,
+  archived: boolean
+): string {
+  if (archived) return 'Nothing archived here';
+  return filter === 'all'
+    ? 'No active enquiries or requests. Any you archived are under Archived.'
+    : 'Nothing active of this kind. Any you archived are under Archived.';
+}
+
 export function pulseEnquiryArchivedText(count: number): string {
   if (count === 0) return 'Nothing old enough to archive.';
   return `${count} ${count === 1 ? 'enquiry' : 'enquiries'} archived.`;

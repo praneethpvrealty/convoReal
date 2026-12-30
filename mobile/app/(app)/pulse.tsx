@@ -69,6 +69,7 @@ import {
   nextPulseEnquiryCursor,
   pulseEnquiryArchiveOldPrompt,
   pulseEnquiryArchivedText,
+  pulseEnquiryEmptyText,
   pulseEnquiryIsHot,
   pulseEnquiryVisitor,
   type PulseEnquiryCursor,
@@ -724,13 +725,7 @@ export default function PulseScreen() {
             ) : (
               <EmptyState
                 icon="mail-open-outline"
-                title={
-                  enquiriesArchived
-                    ? 'Nothing archived here'
-                    : enquiryFilter === 'all'
-                      ? 'No enquiries or requests yet'
-                      : 'Nothing of this kind yet'
-                }
+                title={pulseEnquiryEmptyText(enquiryFilter, enquiriesArchived)}
                 subtitle={
                   !enquiriesArchived && enquiryFilter === 'all'
                     ? 'Enquiries, exact-location and document requests, ratings, shortlists and WhatsApp taps from your showcase land here.'

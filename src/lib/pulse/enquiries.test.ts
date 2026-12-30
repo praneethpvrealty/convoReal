@@ -10,6 +10,7 @@ import {
   pulseEnquiryArchiveBefore,
   pulseEnquiryArchiveOldPrompt,
   pulseEnquiryArchivedText,
+  pulseEnquiryEmptyText,
   pulseEnquiryIsHot,
   pulseEnquiryVisitor,
   tallyPulseEnquiryCounts,
@@ -262,6 +263,12 @@ describe('[PLS-023] archiving old enquiries', () => {
     expect(prompt).toContain('everything under Gate leads');
     expect(prompt).toContain('awaiting approval stay');
     expect(prompt).toContain('restore each one from Archived');
+  });
+
+  it('points an emptied Active list at Archived instead of claiming nothing ever came in', () => {
+    for (const filter of ['all', 'gate_lead'] as const)
+      expect(pulseEnquiryEmptyText(filter, false)).toContain('under Archived');
+    expect(pulseEnquiryEmptyText('all', true)).toBe('Nothing archived here');
   });
 
   it('reports how many were archived', () => {
