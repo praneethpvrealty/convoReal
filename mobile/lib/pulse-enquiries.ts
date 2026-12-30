@@ -3,6 +3,7 @@ import { withAnalyticsTimeout } from '@/lib/analytics-request';
 import { supabase } from '@/lib/supabase';
 import {
   PULSE_ENQUIRY_PAGE_SIZE,
+  pulseEnquiryArchiveBefore,
   pulseEnquiryCountsSince,
   tallyPulseEnquiryCounts,
   type PulseEnquiryCursor,
@@ -56,10 +57,11 @@ export const ENQUIRY_KIND_ICONS: Record<
 export async function fetchPulseEnquiries(
   accountId: string,
   cursor: PulseEnquiryCursor | null = null,
-  kind: PulseEnquiryKind | null = null
+  kind: PulseEnquiryKind | null = null,
+  archived = false
 ): Promise<PulseEnquiryRow[]> {
   return withAnalyticsTimeout(
-    fetchPulseEnquiriesUnbounded(accountId, cursor, kind),
+    fetchPulseEnquiriesUnbounded(accountId, cursor, kind, archived),
     'Showcase Pulse enquiries'
   );
 }
@@ -67,17 +69,52 @@ export async function fetchPulseEnquiries(
 async function fetchPulseEnquiriesUnbounded(
   accountId: string,
   cursor: PulseEnquiryCursor | null,
-  kind: PulseEnquiryKind | null
+  kind: PulseEnquiryKind | null,
+  archived: boolean
 ): Promise<PulseEnquiryRow[]> {
-  const { data, error } = await supabase.rpc('pulse_enquiries', {
+  const { data, error } = await supabase.rpc('pulse_enquiry_feed', {
     p_account_id: accountId,
     p_before: cursor?.before ?? null,
     p_before_id: cursor?.beforeId ?? null,
     p_limit: PULSE_ENQUIRY_PAGE_SIZE,
     p_kind: kind,
+    p_archived: archived,
   });
   if (error) throw error;
   return (data ?? []) as PulseEnquiryRow[];
+}
+
+export async function setPulseEnquiryArchived(
+  accountId: string,
+  row: Pick<PulseEnquiryRow, 'kind' | 'id'>,
+  archived: boolean
+): Promise<void> {
+  const { error } = await withAnalyticsTimeout(
+    supabase.rpc('set_pulse_enquiry_archived', {
+      p_account_id: accountId,
+      p_kind: row.kind,
+      p_id: row.id,
+      p_archived: archived,
+    }),
+    'Showcase Pulse archive'
+  );
+  if (error) throw error;
+}
+
+export async function archiveOldPulseEnquiries(
+  accountId: string,
+  kind: PulseEnquiryKind | null = null
+): Promise<number> {
+  const { data, error } = await withAnalyticsTimeout(
+    supabase.rpc('archive_old_pulse_enquiries', {
+      p_account_id: accountId,
+      p_before: pulseEnquiryArchiveBefore(),
+      p_kind: kind,
+    }),
+    'Showcase Pulse bulk archive'
+  );
+  if (error) throw error;
+  return Number(data) || 0;
 }
 
 export async function fetchPulseEnquiryCounts(

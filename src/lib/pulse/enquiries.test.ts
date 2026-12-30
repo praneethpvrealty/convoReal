@@ -7,6 +7,10 @@ import {
   describePulseEnquiry,
   filterPulseEnquiries,
   nextPulseEnquiryCursor,
+  pulseEnquiryArchiveBefore,
+  pulseEnquiryArchiveOldPrompt,
+  pulseEnquiryArchivedText,
+  pulseEnquiryEmptyText,
   pulseEnquiryIsHot,
   pulseEnquiryVisitor,
   tallyPulseEnquiryCounts,
@@ -241,5 +245,35 @@ describe('[PLS-013] gate leads are their own kind in the Pulse enquiries feed', 
   it('flags a fresh gate lead for follow-up and lets the flag lapse', () => {
     expect(pulseEnquiryIsHot(lead('Showcase gate', 1))).toBe(true);
     expect(pulseEnquiryIsHot(lead('Showcase gate', 72))).toBe(false);
+  });
+});
+
+describe('[PLS-023] archiving old enquiries', () => {
+  it('counts back the archive window from now', () => {
+    expect(pulseEnquiryArchiveBefore(new Date('2026-12-31T00:00:00Z'))).toBe(
+      '2026-12-01T00:00:00.000Z'
+    );
+  });
+
+  it('names what the bulk action will clear and that it can be undone', () => {
+    expect(pulseEnquiryArchiveOldPrompt('all')).toContain(
+      'every enquiry and request'
+    );
+    const prompt = pulseEnquiryArchiveOldPrompt('gate_lead');
+    expect(prompt).toContain('everything under Gate leads');
+    expect(prompt).toContain('awaiting approval stay');
+    expect(prompt).toContain('restore each one from Archived');
+  });
+
+  it('points an emptied Active list at Archived instead of claiming nothing ever came in', () => {
+    for (const filter of ['all', 'gate_lead'] as const)
+      expect(pulseEnquiryEmptyText(filter, false)).toContain('under Archived');
+    expect(pulseEnquiryEmptyText('all', true)).toBe('Nothing archived here');
+  });
+
+  it('reports how many were archived', () => {
+    expect(pulseEnquiryArchivedText(0)).toBe('Nothing old enough to archive.');
+    expect(pulseEnquiryArchivedText(1)).toBe('1 enquiry archived.');
+    expect(pulseEnquiryArchivedText(4)).toBe('4 enquiries archived.');
   });
 });

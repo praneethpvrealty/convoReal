@@ -33,6 +33,12 @@ than a written entry. Newest first.
   behind.** They cover the few files that stay, beta invitations, payment records
   and the administrator log. They also tell owners to save any invoices, client
   payments and other records they must keep, because those go with the workspace.
+- **You can archive enquiries in Showcase Pulse.** Archive one you have dealt with,
+  or clear everything with no activity for 30 days in one step; requests still
+  awaiting approval stay. Archived ones move to their own list, where you can restore
+  them, and one returns by itself if the visitor does something new. Works on web and
+  mobile. **Migration required:** `20261230141715_pulse_enquiry_archive.sql`.
+
 - **Live Helper can prepare an invoice.** Say who it is for, the property, the
   sale value and your brokerage, for example "Raise an invoice to Ravi for site
   number 7, Lake Road, 1% of 8 Cr". The Helper shows the brokerage, GST and total,
