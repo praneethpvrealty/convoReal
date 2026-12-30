@@ -1,4 +1,7 @@
 export function newDocumentPassword(): string {
-  const [random] = crypto.getRandomValues(new Uint32Array(1));
-  return String(100_000 + (random % 900_000));
+  let digits: number;
+  do {
+    digits = crypto.getRandomValues(new Uint32Array(1))[0] >>> 12;
+  } while (digits < 100_000 || digits > 999_999);
+  return String(digits);
 }
