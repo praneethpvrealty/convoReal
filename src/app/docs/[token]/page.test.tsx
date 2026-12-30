@@ -27,8 +27,13 @@ vi.mock('@/lib/documents/track-view', () => ({
 
 import DocumentsPage from './page';
 
-const open = async () =>
-  render(await DocumentsPage({ params: Promise.resolve({ token: TOKEN }) }));
+const open = async (internal?: string) =>
+  render(
+    await DocumentsPage({
+      params: Promise.resolve({ token: TOKEN }),
+      searchParams: Promise.resolve({ internal }),
+    })
+  );
 
 const approved = () => ({
   id: 'req-1',
@@ -71,6 +76,12 @@ describe('[DOC-004] /docs/[token]', () => {
     expect(screen.getByText('Quiet Villa')).toBeTruthy();
     expect(screen.getByText('Sale deed')).toBeTruthy();
     expect(state.views).toBe(1);
+  });
+
+  it('[INB-074] does not count a member opening it from the chat', async () => {
+    await open('1');
+    expect(screen.getByText('Quiet Villa')).toBeTruthy();
+    expect(state.views).toBe(0);
   });
 
   it.each([

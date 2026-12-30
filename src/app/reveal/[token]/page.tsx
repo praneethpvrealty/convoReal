@@ -15,10 +15,11 @@ export const metadata: Metadata = {
 
 interface PageProps {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ internal?: string }>;
 }
 
-export default async function RevealPage({ params }: PageProps) {
-  const { token } = await params;
+export default async function RevealPage({ params, searchParams }: PageProps) {
+  const [{ token }, { internal }] = await Promise.all([params, searchParams]);
 
   if (!token || token.length < 20) {
     return <ErrorState reason="invalid" />;
@@ -57,7 +58,7 @@ export default async function RevealPage({ params }: PageProps) {
     ) as Parameters<typeof propertySlug>[0] | null;
     if (!target) return <ErrorState reason="invalid" />;
     redirect(
-      `/property/${propertySlug(target)}?g=${encodeURIComponent(token)}`
+      `/property/${propertySlug(target)}?g=${encodeURIComponent(token)}${internal === '1' ? '&internal=1' : ''}`
     );
   }
 
@@ -85,13 +86,14 @@ export default async function RevealPage({ params }: PageProps) {
     return <ErrorState reason="expired" />;
   }
 
-  await admin
-    .from('property_location_requests')
-    .update({
-      view_count: (locRequest.view_count ?? 0) + 1,
-      last_viewed_at: new Date().toISOString(),
-    })
-    .eq('id', locRequest.id);
+  if (internal !== '1')
+    await admin
+      .from('property_location_requests')
+      .update({
+        view_count: (locRequest.view_count ?? 0) + 1,
+        last_viewed_at: new Date().toISOString(),
+      })
+      .eq('id', locRequest.id);
 
   const pin = propertyMapPin(property);
   const mapLink = pin?.mapUrl ?? null;

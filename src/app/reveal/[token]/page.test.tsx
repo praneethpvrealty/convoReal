@@ -30,8 +30,13 @@ vi.mock('@/lib/supabase/admin', () => ({
 
 import RevealPage from './page';
 
-const open = async () =>
-  render(await RevealPage({ params: Promise.resolve({ token: TOKEN }) }));
+const open = async (internal?: string) =>
+  render(
+    await RevealPage({
+      params: Promise.resolve({ token: TOKEN }),
+      searchParams: Promise.resolve({ internal }),
+    })
+  );
 
 beforeEach(() => {
   state.updates = 0;
@@ -58,6 +63,12 @@ describe('[MED-010] /reveal/[token]', () => {
     await open();
     expect(screen.getByText('Quiet Villa')).toBeTruthy();
     expect(screen.getByText('12 Hidden Lane')).toBeTruthy();
+  });
+
+  it('[INB-074] does not count a member opening it from the chat', async () => {
+    await open('1');
+    expect(screen.getByText('Quiet Villa')).toBeTruthy();
+    expect(state.updates).toBe(0);
   });
 
   it('shows nothing of a listing in another workspace', async () => {

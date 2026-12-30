@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createShowcaseTracker } from './tracker';
-import { isInternalView, markInternalView } from './internal-view';
+import {
+  isInternalView,
+  markInternalView,
+  memberLinkHref,
+} from './internal-view';
 
 const fetchMock = vi.fn(() => Promise.resolve(new Response(null)));
 
@@ -26,6 +30,27 @@ describe('markInternalView', () => {
     );
     expect(isInternalView('?property_id=P1&internal=1')).toBe(true);
     expect(isInternalView('?property_id=P1')).toBe(false);
+  });
+});
+
+describe('memberLinkHref', () => {
+  it('[INB-074] opens a showcase link as the member, never as the contact', () => {
+    expect(
+      memberLinkHref(
+        'https://acme.convoreal.com/?property_id=P1&v=contact-1&g=key',
+        'convoreal.com'
+      )
+    ).toBe('https://acme.convoreal.com/?property_id=P1&g=key&internal=1');
+  });
+
+  it('[INB-074] leaves every other site alone', () => {
+    for (const href of [
+      'https://www.youtube.com/watch?v=abc',
+      'https://notconvoreal.com/?v=1',
+      'https://maps.app.goo.gl/x?g_st=aw',
+    ]) {
+      expect(memberLinkHref(href, 'convoreal.com')).toBe(href);
+    }
   });
 });
 

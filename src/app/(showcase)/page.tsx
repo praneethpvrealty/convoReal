@@ -94,6 +94,8 @@ interface PageProps {
      *  keys tenants apart. Spoofing it buys nothing: it resolves the
      *  same public catalogue the subdomain itself would. */
     __tenant?: string;
+    /** A workspace member's own open: counts as no view anywhere. */
+    internal?: string;
     __seller?: string;
   }>;
 }
@@ -558,7 +560,7 @@ export default async function RootPage({ searchParams }: PageProps) {
         )
       : null);
 
-  if (shareGrant) {
+  if (shareGrant && resolvedParams.internal !== '1') {
     await trackGrantView(supabaseAdmin(), shareGrant);
   }
 

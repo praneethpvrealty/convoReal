@@ -21,6 +21,7 @@ export const metadata: Metadata = {
 
 interface PageProps {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ internal?: string }>;
 }
 
 function DeadLinkScreen({ message }: { message: string }) {
@@ -34,8 +35,11 @@ function DeadLinkScreen({ message }: { message: string }) {
   );
 }
 
-export default async function RequirementSharePage({ params }: PageProps) {
-  const { token } = await params;
+export default async function RequirementSharePage({
+  params,
+  searchParams,
+}: PageProps) {
+  const [{ token }, { internal }] = await Promise.all([params, searchParams]);
   const admin = supabaseAdmin();
 
   const resolved = await resolveRequirementLinkByToken(admin, token);
@@ -53,7 +57,7 @@ export default async function RequirementSharePage({ params }: PageProps) {
     );
   }
 
-  await trackRequirementLinkView(admin, link);
+  if (internal !== '1') await trackRequirementLinkView(admin, link);
 
   const [{ data: account }, { data: settings }] = await Promise.all([
     admin

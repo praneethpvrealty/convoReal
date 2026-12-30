@@ -43,7 +43,12 @@ import type { Property } from '@/types';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ v?: string; mode?: string; g?: string }>;
+  searchParams: Promise<{
+    v?: string;
+    mode?: string;
+    g?: string;
+    internal?: string;
+  }>;
 }
 
 async function resolveProperty(
@@ -194,6 +199,7 @@ export default async function PropertyPage({
     if (resolvedParams.v) carried.set('v', resolvedParams.v);
     if (resolvedParams.g) carried.set('g', resolvedParams.g);
     if (isAgentMode) carried.set('mode', 'view');
+    if (resolvedParams.internal === '1') carried.set('internal', '1');
     const suffix = carried.size > 0 ? `?${carried}` : '';
     permanentRedirect(`/property/${canonicalSlug}${suffix}`);
   }
@@ -210,7 +216,7 @@ export default async function PropertyPage({
       (p) => p.id !== property.id
     ),
   ];
-  if (shareGrant) {
+  if (shareGrant && resolvedParams.internal !== '1') {
     await trackGrantView(supabaseAdmin(), shareGrant);
   }
 

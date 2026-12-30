@@ -17,6 +17,13 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 30 December 2026
+
+- **Links in a chat now open when you tap them, on your phone and on the web.**
+  Listing links, map pins and anything a customer sends are underlined and open
+  in the browser. Opening a link you sent a customer never counts as their visit
+  in Pulse. On your phone, hold a link for the usual message menu.
+
 #### 29 December 2026
 
 - **Pulse and enquiries now show who passed a listing on.** When someone opens

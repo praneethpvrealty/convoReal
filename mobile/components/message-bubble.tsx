@@ -615,6 +615,14 @@ export function MessageBubble({
               {displayText ? (
                 <FormattedText
                   text={displayText}
+                  links
+                  onLongPress={(e) =>
+                    onLongPress(
+                      message,
+                      e.nativeEvent.pageX,
+                      e.nativeEvent.pageY
+                    )
+                  }
                   style={{
                     fontSize: 15,
                     lineHeight: 21,
