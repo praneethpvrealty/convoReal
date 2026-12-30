@@ -26,6 +26,7 @@ import { contactDisplayName } from '@/lib/invoices/prefill';
 import type { InvoiceBasis } from '@/lib/invoices/types';
 import { setListingStatusFromDeal } from '@/lib/inventory/listing-status-sync';
 import { splitUnitNumber } from '@/lib/inventory/unit-number';
+import { SPEC_DEFAULT_STAGES } from '@/lib/pipelines/default-stages';
 import {
   dealStatusForStage,
   propertyStatusForPipelineStage,
@@ -368,7 +369,12 @@ async function expectedStage(ctx: InvoiceContext): Promise<StageRow | null> {
     .order('created_at')
     .limit(1);
   const pipelineId = data?.[0]?.id as string | undefined;
-  return pipelineId ? closingStage(ctx, pipelineId) : null;
+  return pipelineId
+    ? closingStage(ctx, pipelineId)
+    : defaultStageForConversion(
+        SPEC_DEFAULT_STAGES.map((stage) => ({ ...stage, id: stage.name })),
+        'closing'
+      );
 }
 
 async function openDeal(

@@ -1405,12 +1405,23 @@ describe('a brokerage invoice in Helper Live', () => {
   });
 
   it('[CPL-052] asks who it is for instead of saying invoices are not made', async () => {
-    const { events, input } = setup(['{"helper": true}'], {
-      message: 'Create a brokerage invoice',
+    for (const reply of ['{"invoice": {}}', 'not json']) {
+      const { events, input } = setup([reply], {
+        message: 'Create a brokerage invoice',
+      });
+      await runLiveTurn(input);
+      expect(resultOf(events).title).toBe(LIVE_INVOICE_WHO);
+      expect(input.helper).not.toHaveBeenCalled();
+    }
+  });
+
+  it('[CPL-052] lets the Helper answer a question worded like a request', async () => {
+    const { input } = setup(['{"helper": true}'], {
+      message: 'Should I raise an invoice before registration?',
     });
     await runLiveTurn(input);
-    expect(resultOf(events).title).toBe(LIVE_INVOICE_WHO);
-    expect(input.helper).not.toHaveBeenCalled();
+    expect(input.helper).toHaveBeenCalled();
+    expect(input.invoice).not.toHaveBeenCalled();
   });
 
   it('[CPL-053] says so when the listings offered are only the latest ones', async () => {
