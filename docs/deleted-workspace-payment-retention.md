@@ -61,8 +61,8 @@ the Act as amended by the Finance Act 2026 (pages 112–113) on 30 December 2026
   this table does.
 
 Years before 1 April 2026 fall under the Income-tax Act 1961. Secondary sources
-give six years from the end of the assessment year (old rule 6F), which is
-shorter than the draft. The savings provision of the 2025 Act was not checked.
+give six years from the end of the assessment year (old rule 6F), which
+ends on the same day as the draft. The savings provision of the 2025 Act was not checked.
 
 ### Privacy rules, which pull the other way
 
