@@ -1,3 +1,5 @@
+import { saveBillingPayment } from './billing-payments';
+
 type Row = Record<string, unknown>;
 type Filter = (row: Row) => boolean;
 
@@ -155,21 +157,7 @@ export function memorySupabase(
       insert(values: Row | Row[]) {
         return store(values);
       },
-      upsert(
-        values: Row | Row[],
-        options?: { ignoreDuplicates?: boolean; onConflict?: string }
-      ) {
-        const key = options?.onConflict?.split(',');
-        if (key && !options?.ignoreDuplicates && !Array.isArray(values)) {
-          const existing = rows().find((row) =>
-            key.every((column) => same(row[column], values[column]))
-          );
-          if (existing) {
-            Object.assign(existing, structuredClone(values));
-            inserted = [existing];
-            return builder;
-          }
-        }
+      upsert(values: Row | Row[], options?: { ignoreDuplicates?: boolean }) {
         return store(values, options?.ignoreDuplicates);
       },
       eq(column: string, value: unknown) {
@@ -276,8 +264,12 @@ export function memorySupabase(
     };
     return builder;
   };
+  const builtIn: Record<string, RpcHandler> = {
+    save_billing_payment: (args) =>
+      saveBillingPayment((tables.billing_payments ??= []), args),
+  };
   const rpc = async (name: string, args: Record<string, unknown> = {}) => {
-    const handler = rpcs[name];
+    const handler = { ...builtIn, ...rpcs }[name];
     if (!handler) return { data: null, error: { message: `no rpc ${name}` } };
     return { data: await handler(args), error: null };
   };

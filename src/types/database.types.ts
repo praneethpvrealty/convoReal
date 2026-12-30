@@ -15297,6 +15297,21 @@ export type Database = {
         Args: { p_code: string; p_id: string; p_token_hash: string };
         Returns: Json;
       };
+      save_billing_payment: {
+        Args: {
+          p_account_id: string;
+          p_amount?: number;
+          p_currency?: string;
+          p_gateway: string;
+          p_invoice_id?: string;
+          p_kind: string;
+          p_order_id?: string;
+          p_paid_at?: string;
+          p_payment_id: string;
+          p_subscription_id?: string;
+        };
+        Returns: string[];
+      };
       search_guidance_value_rates: {
         Args: {
           p_district_pattern?: string;

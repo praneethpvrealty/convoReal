@@ -14,10 +14,10 @@ vi.mock('@/lib/supabase/admin', () => ({
     const db = memorySupabase(state.store);
     return {
       ...db,
-      from: (table: string) =>
-        table === 'billing_payments' && state.down
-          ? { upsert: async () => ({ error: { message: 'connection lost' } }) }
-          : db.from(table),
+      rpc: async (name: string, args: Row) =>
+        name === 'save_billing_payment' && state.down
+          ? { data: null, error: { message: 'connection lost' } }
+          : db.rpc(name, args),
     };
   },
 }));
@@ -30,6 +30,8 @@ vi.mock('@/lib/credits/grant', () => ({
   grantSubscriptionCredits: grant,
   creditPurchase,
 }));
+const notify = vi.hoisted(() => vi.fn(async () => ({})));
+vi.mock('@/lib/notifications/create', () => ({ createNotification: notify }));
 vi.mock('@/lib/credits/referral', () => ({
   processReferralConversion: vi.fn(async () => undefined),
 }));
@@ -134,6 +136,7 @@ beforeEach(() => {
   }
   grant.mockClear();
   creditPurchase.mockClear();
+  notify.mockClear();
   state.down = false;
   state.store = {
     subscriptions: [
@@ -163,6 +166,7 @@ beforeEach(() => {
     ],
     flows: [{ id: 'flow-1', status: 'draft' }],
     billing_payments: [],
+    profiles: [{ user_id: 'boss', account_id: 'b', role: 'super_admin' }],
   };
 });
 
@@ -316,7 +320,7 @@ describe('[BIL-012] what Razorpay says was paid once', () => {
       expect((await oneTime({ order_id })).status).toBe(500);
       if (order_id === 'order_topup') {
         expect(creditPurchase).toHaveBeenCalledTimes(1);
-        expect(state.store.razorpay_orders[0].status).toBe('paid');
+        expect(state.store.razorpay_orders[0].status).toBe('created');
       } else {
         expect(state.store.account_marketplace_items[0].status).toBe('enabled');
         expect(state.store.flows[0].status).toBe('active');
@@ -325,11 +329,75 @@ describe('[BIL-012] what Razorpay says was paid once', () => {
       state.down = false;
       expect((await oneTime({ order_id })).status).toBe(200);
       expect(payments()).toHaveLength(1);
+      if (order_id === 'order_topup') {
+        expect(state.store.razorpay_orders[0].status).toBe('paid');
+      }
     }
   );
 
   it('is not saved for an order of no workspace here', async () => {
     expect((await oneTime({ order_id: 'order_gone' })).status).toBe(200);
     expect(payments()).toEqual([]);
+  });
+});
+
+describe('[BIL-012] a payment Razorpay reports with different details', () => {
+  const notices = () =>
+    notify.mock.calls.map(
+      (call) => (call as unknown[])[0] as Record<string, unknown>
+    );
+
+  it('stays with the workspace it was first saved for', async () => {
+    await subscriptionEvent('charged', planPayment, { id: 'evt_1' });
+    Object.assign(state.store.subscriptions[0], { account_id: 'acc-2' });
+    const res = await subscriptionEvent('charged', planPayment, {
+      id: 'evt_2',
+    });
+
+    expect(payments()).toEqual([savedPlanPayment]);
+    expect(res.status).toBe(200);
+    expect(notices()).toEqual([
+      expect.objectContaining({
+        userId: 'boss',
+        type: 'payment_record',
+        body: expect.stringMatching(
+          /pay_plan is already saved with a different workspace\. .*Razorpay dashboard/
+        ),
+        channels: { inApp: true, whatsapp: false, push: true },
+      }),
+    ]);
+  });
+
+  it.each([
+    [{ amount: 100, currency: 'USD' }, 'amount, currency'],
+    [{ invoice_id: 'inv_2' }, 'invoice'],
+    [{ order_id: 'order_2', created_at: PAID_AT + 1 }, 'order, date'],
+  ])(
+    'keeps the first facts over %o, and is not sent again',
+    async (change, named) => {
+      await subscriptionEvent('charged', planPayment);
+      const res = await subscriptionEvent('charged', {
+        ...planPayment,
+        ...change,
+      });
+      expect(res.status).toBe(200);
+      expect(payments()).toEqual([savedPlanPayment]);
+      expect(notices()).toHaveLength(1);
+      expect(notices()[0].body).toContain(`a different ${named}.`);
+      expect(grant).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('keeps its first kind when an order of ours names the same payment', async () => {
+    await subscriptionEvent('charged', planPayment);
+    await oneTime({ id: 'pay_plan', order_id: 'order_topup' });
+    expect(payments()).toEqual([savedPlanPayment]);
+    expect(notices()[0].body).toContain('a different kind, order, amount.');
+  });
+
+  it('says nothing about the same report sent twice', async () => {
+    await subscriptionEvent('charged', planPayment, { id: 'evt_1' });
+    await subscriptionEvent('charged', planPayment, { id: 'evt_2' });
+    expect(notify).not.toHaveBeenCalled();
   });
 });

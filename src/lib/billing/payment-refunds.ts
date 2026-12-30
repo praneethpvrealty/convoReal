@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PaymentGateway } from '@/lib/credits/types';
 import { notifyPlatformAdmins } from '@/lib/notifications/platform-admins';
 import { refundAmount } from './analytics';
-import { isoFromSeconds } from './received-payments';
+import { GATEWAY_NAME, isoFromSeconds } from './received-payments';
 import type { RefundKind, RefundStatus } from './types';
 
 export interface PaymentRefund {
@@ -26,11 +26,6 @@ interface RefundedPayment {
   orderId?: string | null;
   amount?: number | null;
 }
-
-const GATEWAY_NAME: Record<PaymentGateway, string> = {
-  razorpay: 'Razorpay',
-  stripe: 'Stripe',
-};
 
 const EVENT_STATUS: Record<string, RefundStatus> = {
   'refund.processed': 'processed',

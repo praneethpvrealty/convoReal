@@ -5,6 +5,7 @@ type Row = Record<string, unknown>;
 
 const store: Record<string, Row[]> = {};
 let downTable: string | null = null;
+let paymentsDown = false;
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => {
     const db = memorySupabase(store, {
@@ -22,6 +23,10 @@ vi.mock('@/lib/supabase/admin', () => ({
     });
     return {
       ...db,
+      rpc: async (name: string, args: Row) =>
+        paymentsDown
+          ? { data: null, error: { message: 'connection lost' } }
+          : db.rpc(name, args),
       from: (table: string) => {
         if (table !== downTable) return db.from(table);
         const down = { data: null, error: { message: 'connection lost' } };
@@ -115,6 +120,7 @@ const notices = () =>
 beforeEach(() => {
   vi.stubEnv('STRIPE_WEBHOOK_SECRET', 'whsec_test');
   downTable = null;
+  paymentsDown = false;
   store.accounts = [{ id: 'acc-1', name: 'Acme Homes' }];
   store.profiles = [{ user_id: 'boss', account_id: 'b', role: 'super_admin' }];
   store.billing_payments = [];
@@ -261,13 +267,53 @@ describe('[BIL-012] what Stripe says was paid', () => {
   });
 
   it('is sent again after a failed save', async () => {
-    downTable = 'billing_payments';
+    paymentsDown = true;
     expect((await pay()).status).toBe(500);
     expect(creditPurchase).toHaveBeenCalledTimes(1);
 
-    downTable = null;
+    paymentsDown = false;
     expect((await pay()).status).toBe(200);
     expect(store.billing_payments).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      'another workspace',
+      {
+        metadata: {
+          type: 'credit_topup',
+          account_id: 'acc-2',
+          package_key: 'small',
+        },
+      },
+      'workspace',
+    ],
+    ['another amount', { amount_total: 100, currency: 'aed' }, 'amount'],
+    ['another checkout', { id: 'cs_2' }, 'order'],
+  ])(
+    'keeps the first record over %s, and is not sent again',
+    async (_, session, named) => {
+      await pay();
+      const saved = structuredClone(store.billing_payments);
+      expect((await pay(session)).status).toBe(200);
+      expect(store.billing_payments).toEqual(saved);
+      expect(notices()).toHaveLength(1);
+      expect(notices()[0].body).toContain(`a different ${named}`);
+      expect(notices()[0].body).toContain('Stripe dashboard');
+    }
+  );
+
+  it('sends a refund to the workspace of the first record', async () => {
+    await pay();
+    await pay({
+      metadata: {
+        type: 'credit_topup',
+        account_id: 'acc-2',
+        package_key: 'small',
+      },
+    });
+    await refund('created');
+    expect(store.payment_refunds[0].account_id).toBe('acc-1');
   });
 
   it('is left alone for a checkout that is not a top-up', async () => {

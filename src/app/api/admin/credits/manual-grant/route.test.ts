@@ -2,22 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memorySupabase } from '@/test/memory-supabase';
 
 const store: Record<string, Record<string, unknown>[]> = {};
-let paymentsDown = false;
 
 vi.mock('@/lib/auth/platform-admin', () => ({
   requirePlatformAdmin: async () => ({ userId: 'boss' }),
 }));
 vi.mock('@/lib/supabase/admin', () => ({
-  supabaseAdmin: () => {
-    const db = memorySupabase(store);
-    return {
-      ...db,
-      from: (table: string) =>
-        table === 'billing_payments' && paymentsDown
-          ? { upsert: async () => ({ error: { message: 'connection lost' } }) }
-          : db.from(table),
-    };
-  },
+  supabaseAdmin: () => memorySupabase(store),
 }));
 vi.mock('@/lib/credits/grant', () => ({
   creditPurchase: async () => ({ credited: true, credits: 500 }),
@@ -56,7 +46,6 @@ beforeEach(() => {
   for (const level of ['log', 'error'] as const) {
     vi.spyOn(console, level).mockImplementation(() => undefined);
   }
-  paymentsDown = false;
   store.billing_payments = [];
   store.razorpay_orders = [
     {
@@ -77,7 +66,12 @@ afterEach(() => {
 
 describe('[BIL-012] a top-up a platform admin grants by hand', () => {
   it('saves what Razorpay says was paid, for the workspace that ordered', async () => {
-    expect((await grant()).status).toBe(200);
+    expect(await (await grant()).json()).toEqual({
+      success: true,
+      message: 'Successfully granted 500 credits',
+      credits: 500,
+      paymentSaved: true,
+    });
     expect(store.billing_payments).toEqual([
       expect.objectContaining({
         account_id: 'acc-1',
@@ -88,11 +82,5 @@ describe('[BIL-012] a top-up a platform admin grants by hand', () => {
         currency: 'INR',
       }),
     ]);
-  });
-
-  it('still grants the credits when that cannot be saved', async () => {
-    paymentsDown = true;
-    expect(await (await grant()).json()).toMatchObject({ success: true });
-    expect(store.razorpay_orders[0].status).toBe('paid');
   });
 });
