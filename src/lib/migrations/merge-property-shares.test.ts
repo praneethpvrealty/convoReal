@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 const read = (name: string) =>
   readFileSync(join(process.cwd(), 'supabase/migrations', name), 'utf8');
 const merge = read('20261230060000_merge_contact_property_shares.sql');
-const backfill = read('20261230060100_move_shares_of_merged_contacts.sql');
+const records = read('20261230060050_merge_contact_journey_and_feedback.sql');
+const backfill = read('20261230060100_move_records_of_merged_contacts.sql');
 
 describe('[PRP-107] moving a duplicate’s listing shares', () => {
   it('only the service role can call it, and only within one account', () => {
@@ -26,5 +27,36 @@ describe('[PRP-107] moving a duplicate’s listing shares', () => {
     expect(backfill).toContain(
       'PERFORM merge_contact_property_shares(r.account_id, r.alias_id, r.winner_id);'
     );
+  });
+});
+
+describe('[PRP-108] moving a duplicate’s listing answers and journey entries', () => {
+  it.each(['merge_contact_listing_feedback', 'merge_contact_journey'])(
+    'only the service role can call %s, within one account',
+    (name) => {
+      const start = records.indexOf(`FUNCTION public.${name}(`);
+      const body = records.slice(start, records.indexOf('$$;', start));
+      expect(body).toContain('SECURITY INVOKER');
+      expect(body).toContain('RAISE EXCEPTION');
+      expect(records).toMatch(
+        new RegExp(
+          `REVOKE ALL ON FUNCTION public\\.${name}\\(UUID, UUID, UUID\\)\\s+FROM anon, authenticated;`
+        )
+      );
+      expect(backfill).toContain(
+        `PERFORM ${name}(r.account_id, r.alias_id, r.winner_id);`
+      );
+    }
+  );
+
+  it('keeps an agent mark the agent’s when the row changes contact', () => {
+    expect(records).toContain(
+      "to_jsonb(NEW) - 'contact_id' = to_jsonb(OLD) - 'contact_id'"
+    );
+  });
+
+  it('never sets a journey status or a deal stage', () => {
+    expect(records).not.toMatch(/\bSET\s+status\b|^\s+status = /m);
+    expect(records).not.toMatch(/UPDATE deals[^;]*\bstage_id = /);
   });
 });

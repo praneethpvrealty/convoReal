@@ -5,7 +5,12 @@ type Row = Record<string, unknown>;
 
 let tables: Record<string, Row[]>;
 let db: ReturnType<typeof memorySupabase>;
-const mergeShares = vi.fn();
+const RECORD_MERGES = [
+  'merge_contact_property_shares',
+  'merge_contact_listing_feedback',
+  'merge_contact_journey',
+];
+const mergeRecords = vi.fn();
 
 vi.mock('@/lib/auth/account', () => ({
   requireRole: async () => ({
@@ -44,7 +49,7 @@ function contact(id: string): Row {
 
 describe('POST /api/contacts/merge', () => {
   beforeEach(() => {
-    mergeShares.mockReset();
+    mergeRecords.mockReset();
     tables = {
       contacts: [contact('keep'), contact('dupe')],
       properties: [
@@ -63,10 +68,15 @@ describe('POST /api/contacts/merge', () => {
     ];
     db = memorySupabase(tables, {
       merge_contact_conversations: () => null,
-      merge_contact_property_shares: (args) => {
-        mergeShares(args, tables.contacts[1].is_merged);
-        return null;
-      },
+      ...Object.fromEntries(
+        RECORD_MERGES.map((name) => [
+          name,
+          (args: Row) => {
+            mergeRecords(name, args, tables.contacts[1].is_merged);
+            return null;
+          },
+        ])
+      ),
     });
   });
 
@@ -88,7 +98,7 @@ describe('POST /api/contacts/merge', () => {
     });
   });
 
-  describe('[PRP-107] the duplicate’s listing shares', () => {
+  describe('[PRP-107] [PRP-108] the duplicate’s shares, listing answers and journey entries', () => {
     const merge = () =>
       POST(
         new Request('http://localhost/api/contacts/merge', {
@@ -99,20 +109,23 @@ describe('POST /api/contacts/merge', () => {
 
     it('move to the surviving contact before the duplicate is hidden', async () => {
       expect((await merge()).status).toBe(200);
-      expect(mergeShares).toHaveBeenCalledExactlyOnceWith(
-        {
-          p_account_id: 'account-1',
-          p_source_contact_id: 'dupe',
-          p_target_contact_id: 'keep',
-        },
-        false
+      expect(mergeRecords.mock.calls).toEqual(
+        RECORD_MERGES.map((name) => [
+          name,
+          {
+            p_account_id: 'account-1',
+            p_source_contact_id: 'dupe',
+            p_target_contact_id: 'keep',
+          },
+          false,
+        ])
       );
     });
 
-    it('stop the merge when they cannot be moved', async () => {
+    it.each(RECORD_MERGES)('stop the merge when %s fails', async (failing) => {
       const rpc = db.rpc;
       db.rpc = (async (name: string, args: Row) =>
-        name === 'merge_contact_property_shares'
+        name === failing
           ? { data: null, error: new Error('refused') }
           : rpc(name, args)) as typeof rpc;
       expect((await merge()).status).toBe(500);

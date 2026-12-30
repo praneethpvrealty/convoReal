@@ -1,4 +1,5 @@
--- Shares of contacts merged before the merge moved them.
+-- Shares, journey entries and listing answers of contacts merged before the
+-- merge moved them.
 DO $$
 DECLARE
   r RECORD;
@@ -21,12 +22,10 @@ BEGIN
       ON w.id = ch.next_id
      AND w.account_id = ch.account_id
      AND NOT w.is_merged
-    WHERE EXISTS (
-      SELECT 1 FROM property_shares s
-      WHERE s.account_id = ch.account_id AND s.contact_id = ch.alias_id
-    )
     ORDER BY ch.depth DESC
   LOOP
     PERFORM merge_contact_property_shares(r.account_id, r.alias_id, r.winner_id);
+    PERFORM merge_contact_listing_feedback(r.account_id, r.alias_id, r.winner_id);
+    PERFORM merge_contact_journey(r.account_id, r.alias_id, r.winner_id);
   END LOOP;
 END $$;

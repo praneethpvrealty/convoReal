@@ -4962,6 +4962,20 @@
               "case": "[PRP-107]"
             }
           ]
+        },
+        {
+          "id": "PRP-108",
+          "rule": "Merging two contacts hands the duplicate's listing answers and journey entries to the contact that is kept, through merge_contact_listing_feedback and merge_contact_journey, before the duplicate is hidden, so a listing the person turned down stays turned down. Where both answered on a listing one answer stands: the client's own word over an agent's mark, then the later of the two; an agent's mark stays the agent's and keeps its date. A journey entry moves with its notes, events and the deal it holds. Where both contacts are on the journey for one listing, the two entries become one at the further stage only when that opens, closes or restages no deal; entries that each hold a deal, or of which one is dropped and the other is not, are left as they are. No client notice is queued. A merge whose records cannot be moved stops with the duplicate still visible.",
+          "tests": [
+            {
+              "file": "src/app/api/contacts/merge/route.test.ts",
+              "case": "[PRP-108]"
+            },
+            {
+              "file": "src/lib/migrations/merge-property-shares.test.ts",
+              "case": "[PRP-108]"
+            }
+          ]
         }
       ]
     },
