@@ -2,7 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   keepPreviousData,
   useInfiniteQuery,
+  useMutation,
   useQuery,
+  useQueryClient,
 } from '@tanstack/react-query';
 import { Stack, router } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -18,6 +20,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
+import { showAppDialog } from '@/components/app-dialog';
 import { TourTarget } from '@/components/copilot-tour';
 import { EnterRow, PressScale } from '@/components/motion';
 import { PropertyViewersSheet } from '@/components/property-viewers-sheet';
@@ -49,11 +52,14 @@ import {
 } from '@shared/lib/pulse/enquiries';
 import {
   ENQUIRY_KIND_ICONS,
+  archiveOldPulseEnquiries,
   fetchPulseEnquiries,
   fetchGateFunnel,
   fetchPulseEnquiryCounts,
+  setPulseEnquiryArchived,
 } from '@/lib/pulse-enquiries';
 import {
+  PULSE_ENQUIRY_ARCHIVE_AFTER_DAYS,
   PULSE_ENQUIRY_COUNT_DAYS,
   PULSE_ENQUIRY_FILTERS,
   PULSE_ENQUIRY_KINDS,
@@ -61,6 +67,8 @@ import {
   describePulseEnquiry,
   filterPulseEnquiries,
   nextPulseEnquiryCursor,
+  pulseEnquiryArchiveOldPrompt,
+  pulseEnquiryArchivedText,
   pulseEnquiryIsHot,
   pulseEnquiryVisitor,
   type PulseEnquiryCursor,
@@ -139,7 +147,15 @@ export default function PulseScreen() {
   const accountId = useAuthStore((s) => s.profile?.account_id);
   const [filter, setFilter] = useState<FeedFilter>('all');
   const [view, setView] = useState<PulseView>('activity');
+  const canArchive = useAuthStore(
+    (s) =>
+      Boolean(s.profile) &&
+      s.profile?.account_role !== 'viewer' &&
+      !s.profile?.is_read_only
+  );
+  const queryClient = useQueryClient();
   const [enquiryFilter, setEnquiryFilter] = useState<PulseEnquiryFilter>('all');
+  const [enquiriesArchived, setEnquiriesArchived] = useState(false);
   const [expandedVisitors, setExpandedVisitors] = useState<Set<string>>(
     new Set()
   );
@@ -195,14 +211,62 @@ export default function PulseScreen() {
   });
   const enquiryKind = enquiryFilter === 'all' ? null : enquiryFilter;
   const enquiries = useInfiniteQuery({
-    queryKey: ['pulse-enquiries-pages', enquiryKind],
+    queryKey: ['pulse-enquiries-pages', enquiryKind, enquiriesArchived],
     enabled: Boolean(accountId) && view === 'enquiries',
     queryFn: ({ pageParam }) =>
-      fetchPulseEnquiries(accountId!, pageParam, enquiryKind),
+      fetchPulseEnquiries(
+        accountId!,
+        pageParam,
+        enquiryKind,
+        enquiriesArchived
+      ),
     initialPageParam: null as PulseEnquiryCursor | null,
     getNextPageParam: (last) => nextPulseEnquiryCursor(last) ?? undefined,
     retry: retryAnalyticsRequest,
   });
+  const refreshEnquiries = () =>
+    queryClient.invalidateQueries({ queryKey: ['pulse-enquiries-pages'] });
+  const archiveOne = useMutation({
+    mutationFn: ({
+      row,
+      archive,
+    }: {
+      row: PulseEnquiryRow;
+      archive: boolean;
+    }) => setPulseEnquiryArchived(accountId!, row, archive),
+    onSuccess: refreshEnquiries,
+    onError: () =>
+      showAppDialog({
+        title: 'Could not update the enquiry',
+        message: 'Check your connection and try again.',
+      }),
+  });
+  const archiveOld = useMutation({
+    mutationFn: () => archiveOldPulseEnquiries(accountId!, enquiryKind),
+    onSuccess: async (count) => {
+      await refreshEnquiries();
+      showAppDialog({ title: pulseEnquiryArchivedText(count) });
+    },
+    onError: () =>
+      showAppDialog({
+        title: 'Could not archive old enquiries',
+        message: 'Check your connection and try again.',
+      }),
+  });
+  const archiving = archiveOne.isPending || archiveOld.isPending;
+  const confirmArchiveOld = () =>
+    showAppDialog({
+      title: 'Archive old enquiries?',
+      message: pulseEnquiryArchiveOldPrompt(enquiryFilter),
+      actions: [
+        {
+          label: 'Archive',
+          variant: 'primary',
+          onPress: () => archiveOld.mutate(),
+        },
+        { label: 'Cancel', variant: 'muted', onPress: () => {} },
+      ],
+    });
   const enquiryRows = useMemo(
     () =>
       filterPulseEnquiries(enquiries.data?.pages.flat() ?? [], enquiryFilter),
@@ -372,9 +436,9 @@ export default function PulseScreen() {
                   ))}
                 </View>
                 <Text style={{ fontSize: 11.5, color: colors.textFaint }}>
-                  Last {PULSE_ENQUIRY_COUNT_DAYS} days. Form and portal
-                  enquiries reach the Inbox and Today as well; everything else
-                  is only here.
+                  Last {PULSE_ENQUIRY_COUNT_DAYS} days, archived ones included.
+                  Form and portal enquiries reach the Inbox and Today as well;
+                  everything else is only here.
                 </Text>
                 <SectionLabel
                   text="Popup funnel"
@@ -416,6 +480,42 @@ export default function PulseScreen() {
                     />
                   ))}
                 </View>
+                <View style={styles.filters}>
+                  <FilterChip
+                    label="Active"
+                    active={!enquiriesArchived}
+                    onPress={() => setEnquiriesArchived(false)}
+                  />
+                  <FilterChip
+                    label="Archived"
+                    active={enquiriesArchived}
+                    onPress={() => setEnquiriesArchived(true)}
+                  />
+                </View>
+                {canArchive && !enquiriesArchived ? (
+                  <Pressable
+                    onPress={confirmArchiveOld}
+                    disabled={archiving}
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    style={styles.archiveOld}
+                  >
+                    <Ionicons
+                      name="archive-outline"
+                      size={15}
+                      color={colors.primary}
+                    />
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        fontFamily: f.bold,
+                        color: colors.primary,
+                      }}
+                    >
+                      Archive older than {PULSE_ENQUIRY_ARCHIVE_AFTER_DAYS} days
+                    </Text>
+                  </Pressable>
+                ) : null}
               </>
             ) : view === 'shares' ? (
               <Text style={{ fontSize: 11.5, color: colors.textFaint }}>
@@ -625,12 +725,14 @@ export default function PulseScreen() {
               <EmptyState
                 icon="mail-open-outline"
                 title={
-                  (enquiries.data?.pages.flat().length ?? 0) === 0
-                    ? 'No enquiries or requests yet'
-                    : 'Nothing of this kind yet'
+                  enquiriesArchived
+                    ? 'Nothing archived here'
+                    : enquiryFilter === 'all'
+                      ? 'No enquiries or requests yet'
+                      : 'Nothing of this kind yet'
                 }
                 subtitle={
-                  (enquiries.data?.pages.flat().length ?? 0) === 0
+                  !enquiriesArchived && enquiryFilter === 'all'
                     ? 'Enquiries, exact-location and document requests, ratings, shortlists and WhatsApp taps from your showcase land here.'
                     : undefined
                 }
@@ -744,7 +846,20 @@ export default function PulseScreen() {
         renderItem={({ item, index }) => (
           <EnterRow index={index}>
             {'kind' in item ? (
-              <EnquiryRow row={item} />
+              <EnquiryRow
+                row={item}
+                archived={enquiriesArchived}
+                disabled={archiving}
+                onToggleArchive={
+                  canArchive
+                    ? () =>
+                        archiveOne.mutate({
+                          row: item,
+                          archive: !enquiriesArchived,
+                        })
+                    : undefined
+                }
+              />
             ) : 'opened_by_recipient' in item ? (
               <PulseSharedLinkCard row={item} />
             ) : (
@@ -1090,10 +1205,20 @@ function ContactCapsule({
   );
 }
 
-function EnquiryRow({ row }: { row: PulseEnquiryRow }) {
+function EnquiryRow({
+  row,
+  archived,
+  disabled,
+  onToggleArchive,
+}: {
+  row: PulseEnquiryRow;
+  archived: boolean;
+  disabled: boolean;
+  onToggleArchive?: () => void;
+}) {
   const { colors, fonts: f } = useTheme();
   const visitor = pulseEnquiryVisitor(row);
-  const hot = pulseEnquiryIsHot(row);
+  const hot = !archived && pulseEnquiryIsHot(row);
   const body = (
     <View
       style={[
@@ -1131,6 +1256,22 @@ function EnquiryRow({ row }: { row: PulseEnquiryRow }) {
           {formatTimeAgo(row.occurred_at)}
         </Text>
       </View>
+      {onToggleArchive ? (
+        <Pressable
+          onPress={onToggleArchive}
+          disabled={disabled}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel={`${archived ? 'Restore' : 'Archive'} enquiry from ${visitor.label}`}
+          style={{ opacity: disabled ? 0.5 : 1 }}
+        >
+          <Ionicons
+            name={archived ? 'arrow-undo-outline' : 'archive-outline'}
+            size={18}
+            color={colors.textMuted}
+          />
+        </Pressable>
+      ) : null}
     </View>
   );
   if (!row.contact_id) return body;
@@ -1331,6 +1472,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     padding: spacing.md,
     gap: 4,
+  },
+  archiveOld: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    paddingVertical: 4,
   },
   enquiryRow: {
     flexDirection: 'row',

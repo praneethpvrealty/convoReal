@@ -5428,12 +5428,12 @@ describe('[PLS-009] mobile Showcase Pulse enquiries view reads the shared rules'
   it('fetches through the shared module rather than a copied rule', () => {
     const fetcher = read('mobile/lib/pulse-enquiries.ts');
     expect(fetcher).toContain("from '@shared/lib/pulse/enquiries'");
-    expect(fetcher).toContain("rpc('pulse_enquiries'");
+    expect(fetcher).toContain("rpc('pulse_enquiry_feed'");
     expect(fetcher).toContain("rpc('pulse_enquiry_counts'");
     expect(fetcher).toContain('p_kind: kind');
     const web = read('src/lib/pulse/enquiries-queries.ts');
     expect(web).toContain('p_kind: kind');
-    expect(web).toContain("rpc('pulse_enquiries'");
+    expect(web).toContain("rpc('pulse_enquiry_feed'");
     expect(web).toContain("rpc('pulse_enquiry_counts'");
   });
 

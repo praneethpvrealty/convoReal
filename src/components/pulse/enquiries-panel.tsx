@@ -2,8 +2,16 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { toast } from 'sonner';
+import {
+  Archive,
+  ArchiveRestore,
   Bookmark,
   ChevronDown,
   FileText,
@@ -18,8 +26,10 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
+import { useCan } from '@/hooks/useCan';
 import { InfoHint } from '@/components/ui/info-hint';
 import {
+  PULSE_ENQUIRY_ARCHIVE_AFTER_DAYS,
   PULSE_ENQUIRY_COUNT_DAYS,
   PULSE_ENQUIRY_FILTERS,
   PULSE_ENQUIRY_KINDS,
@@ -27,11 +37,14 @@ import {
   describePulseEnquiry,
   filterPulseEnquiries,
   nextPulseEnquiryCursor,
+  pulseEnquiryArchiveOldPrompt,
+  pulseEnquiryArchivedText,
   pulseEnquiryIsHot,
   pulseEnquiryVisitor,
   type PulseEnquiryCursor,
   type PulseEnquiryFilter,
   type PulseEnquiryKind,
+  type PulseEnquiryRow,
 } from '@/lib/pulse/enquiries';
 import {
   GATE_FUNNEL_COLUMNS,
@@ -41,8 +54,10 @@ import {
 } from '@/lib/pulse/enquiries';
 import { loadGateFunnel } from '@/lib/pulse/enquiries-queries';
 import {
+  archiveOldPulseEnquiries,
   loadPulseEnquiries,
   loadPulseEnquiryCounts,
+  setPulseEnquiryArchived,
 } from '@/lib/pulse/enquiries-queries';
 import { formatDate } from '@/lib/format/date';
 
@@ -74,6 +89,9 @@ function timeAgo(iso: string) {
 export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
   const router = useRouter();
   const [filter, setFilter] = useState<PulseEnquiryFilter>('all');
+  const [archived, setArchived] = useState(false);
+  const canArchive = useCan('make-changes');
+  const queryClient = useQueryClient();
 
   const countsQuery = useQuery({
     queryKey: ['pulse-enquiry-counts', accountId],
@@ -87,13 +105,46 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
   });
   const kind = filter === 'all' ? null : filter;
   const rowsQuery = useInfiniteQuery({
-    queryKey: ['pulse-enquiries', accountId, kind],
+    queryKey: ['pulse-enquiries', accountId, kind, archived],
     queryFn: ({ pageParam }) =>
-      loadPulseEnquiries(createClient(), accountId, pageParam, kind),
+      loadPulseEnquiries(createClient(), accountId, pageParam, kind, archived),
     initialPageParam: null as PulseEnquiryCursor | null,
     getNextPageParam: (last) => nextPulseEnquiryCursor(last) ?? undefined,
     staleTime: 60_000,
   });
+
+  const refreshRows = () =>
+    queryClient.invalidateQueries({ queryKey: ['pulse-enquiries', accountId] });
+  const archiveOne = useMutation({
+    mutationFn: ({
+      row,
+      archive,
+    }: {
+      row: PulseEnquiryRow;
+      archive: boolean;
+    }) => setPulseEnquiryArchived(createClient(), accountId, row, archive),
+    onSuccess: async (_result, { row, archive }) => {
+      await refreshRows();
+      if (archive)
+        toast.success('Enquiry archived', {
+          action: {
+            label: 'Undo',
+            onClick: () => archiveOne.mutate({ row, archive: false }),
+          },
+        });
+      else toast.success('Enquiry restored');
+    },
+    onError: () => toast.error('Could not update the enquiry. Try again.'),
+  });
+  const archiveOld = useMutation({
+    mutationFn: () => archiveOldPulseEnquiries(createClient(), accountId, kind),
+    onSuccess: async (count) => {
+      await refreshRows();
+      toast.success(pulseEnquiryArchivedText(count));
+    },
+    onError: () => toast.error('Could not archive old enquiries. Try again.'),
+  });
+  const archiving = archiveOne.isPending || archiveOld.isPending;
 
   const rows = rowsQuery.data?.pages.flat() ?? [];
   const visible = filterPulseEnquiries(rows, filter);
@@ -128,8 +179,8 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
         ))}
       </div>
       <p className="text-[11px] text-slate-500">
-        Last {PULSE_ENQUIRY_COUNT_DAYS} days. Tap a tile to filter the list
-        below.
+        Last {PULSE_ENQUIRY_COUNT_DAYS} days, archived ones included. Tap a tile
+        to filter the list below.
       </p>
 
       <div
@@ -213,6 +264,41 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {[false, true].map((value) => (
+              <button
+                key={String(value)}
+                type="button"
+                aria-pressed={archived === value}
+                onClick={() => setArchived(value)}
+                className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition-all ${
+                  archived === value
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-white'
+                }`}
+              >
+                {value ? 'Archived' : 'Active'}
+              </button>
+            ))}
+          </div>
+          {canArchive && !archived && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={archiving}
+              onClick={() => {
+                if (window.confirm(pulseEnquiryArchiveOldPrompt(filter)))
+                  archiveOld.mutate();
+              }}
+              className="cursor-pointer text-xs font-bold text-slate-400 hover:text-white"
+            >
+              <Archive className="mr-1.5 size-3.5" />
+              Archive older than {PULSE_ENQUIRY_ARCHIVE_AFTER_DAYS} days
+            </Button>
+          )}
+        </div>
+
         {rowsQuery.isPending ? (
           <p className="py-10 text-center text-xs font-bold text-slate-500">
             Loading enquiries…
@@ -225,16 +311,18 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
           <div className="rounded-xl border border-dashed border-slate-800 py-16 text-center">
             <Inbox className="text-slate-650 mx-auto mb-3 size-8" />
             <p className="text-xs font-bold text-slate-500">
-              {rows.length === 0
-                ? 'No enquiries or requests from your showcase yet'
-                : 'Nothing of this kind yet'}
+              {archived
+                ? 'Nothing archived here'
+                : filter === 'all'
+                  ? 'No enquiries or requests from your showcase yet'
+                  : 'Nothing of this kind yet'}
             </p>
           </div>
         ) : (
           <ul className="max-h-[600px] space-y-2 overflow-y-auto pr-2">
             {visible.map((row) => {
               const visitor = pulseEnquiryVisitor(row);
-              const hot = pulseEnquiryIsHot(row);
+              const hot = !archived && pulseEnquiryIsHot(row);
               return (
                 <li
                   key={`${row.kind}:${row.id}`}
@@ -277,6 +365,25 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
                       {timeAgo(row.occurred_at)}
                     </p>
                   </div>
+                  {canArchive && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      disabled={archiving}
+                      aria-label={`${archived ? 'Restore' : 'Archive'} enquiry from ${visitor.label}`}
+                      title={archived ? 'Restore' : 'Archive'}
+                      onClick={() =>
+                        archiveOne.mutate({ row, archive: !archived })
+                      }
+                      className="shrink-0 cursor-pointer text-slate-400 hover:text-white"
+                    >
+                      {archived ? (
+                        <ArchiveRestore className="size-4" />
+                      ) : (
+                        <Archive className="size-4" />
+                      )}
+                    </Button>
+                  )}
                 </li>
               );
             })}

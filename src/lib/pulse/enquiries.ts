@@ -14,6 +14,10 @@ export const PULSE_ENQUIRY_COUNT_DAYS = 30;
  *  it is decided. */
 export const PULSE_ENQUIRY_FRESH_MS = 48 * 60 * 60 * 1000;
 
+/** The bulk action clears enquiries with no activity for this long. A
+ *  request still awaiting a decision is never cleared by it. */
+export const PULSE_ENQUIRY_ARCHIVE_AFTER_DAYS = 30;
+
 export type PulseEnquiryKind =
   | 'gate_lead'
   | 'enquiry'
@@ -245,6 +249,27 @@ export function nextPulseEnquiryCursor(
   if (rows.length < PULSE_ENQUIRY_PAGE_SIZE) return null;
   const last = rows[rows.length - 1];
   return last ? { before: last.occurred_at, beforeId: last.id } : null;
+}
+
+export function pulseEnquiryArchiveBefore(now: Date = new Date()): string {
+  return new Date(
+    now.getTime() - PULSE_ENQUIRY_ARCHIVE_AFTER_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
+}
+
+export function pulseEnquiryArchiveOldPrompt(
+  filter: PulseEnquiryFilter
+): string {
+  const what =
+    filter === 'all'
+      ? 'every enquiry and request'
+      : `everything under ${PULSE_ENQUIRY_KIND_LABELS[filter]}`;
+  return `Archive ${what} with no activity in the last ${PULSE_ENQUIRY_ARCHIVE_AFTER_DAYS} days? Requests still awaiting approval stay. This applies to your whole team, and you can restore each one from Archived.`;
+}
+
+export function pulseEnquiryArchivedText(count: number): string {
+  if (count === 0) return 'Nothing old enough to archive.';
+  return `${count} ${count === 1 ? 'enquiry' : 'enquiries'} archived.`;
 }
 
 export function pulseEnquiryCountsSince(now: Date = new Date()): string {
