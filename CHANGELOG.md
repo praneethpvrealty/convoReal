@@ -60,6 +60,10 @@ than a written entry. Newest first.
   you tap in the calendar springs into place. Nothing moves if your device asks for
   reduced motion.
 
+- **Shared document links have stronger passwords.** The suggested password now
+  has six digits, and a link takes 50 password attempts in all. After that it
+  stays closed and you send a new one.
+
 - **The send buttons on Share portal link are back in reach.** With a long invite
   the sheet ran past the bottom of the phone and would not scroll, so neither
   WhatsApp button could be tapped. The message now scrolls and the buttons stay
