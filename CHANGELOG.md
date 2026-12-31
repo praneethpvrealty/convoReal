@@ -26,6 +26,10 @@ than a written entry. Newest first.
   you tap in the calendar springs into place. Nothing moves if your device asks for
   reduced motion.
 
+- **Shared document links have stronger passwords.** The suggested password now
+  has six digits, and a link takes 50 password attempts in all. After that it
+  stays closed and you send a new one.
+
 - **The send buttons on Share portal link are back in reach.** With a long invite
   the sheet ran past the bottom of the phone and would not scroll, so neither
   WhatsApp button could be tapped. The message now scrolls and the buttons stay
@@ -33,9 +37,11 @@ than a written entry. Newest first.
   deal reason sheets are fixed the same way, and so are these windows on the web
   when the browser is short.
 
-- **Shared document links have stronger passwords.** The suggested password now
-  has six digits, and a link takes 50 password attempts in all. After that it
-  stays closed and you send a new one.
+- **Sign-ups opened from the mobile app no longer reach Meta.** The sign-up page
+  can carry ConvoReal's Meta Pixel to measure ads. It now stays off when the page
+  was opened from the app's login screen, directly or through the Help Centre, and
+  for a day afterwards in that browser. Visits from ads and the website are still
+  measured as before.
 
 #### 30 December 2026
 
