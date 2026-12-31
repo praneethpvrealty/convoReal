@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 31 December 2026
 
+- **Uploads show how far they have got.** Adding photos or documents to a listing
+  now fills a bar file by file, and a walkthrough video fills it as it sends. When
+  the upload finishes, a tick appears beside the number of files that went through,
+  and each new photo springs into the list. On web and mobile.
+
 - **Voice notes show a waveform.** A voice note in a chat now has a waveform that
   fills as it plays, on web and mobile. Click or tap anywhere on it to jump, and
   play it at 1.5× or 2×. The bars mark progress; they are drawn from the clip's
