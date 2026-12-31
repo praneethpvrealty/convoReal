@@ -23,6 +23,7 @@ import { describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 
 import { PLAN_CONFIG, PLAN_ORDER } from '@/lib/billing/plan-config';
+import { APP_VISIT_SOURCE } from '@/lib/auth/app-visit';
 import { CONTACT_LIST_COLUMNS } from '@/lib/contacts/list-columns';
 import {
   activeEntityQuery,
@@ -2841,7 +2842,7 @@ describe('new-user onboarding exists on both surfaces', () => {
     expect(mobileSource('app/(app)/(tabs)/more.tsx')).toContain(
       'openHelpCentre'
     );
-    expect(mobileSource('lib/help-centre.ts')).toContain('/help`');
+    expect(mobileSource('lib/help-centre.ts')).toContain('/help?');
   });
 
   it('[CPL-008] offers Helper commands with confirm cards on both surfaces', () => {
@@ -7716,7 +7717,17 @@ describe('[ACC-019] sign-up is reachable from the login screen on both surfaces'
     expect(mobileSource('components/web-signup-link.tsx')).toContain(
       'openWebSignup()'
     );
-    expect(mobileSource('lib/web-signup.ts')).toContain('/signup`');
+    expect(mobileSource('lib/web-signup.ts')).toContain('/signup?');
+  });
+
+  it('[ACC-016] tags both links out of the login screen so the sign-up pixel stays off', () => {
+    expect(mobileSource('lib/web-signup.ts')).toContain(
+      `/signup?utm_source=${APP_VISIT_SOURCE}&`
+    );
+    expect(mobileSource('lib/help-centre.ts')).toContain(
+      `/help?utm_source=${APP_VISIT_SOURCE}&`
+    );
+    expect(webSource('app/help/page.tsx')).toContain('<RememberAppVisit />');
   });
 
   it('[ACC-019] keeps the staff login from creating an account itself', () => {
