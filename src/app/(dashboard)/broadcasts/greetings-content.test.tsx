@@ -111,6 +111,24 @@ describe('a greeting asked for in Helper Live', () => {
     expect(generated).not.toHaveBeenCalled();
   });
 
+  it('[CPL-054] a composer already open and empty moves to the occasion asked for before composing', async () => {
+    const { again } = open();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'New Greeting' })
+    );
+    fireEvent.change(await screen.findByLabelText('Occasion'), {
+      target: { value: 'diwali' },
+    });
+    askGreetingCompose(ask('christmas', 'live-8'));
+    again();
+    await screen.findByDisplayValue('Wishing you a joyous 2027.');
+    expect(await occasion()).toBe('christmas');
+    expect(generated).toHaveBeenCalledTimes(1);
+    expect(generated).toHaveBeenCalledWith(
+      expect.objectContaining({ occasion: 'Christmas' })
+    );
+  });
+
   it('[CPL-054] keeps the greeting being worked on when another is asked for', async () => {
     askGreetingCompose(ask('diwali', 'live-3'));
     const { again } = open();

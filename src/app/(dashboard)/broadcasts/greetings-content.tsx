@@ -116,10 +116,17 @@ const STATUS_STYLES: Record<GreetingStatusTone, string> = {
   failed: 'bg-red-500/10 text-red-400 border-red-500/30',
 };
 
+/** A new object each time the composer is asked to start on an occasion. */
+interface ComposePreset {
+  occasionId: string | null;
+}
+
 export default function GreetingsContent() {
   const canManage = useCan('send-messages');
   const queryClient = useQueryClient();
-  const [composePreset, setComposePreset] = useState<string | null>(null);
+  const [composePreset, setComposePreset] = useState<ComposePreset>({
+    occasionId: null,
+  });
   const [composeOpen, setComposeOpen] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -138,8 +145,10 @@ export default function GreetingsContent() {
 
   if (ask !== seenAsk) {
     setSeenAsk(ask);
-    if (askedGreeting && ask && !composeOpen) {
-      setComposePreset(occasionById(askedGreeting)?.id ?? null);
+    if (askedGreeting && ask) {
+      setComposePreset({
+        occasionId: occasionById(askedGreeting)?.id ?? null,
+      });
       setComposeOpen(true);
     }
   }
@@ -197,7 +206,7 @@ export default function GreetingsContent() {
           canAct={canManage}
           gateReason="create greetings"
           onClick={() => {
-            setComposePreset(null);
+            setComposePreset({ occasionId: null });
             setComposeOpen(true);
           }}
         >
@@ -215,7 +224,7 @@ export default function GreetingsContent() {
                 key={occasion.id}
                 disabled={!canManage}
                 onClick={() => {
-                  setComposePreset(occasion.id);
+                  setComposePreset({ occasionId: occasion.id });
                   setComposeOpen(true);
                 }}
                 className="hover:border-primary/50 flex min-w-36 shrink-0 flex-col items-start gap-0.5 rounded-xl border border-slate-800 bg-slate-900/50 px-3.5 py-2.5 text-left transition-colors disabled:cursor-default"
@@ -353,7 +362,7 @@ export default function GreetingsContent() {
 
       <ComposeGreetingDialog
         open={composeOpen}
-        presetOccasionId={composePreset}
+        preset={composePreset}
         ask={ask}
         onOpenChange={handleComposeOpenChange}
       />
@@ -431,18 +440,18 @@ const DISCARD_GREETING_CHANGES =
 
 function ComposeGreetingDialog({
   open,
-  presetOccasionId,
+  preset,
   ask,
   onOpenChange,
 }: {
   open: boolean;
-  presetOccasionId: string | null;
+  preset: ComposePreset;
   ask: string | null;
   onOpenChange: (open: boolean) => void;
 }) {
   const queryClient = useQueryClient();
   const [occasionId, setOccasionId] = useState<string>(
-    presetOccasionId ?? OCCASIONS[0].id
+    preset.occasionId ?? OCCASIONS[0].id
   );
   const [customLabel, setCustomLabel] = useState('');
   const [tone, setTone] = useState<GreetingTone>('warm');
@@ -455,12 +464,7 @@ function ComposeGreetingDialog({
     'loading'
   );
   const [cardExpanded, setCardExpanded] = useState(false);
-  const [lastPreset, setLastPreset] = useState<string | null>(null);
-
-  if (open && presetOccasionId !== lastPreset) {
-    setLastPreset(presetOccasionId);
-    if (presetOccasionId) setOccasionId(presetOccasionId);
-  }
+  const [lastPreset, setLastPreset] = useState<ComposePreset | null>(null);
 
   const isCustom = occasionId === CUSTOM_OCCASION;
   const occasionLabel = isCustom
@@ -504,6 +508,13 @@ function ComposeGreetingDialog({
     onError: (err: Error) => toast.error(err.message),
   });
 
+  if (open && preset !== lastPreset) {
+    setLastPreset(preset);
+    if (preset.occasionId && !hasDraft && !generateMutation.isPending) {
+      setOccasionId(preset.occasionId);
+    }
+  }
+
   const reset = () => {
     runRef.current += 1;
     generateMutation.reset();
@@ -514,7 +525,6 @@ function ComposeGreetingDialog({
     setCardExpanded(false);
     setNotes('');
     setCustomLabel('');
-    setLastPreset(null);
   };
 
   const requestClose = () => {
