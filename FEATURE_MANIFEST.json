@@ -1359,6 +1359,20 @@
               "case": "[INB-073]"
             }
           ]
+        },
+        {
+          "id": "INB-074",
+          "rule": "The message box in a mobile chat has the full width of the screen to itself and grows with the text, on a row above the tools. Attach, Template, Properties and Suggest replies sit under it with Send, or the mic when the box is empty, at the right, so every one of them stays one tap away. The Helper Live button rests above both rows.",
+          "tests": [
+            {
+              "file": "mobile/lib/composer-layout.test.ts",
+              "case": "[INB-074]"
+            },
+            {
+              "file": "mobile/lib/copilot-live.test.ts",
+              "case": "[INB-074]"
+            }
+          ]
         }
       ]
     },
