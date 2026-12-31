@@ -21,8 +21,8 @@ than a written entry. Newest first.
 
 - **Password-reset links are no longer written to the server log.** When the
   reset email could not be sent, the log kept the person's email address and a
-  link that worked for an hour. A server with no email service now shows an error
-  instead of saying the email was sent.
+  link that worked for an hour. The page no longer says whether an address has an
+  account; if nothing arrives in a few minutes, check spam and try again.
 
 - **Pulse and enquiries now show who passed a listing on.** When someone opens
   the link you sent them and taps Share on a listing, the new link remembers

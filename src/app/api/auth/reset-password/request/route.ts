@@ -109,7 +109,6 @@ export async function POST(request: Request) {
         });
       }
       console.error('[reset-password] Reset email was not sent');
-      return NextResponse.json({ error: res.error }, { status: 500 });
     }
 
     return NextResponse.json({ success: true });

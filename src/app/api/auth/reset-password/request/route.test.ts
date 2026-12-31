@@ -73,12 +73,29 @@ describe('[ACC-046] POST /api/auth/reset-password/request', () => {
       vi.stubEnv('NODE_ENV', environment);
       sendTransactionalEmail.mockResolvedValue({ success: false, error });
 
-      const res = await request();
+      await request();
 
-      expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ error });
       expect(logged).toContain('Reset email was not sent');
       expectNothingSecretLogged();
+    }
+  );
+
+  it.each([
+    { success: true },
+    { success: false, error: 'Resend is down' },
+    { success: false, error: 'Email service not configured' },
+  ])(
+    'answers a known address like an unknown one when sending gives %j',
+    async (sent) => {
+      vi.stubEnv('NODE_ENV', 'production');
+      sendTransactionalEmail.mockResolvedValue(sent);
+
+      const known = await request();
+      const unknown = await request('nobody@example.com');
+
+      expect(sendTransactionalEmail).toHaveBeenCalledTimes(1);
+      expect(known.status).toBe(unknown.status);
+      expect(await known.text()).toBe(await unknown.text());
     }
   );
 
@@ -105,7 +122,7 @@ describe('[ACC-046] POST /api/auth/reset-password/request', () => {
     expect(logged).not.toContain(EMAIL);
   });
 
-  it('answers an unknown address like a known one and logs nothing', async () => {
+  it('sends and logs nothing for an unknown address', async () => {
     const res = await request('nobody@example.com');
     expect(await res.json()).toEqual({ success: true });
     expect(sendTransactionalEmail).not.toHaveBeenCalled();
