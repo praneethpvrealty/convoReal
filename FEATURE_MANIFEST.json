@@ -12887,6 +12887,24 @@
               "case": "[MOT-003]"
             }
           ]
+        },
+        {
+          "id": "MOT-004",
+          "rule": "A figure that changes rolls to its new value, and bars grow or shrink to theirs. The dashboard's four headline figures count up when they load and roll when a refresh changes them, as the mobile dashboard already does. Team analytics and lead sources keep the previous range on screen, dimmed, while the next range loads, so the tiles roll and the bars move to the new figures; the first load still shows the skeleton. A roll interrupted by another change continues from the figure on screen. Under reduced motion a figure and a bar go straight to the new value.",
+          "tests": [
+            {
+              "file": "src/components/ui/animated-counter.test.tsx",
+              "case": "[MOT-004]"
+            },
+            {
+              "file": "src/components/dashboard/metric-card.test.tsx",
+              "case": "[MOT-004]"
+            },
+            {
+              "file": "src/lib/interface-motion.test.ts",
+              "case": "[MOT-004]"
+            }
+          ]
         }
       ]
     }

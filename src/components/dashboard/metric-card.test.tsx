@@ -55,3 +55,24 @@ describe('MetricCard delta', () => {
     expect(renderDelta(0).className).toContain('text-slate-400');
   });
 });
+
+describe('[MOT-004] a figure rolls to its new value instead of jumping', () => {
+  it('prints a pre-formatted value as given', () => {
+    render(<MetricCard title="Metric" value="₹12.5L" icon={MessageSquare} />);
+    expect(screen.getByText('₹12.5L')).toBeTruthy();
+  });
+
+  it('counts a numeric value up from zero through its format', () => {
+    const { container } = render(
+      <MetricCard
+        title="Metric"
+        value={1250}
+        format={(amount) => `₹${amount}`}
+        icon={MessageSquare}
+      />
+    );
+    expect(container.querySelector('.tabular-nums span')?.textContent).toBe(
+      '₹0'
+    );
+  });
+});

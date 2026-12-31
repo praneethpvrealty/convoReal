@@ -1,54 +1,66 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+
+import { cn } from '@/lib/utils';
 
 interface AnimatedCounterProps {
   value: number;
   duration?: number;
   className?: string;
+  format?: (value: number) => string;
+  fromZero?: boolean;
+}
+
+export function formatCount(value: number): string {
+  return value.toLocaleString();
+}
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
 }
 
 export function AnimatedCounter({
   value,
   duration = 1000,
   className,
+  format,
+  fromZero = false,
 }: AnimatedCounterProps) {
-  const [displayValue, setDisplayValue] = useState(value);
-  const previousValueRef = useRef(value);
+  const [displayValue, setDisplayValue] = useState(fromZero ? 0 : value);
+  const shownRef = useRef(displayValue);
 
   useEffect(() => {
-    const startValue = previousValueRef.current;
-    const targetValue = value;
-    if (startValue === targetValue) {
-      return;
-    }
+    const startValue = shownRef.current;
+    if (startValue === value) return;
 
+    const span = prefersReducedMotion() ? 0 : duration;
     const startTime = performance.now();
-    let animationFrameId: number;
+    let frame = 0;
 
-    const updateCounter = (currentTime: number) => {
-      const elapsedTime = currentTime - startTime;
-      if (elapsedTime >= duration) {
-        setDisplayValue(targetValue);
-        previousValueRef.current = targetValue;
-      } else {
-        const progress = elapsedTime / duration;
-        // Ease out cubic for a smoother finish
-        const easeProgress = 1 - Math.pow(1 - progress, 3);
-        const nextValue = Math.round(
-          startValue + (targetValue - startValue) * easeProgress
-        );
-        setDisplayValue(nextValue);
-        animationFrameId = requestAnimationFrame(updateCounter);
-      }
+    const tick = (now: number) => {
+      const progress = span > 0 ? Math.min(1, (now - startTime) / span) : 1;
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const next =
+        progress >= 1
+          ? value
+          : Math.round(startValue + (value - startValue) * eased);
+      shownRef.current = next;
+      setDisplayValue(next);
+      if (progress < 1) frame = requestAnimationFrame(tick);
     };
 
-    animationFrameId = requestAnimationFrame(updateCounter);
-
-    return () => {
-      cancelAnimationFrame(animationFrameId);
-    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
   }, [value, duration]);
 
-  return <span className={className}>{displayValue}</span>;
+  return (
+    <span className={cn('tabular-nums', className)}>
+      {format ? format(displayValue) : displayValue}
+    </span>
+  );
 }
