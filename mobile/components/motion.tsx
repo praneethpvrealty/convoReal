@@ -105,6 +105,35 @@ export function EnterRow({
 }
 
 /**
+ * A selection landing: the content springs up to size on mount. Mount it
+ * only while selected, so moving the selection plays it on the new spot.
+ */
+export function PopIn({
+  children,
+  style,
+}: {
+  children?: React.ReactNode;
+  style?: ViewStyle | ViewStyle[];
+}) {
+  const scale = useSharedValue(0.6);
+
+  useEffect(() => {
+    scale.value = withSpring(1, { damping: 14, stiffness: 220 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const animated = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View style={[StyleSheet.flatten(style), animated]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/**
  * One expanding-fading ring of the pulse. Rings restart from 0 each
  * loop; the second ring's initial delay offsets its phase so the
  * pulse reads as a continuous heartbeat.

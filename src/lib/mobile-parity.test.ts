@@ -949,6 +949,42 @@ describe('the showcase share sheet scrolls inside the sheet', () => {
   });
 });
 
+describe('a sheet or dialog taller than the screen scrolls to its buttons', () => {
+  it.each([
+    ['portal-invite-sheet', 'portal-invite-business-send'],
+    ['portfolio-invite-sheet', 'portfolio-invite-business-send'],
+    ['property-interest-follow-up-sheet', 'property-interest-engine-follow-up'],
+    ['additional-requirement-sheet', 'additional-requirement-save'],
+    ['lost-reason-sheet', 'label="Mark lost"'],
+  ])(
+    '[UIX-061] %s scrolls its text and pins its buttons below it',
+    (name, button) => {
+      const sheet = mobileSource(`components/${name}.tsx`);
+      const scrollStart = sheet.search(
+        /<ScrollView\s+style=\{sheetScrollArea\}/
+      );
+      const scrollEnd = sheet.indexOf('</ScrollView>');
+      expect(scrollStart).toBeGreaterThan(-1);
+      expect(scrollEnd).toBeGreaterThan(scrollStart);
+      expect(sheet.indexOf(button)).toBeGreaterThan(scrollEnd);
+    }
+  );
+
+  it.each([
+    'contacts/portal-invite-dialog',
+    'contacts/portfolio-invite-dialog',
+    'contacts/property-interest-follow-up-dialog',
+    'contacts/additional-requirement-dialog',
+    'pipelines/lost-reason-dialog',
+  ])('[UIX-061] %s stays inside a short browser window', (name) => {
+    const dialog = webSource(`components/${name}.tsx`);
+    const content = dialog.match(/<DialogContent className="([^"]*)"/)?.[1];
+    expect(content?.split(' ')).toEqual(
+      expect.arrayContaining(['max-h-[90vh]', 'overflow-y-auto'])
+    );
+  });
+});
+
 describe('Google locality picks run the same nearby search on both surfaces', () => {
   it('[PRP-003] makes the suggestion row geographic and keeps exact areas explicit', () => {
     const mobileScreen = mobileSource('app/(app)/(tabs)/properties.tsx');
