@@ -182,6 +182,7 @@ on:
       - 'src/lib/contacts/greeting-name.ts'
       - 'src/lib/conversations/inbox-filters.ts'
       - 'src/lib/conversations/customer-session.ts'
+      - 'src/lib/conversations/voice-waveform.ts'
   workflow_dispatch:
     inputs:
       channel:

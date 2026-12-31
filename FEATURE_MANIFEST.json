@@ -12870,6 +12870,60 @@
               "case": "[MOT-001]"
             }
           ]
+        },
+        {
+          "id": "MOT-002",
+          "rule": "A voice note in a chat shows a waveform that fills as it plays, on web and mobile. WhatsApp sends no amplitude data, so voiceWaveform in src/lib/conversations/voice-waveform.ts draws the bars from the clip's address: one clip always shows the same bars and it marks progress rather than picturing the sound. On both surfaces the bars seek (a click or arrow keys on web, a tap or the screen reader's adjust gesture on mobile, five seconds a step) and a button steps the playback speed through 1, 1.5 and 2 times; the speed list and the seek bounds live in that one module. A clip that cannot be loaded, including one that failed on web before the page was interactive, says Audio unavailable. A clip of unknown length plays without filling and ignores a seek.",
+          "tests": [
+            {
+              "file": "src/lib/conversations/voice-waveform.test.ts",
+              "case": "[MOT-002]"
+            },
+            {
+              "file": "src/components/inbox/voice-note.test.tsx",
+              "case": "[MOT-002]"
+            },
+            {
+              "file": "src/lib/interface-motion.test.ts",
+              "case": "[MOT-002]"
+            }
+          ]
+        },
+        {
+          "id": "MOT-003",
+          "rule": "Uploading listing media shows how far it has got and ends on a tick, on web and mobile. A batch of photos fills a bar one file at a time (Uploading 2 of 5), as does a batch of documents on the web form, and a walkthrough video fills it by the percentage sent. When the upload ends a tick springs in and clears after a moment: beside the count of files that landed on web, on the add tile for mobile photos, and on the Add file button for a mobile document, which uploads one file at a time and so has no bar. The mobile walkthrough ends on the confirmation dialog it already showed. An upload where nothing landed shows no tick, only the failure message; on mobile a photo batch with any failure shows its retry dialog in place of the tick. A photo that has just uploaded springs into the list; photos already on the listing do not move. Reduced motion keeps the bar, the count and the tick and drops the spring.",
+          "tests": [
+            {
+              "file": "src/components/ui/upload-progress.test.tsx",
+              "case": "[MOT-003]"
+            },
+            {
+              "file": "src/components/inventory/property-form/media-section.test.tsx",
+              "case": "[MOT-003]"
+            },
+            {
+              "file": "src/lib/interface-motion.test.ts",
+              "case": "[MOT-003]"
+            }
+          ]
+        },
+        {
+          "id": "MOT-004",
+          "rule": "A figure that changes rolls to its new value, and bars grow or shrink to theirs. The dashboard's four headline figures count up when they load and roll when a refresh changes them, as the mobile dashboard already does. Team analytics and lead sources keep the previous range on screen, dimmed, while the next range loads, so the tiles roll and the bars move to the new figures; the first load still shows the skeleton. A roll interrupted by another change continues from the figure on screen. Under reduced motion a figure and a bar go straight to the new value.",
+          "tests": [
+            {
+              "file": "src/components/ui/animated-counter.test.tsx",
+              "case": "[MOT-004]"
+            },
+            {
+              "file": "src/components/dashboard/metric-card.test.tsx",
+              "case": "[MOT-004]"
+            },
+            {
+              "file": "src/lib/interface-motion.test.ts",
+              "case": "[MOT-004]"
+            }
+          ]
         }
       ]
     }

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -14,6 +14,15 @@ import { haptic } from '@/lib/haptics';
 import { mediaSource } from '@/lib/media-source';
 import { useTheme } from '@/lib/theme';
 import { mediaFileMissing, useMediaFile } from '@/lib/use-media-file';
+import {
+  VOICE_SEEK_STEP_SECONDS,
+  nextVoiceSpeed,
+  playedBars,
+  voiceProgress,
+  voiceSeekTarget,
+  voiceWaveform,
+  type VoiceSpeed,
+} from '@shared/lib/conversations/voice-waveform';
 
 /**
  * A playable voice note or audio clip.
@@ -78,6 +87,7 @@ export function AudioBubble({
     <AudioPlayerRow
       key={proxied.dataUpdatedAt}
       source={source}
+      seed={mediaUrl}
       accent={accent}
       meta={meta}
       bold={f.semibold}
@@ -90,24 +100,29 @@ export function AudioBubble({
  *  source — expo-audio has no notion of "not yet". */
 function AudioPlayerRow({
   source,
+  seed,
   accent,
   meta,
   bold,
   ensurePlayable,
 }: {
   source: { uri: string };
+  seed: string;
   accent: string;
   meta: string;
   bold: string;
   ensurePlayable: () => boolean;
 }) {
-  const player = useAudioPlayer(source);
+  const player = useAudioPlayer(source, { updateInterval: 150 });
   const status = useAudioPlayerStatus(player);
+  const bars = useMemo(() => voiceWaveform(seed), [seed]);
+  const [speed, setSpeed] = useState<VoiceSpeed>(1);
+  const [waveWidth, setWaveWidth] = useState(0);
 
   const playing = status.playing;
   const durationMs = (status.duration ?? 0) * 1000;
   const positionMs = (status.currentTime ?? 0) * 1000;
-  const progress = durationMs > 0 ? Math.min(1, positionMs / durationMs) : 0;
+  const played = playedBars(voiceProgress(positionMs, durationMs), bars.length);
 
   function toggle() {
     haptic.tap();
@@ -127,37 +142,93 @@ function AudioPlayerRow({
     player.play();
   }
 
+  function seek(seconds: number) {
+    if (durationMs <= 0 || !ensurePlayable()) return;
+    haptic.tap();
+    void player.seekTo(voiceSeekTarget(seconds, durationMs / 1000));
+  }
+
+  function cycleSpeed() {
+    const next = nextVoiceSpeed(speed);
+    haptic.tap();
+    setSpeed(next);
+    player.setPlaybackRate(next);
+  }
+
   return (
-    <Pressable
-      onPress={toggle}
-      style={styles.row}
-      accessibilityRole="button"
-      accessibilityLabel={playing ? 'Pause voice note' : 'Play voice note'}
-    >
-      <Ionicons
-        name={playing ? 'pause-circle' : 'play-circle'}
-        size={30}
-        color={accent}
-      />
+    <View style={styles.row}>
+      <Pressable
+        onPress={toggle}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={playing ? 'Pause voice note' : 'Play voice note'}
+      >
+        <Ionicons
+          name={playing ? 'pause-circle' : 'play-circle'}
+          size={30}
+          color={accent}
+        />
+      </Pressable>
       <View style={{ flex: 1, gap: 5 }}>
-        <View style={[styles.track, { backgroundColor: meta }]}>
-          <View
-            style={[
-              styles.fill,
-              {
-                backgroundColor: accent,
-                width: `${Math.round(progress * 100)}%`,
-              },
-            ]}
-          />
+        <Pressable
+          onLayout={(event) => setWaveWidth(event.nativeEvent.layout.width)}
+          onPress={(event) => {
+            if (waveWidth <= 0) return;
+            seek(
+              (event.nativeEvent.locationX / waveWidth) * (durationMs / 1000)
+            );
+          }}
+          hitSlop={{ top: 8, bottom: 4 }}
+          accessibilityRole="adjustable"
+          accessibilityLabel="Voice note position"
+          accessibilityValue={{
+            text: `${formatDuration(positionMs)} of ${formatDuration(durationMs)}`,
+          }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={(event) => {
+            const step =
+              event.nativeEvent.actionName === 'increment'
+                ? VOICE_SEEK_STEP_SECONDS
+                : -VOICE_SEEK_STEP_SECONDS;
+            seek(positionMs / 1000 + step);
+          }}
+        >
+          <View pointerEvents="none" style={styles.wave}>
+            {bars.map((height, index) => (
+              <View
+                key={index}
+                style={[
+                  styles.bar,
+                  { height: Math.max(3, Math.round(height * WAVE_HEIGHT)) },
+                  index < played
+                    ? { backgroundColor: accent }
+                    : { backgroundColor: meta, opacity: 0.45 },
+                ]}
+              />
+            ))}
+          </View>
+        </Pressable>
+        <View style={styles.footer}>
+          <Text style={{ fontSize: 10.5, fontFamily: bold, color: meta }}>
+            {formatDuration(positionMs > 0 ? positionMs : durationMs)}
+          </Text>
+          <Pressable
+            onPress={cycleSpeed}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={`Playback speed ${speed}×`}
+          >
+            <Text style={{ fontSize: 10.5, fontFamily: bold, color: meta }}>
+              {speed}×
+            </Text>
+          </Pressable>
         </View>
-        <Text style={{ fontSize: 10.5, fontFamily: bold, color: meta }}>
-          {formatDuration(positionMs > 0 ? positionMs : durationMs)}
-        </Text>
       </View>
-    </Pressable>
+    </View>
   );
 }
+
+const WAVE_HEIGHT = 22;
 
 const styles = StyleSheet.create({
   row: {
@@ -167,14 +238,19 @@ const styles = StyleSheet.create({
     minWidth: 190,
     paddingVertical: 2,
   },
-  track: {
-    height: 3,
-    borderRadius: 2,
-    opacity: 0.45,
-    overflow: 'hidden',
+  wave: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    height: WAVE_HEIGHT,
   },
-  fill: {
-    height: 3,
-    borderRadius: 2,
+  bar: {
+    flex: 1,
+    borderRadius: 1.5,
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
 });
