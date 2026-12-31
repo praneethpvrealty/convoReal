@@ -12091,6 +12091,16 @@
               "case": "[UIX-059]"
             }
           ]
+        },
+        {
+          "id": "UIX-061",
+          "rule": "A sheet or dialog whose text can outgrow the screen scrolls that text and never loses its buttons. On mobile the Share portal link, Portfolio invite, Check latest interest, Add a brief and lost-reason sheets scroll their text in a sheetScrollArea ScrollView and pin their buttons and any error below it, so a long message or an open keyboard cannot push them off the screen. The matching web dialogs are capped at 90% of the window height and scroll, and a long link wraps inside the invite dialogs instead of widening them.",
+          "tests": [
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[UIX-061]"
+            }
+          ]
         }
       ]
     },
