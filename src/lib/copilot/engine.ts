@@ -8,6 +8,11 @@ import {
 } from './intent';
 import { buildCopilotSystemPrompt, isAllowedRoute } from './knowledge';
 import {
+  buildGreetingAnswer,
+  GREETING_VIEW_ONLY,
+  readGreetingRequest,
+} from './greeting-request';
+import {
   parseCoverage,
   webUrlFor,
   type CopilotPlatform,
@@ -313,6 +318,15 @@ export async function answerQuestion(
                   : 'convoreal:///properties',
               },
             ],
+        ...(mobile ? { coverage: 'full' as const } : {}),
+      };
+    }
+    const greeting = readGreetingRequest(message, req.entities);
+    if (greeting) {
+      return {
+        ...(req.canExecuteActions === false
+          ? { reply: GREETING_VIEW_ONLY }
+          : buildGreetingAnswer(greeting, new Date())),
         ...(mobile ? { coverage: 'full' as const } : {}),
       };
     }

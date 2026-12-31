@@ -208,6 +208,7 @@ jobs:
               - 'src/lib/broadcasts/audience-warnings.ts'
               - 'src/lib/broadcasts/recount.ts'
               - 'src/lib/greetings/delivery.ts'
+              - 'src/lib/greetings/live-compose.ts'
               - 'src/lib/broadcasts/csv-audience.ts'
               - 'src/lib/broadcasts/carrier-template.ts'
               - 'src/lib/broadcasts/prefill.ts'

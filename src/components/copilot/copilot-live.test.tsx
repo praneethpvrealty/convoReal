@@ -17,6 +17,7 @@ import {
   clearBroadcastPrefill,
   pendingBroadcastPrefill,
 } from '@/lib/broadcasts/prefill';
+import { takeGreetingCompose } from '@/lib/greetings/live-compose';
 
 const push = vi.fn();
 const stopLive = vi.fn();
@@ -988,6 +989,31 @@ describe('CopilotLive', () => {
       expect(document.querySelector('.fixed.bottom-5.z-40')).not.toBeNull()
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('[CPL-054] opens Greetings and hands over the ask, so the card starts composing there', async () => {
+    const navigateTo =
+      '/broadcasts?tab=greetings&greeting=new_year&copilotAction=live-7';
+    respondWith([
+      {
+        type: 'result',
+        result: {
+          title: 'New Year greeting card',
+          summary: 'I opened Greetings.',
+          groups: [],
+          notes: [],
+          share: { navigateTo, screen: 'Greetings', compose: true },
+        },
+      },
+      { type: 'done' },
+    ]);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('Create a New Year card for my clients');
+    await waitFor(() => expect(push).toHaveBeenLastCalledWith(navigateTo), {
+      timeout: 4000,
+    });
+    expect(takeGreetingCompose('live-7')).toBe(true);
   });
 
   it('[CPL-037] Share sends the listings with their links, fetched when Share is pressed', async () => {

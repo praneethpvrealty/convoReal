@@ -64,6 +64,7 @@ import {
 import { shareOrCopyText } from '@/lib/inventory/share-or-copy';
 import {
   liveResultToText,
+  liveShareScreen,
   LIVE_MAX_MESSAGE_CHARS,
   type LiveEvent,
   type LivePicked,
@@ -71,6 +72,7 @@ import {
 } from '@/lib/copilot/live/protocol';
 import { formatDateTime } from '@/lib/format/date';
 import { offerBroadcastPrefill } from '@/lib/broadcasts/prefill';
+import { askGreetingCompose } from '@/lib/greetings/live-compose';
 import {
   LIVE_HISTORY_CLEAR,
   LIVE_HISTORY_CLEAR_ASK,
@@ -301,11 +303,13 @@ export function CopilotLive() {
         });
         setCopied(false);
         setFollowing(false);
-        if (event.result.share) {
-          setCaption('Opening Share');
+        const share = event.result.share;
+        if (share) {
+          setCaption(`Opening ${liveShareScreen(share)}`);
           setShown(null);
           setAside(true);
-          router.push(event.result.share.navigateTo);
+          if (share.compose) askGreetingCompose(share.navigateTo);
+          router.push(share.navigateTo);
           await wait(PAGE_SETTLE_MS);
         } else {
           setShown(0);
@@ -1094,7 +1098,7 @@ export function CopilotLive() {
                   className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90"
                 >
                   <Share2 className="h-3.5 w-3.5" />
-                  Open Share
+                  Open {liveShareScreen(result.share)}
                 </button>
               )}
               {result.invoice && (

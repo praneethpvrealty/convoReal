@@ -1439,3 +1439,70 @@ describe('a brokerage invoice in Helper Live', () => {
     expect(resultOf(events).title).toBe(LIVE_CHOICE_RECENT);
   });
 });
+
+describe('greeting cards', () => {
+  const ASK =
+    'Can you create a New Year Happy New Year card which we need to send it to my clients? This has to be from our Aryavarta Aryavarta Realty banner.';
+
+  it('[CPL-054] opens Greetings and starts composing, without asking the model', async () => {
+    const { events, input, model } = setup([], {
+      message: ASK,
+      now: new Date('2026-12-31T07:07:00Z'),
+    });
+    await runLiveTurn(input);
+    expect(model).not.toHaveBeenCalled();
+    expect(input.helper).not.toHaveBeenCalled();
+    expect(events.map(({ type }) => type)).toEqual(['task', 'result', 'done']);
+    const result = resultOf(events);
+    expect(result.share).toMatchObject({ screen: 'Greetings', compose: true });
+    expect(result.share?.navigateTo).toMatch(
+      /^\/broadcasts\?tab=greetings&greeting=new_year&copilotAction=live-/
+    );
+    expect(result.summary).toContain('10 credits');
+    expect(result.notes).toEqual(['Nothing is sent until you press Send.']);
+  });
+
+  it('[CPL-054] understands the ask in another language through the model', async () => {
+    const { events, input } = setup(
+      [
+        '{"task": "Diwali card", "greeting": {"occasion": "diwali", "create": true}}',
+      ],
+      { message: 'मेरे ग्राहकों के लिए दिवाली का कार्ड बनाओ' }
+    );
+    await runLiveTurn(input);
+    expect(resultOf(events)).toMatchObject({
+      title: 'Diwali greeting card',
+      share: { screen: 'Greetings', compose: true },
+    });
+  });
+
+  it('[CPL-054] opens the composer without spending once records were read', async () => {
+    const { events, input } = setup(
+      [
+        '{"task": "Card", "calls": [{"tool": "find_records", "args": {"entity": "contacts"}}]}',
+        '{"task": "Card", "greeting": {"occasion": "diwali", "create": true}}',
+      ],
+      { message: 'दिवाली का कार्ड बनाओ' }
+    );
+    await runLiveTurn(input);
+    expect(resultOf(events).share).toMatchObject({ screen: 'Greetings' });
+    expect(resultOf(events).share).not.toHaveProperty('compose');
+  });
+
+  it('[CPL-054] tells a view-only member why it cannot', async () => {
+    const { events, input } = setup([], { message: ASK, readOnly: true });
+    await runLiveTurn(input);
+    expect(resultOf(events).text).toContain('view-only access');
+    expect(resultOf(events).share).toBeUndefined();
+  });
+
+  it('[CPL-054] tells the model which occasions the app knows', () => {
+    const prompt = buildLiveSystemPrompt({
+      pathname: '/dashboard',
+      languageName: 'English',
+      now: new Date('2026-12-31T07:07:00Z'),
+    });
+    expect(prompt).toContain('"greeting": {"occasion": "new_year"');
+    expect(prompt).toContain('makar_sankranti');
+  });
+});

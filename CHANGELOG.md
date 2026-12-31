@@ -19,6 +19,16 @@ than a written entry. Newest first.
 
 #### 31 December 2026
 
+- **Ask Helper Live for a greeting card.** Say "Create a New Year card for my
+  clients" and Live opens Greetings, starts composing by itself and shows the
+  message and card, for the usual 10 credits. You still choose who gets it and press
+  Send. It knows every occasion in Greetings and works in the languages Live
+  understands. The Helper chat gives a link to the same place. On web and mobile.
+
+- **Greeting cards carry your own banner.** The brand card from Settings → Showcase
+  now sits under the festive artwork, or your agency's name when you have not added
+  one. New Year cards and messages name the year being welcomed.
+
 - **Match Radar folds extra targets into a stack you can open.** A card with more
   than six matching targets now shows the rest as a small stack of initials with a
   count. Tap or click it and they open as rows, one after another; Show fewer folds

@@ -477,6 +477,24 @@ export const CHUNKS: KnowledgeChunk[] = [
 
   // ---- howtos (tasks without a guided tour) -------------------
   {
+    id: 'broadcasts.greetings',
+    route: '/broadcasts?tab=greetings',
+    title: 'Festival greeting cards',
+    kind: 'howto',
+    body: 'Open Broadcasts → Greetings and choose the occasion, such as New Year or Diwali. Compose with AI writes the wishes and designs a card with your own brand banner, for 10 credits. Save it, then choose which clients get it. In Helper Live, say “Create a New Year card for my clients” and it starts by itself.',
+    keywords: [
+      'greeting card',
+      'festive card',
+      'wishes',
+      'new year card',
+      'christmas',
+      'pongal',
+      'banner',
+      'poster',
+      'shubhkamnayein',
+    ],
+  },
+  {
     id: 'deals.convert-journey',
     title: 'Turn a journey into a transaction',
     kind: 'howto',
