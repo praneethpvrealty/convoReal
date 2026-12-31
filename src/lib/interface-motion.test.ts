@@ -175,3 +175,59 @@ describe('[MOT-004] a figure rolls to its new value instead of jumping', () => {
     expect(chart).toContain('animationDuration={450}');
   });
 });
+
+describe('[MOT-005] a stack of people opens into the full list on both surfaces', () => {
+  it('folds Match Radar targets past the shared preview count into the stack', () => {
+    const webRadar = web('app/(dashboard)/radar/radar-content.tsx');
+    const mobileRadar = mobile('app/(app)/radar.tsx');
+    for (const source of [webRadar, mobileRadar]) {
+      expect(source).toContain('MATCH_TARGET_PREVIEW_COUNT');
+      expect(source).toContain('stackSplit(');
+      expect(source).toContain('<AvatarStack');
+      expect(source).toContain('people={stackedTargets}');
+      expect(source).toContain('label={`Show all ${displayTargets.length}`}');
+      expect(source).toContain('Show fewer');
+      expect(source).toContain('stackRevealDelay(');
+    }
+    expect(webRadar).not.toContain('TARGET_PREVIEW_COUNT = ');
+    expect(mobileRadar).not.toContain('TARGET_PREVIEW_COUNT = ');
+  });
+
+  it('opens the list when a contact is added by hand', () => {
+    expect(web('app/(dashboard)/radar/radar-content.tsx')).toContain(
+      'if (contacts.length > (manualContacts[event.id] ?? []).length) {'
+    );
+    expect(mobile('app/(app)/radar.tsx')).toContain(
+      'if (contacts.length > previous.length) setExpanded(evt.id, true);'
+    );
+  });
+
+  it('draws both stacks from the shared arithmetic and names them by their label', () => {
+    const webStack = web('components/ui/avatar-stack.tsx');
+    const mobileStack = mobile('components/avatar-stack.tsx');
+    for (const source of [webStack, mobileStack]) {
+      expect(source).toContain('peopleStack(people, faces)');
+      expect(source).toContain('personInitials(person.name)');
+      expect(source).toContain('+{stack.extra}');
+    }
+    expect(webStack).toContain('aria-hidden="true"');
+    expect(webStack).toContain('aria-expanded={false}');
+    expect(mobileStack).toContain('accessibilityLabel={label}');
+    expect(mobileStack).toContain('accessibilityState={{ expanded: false }}');
+    expect(mobileStack).toContain(
+      'importantForAccessibility="no-hide-descendants"'
+    );
+  });
+
+  it('springs revealed rows in and stills them under reduced motion', () => {
+    expect(web('app/(dashboard)/radar/radar-content.tsx')).toContain(
+      "'animate-pop-in motion-reduce:animate-none'"
+    );
+    const motion = mobile('components/motion.tsx');
+    expect(motion).toContain('export function RevealRow({');
+    // Reanimated's springs follow the system reduced-motion setting unless
+    // told otherwise, so the helper must not opt out of it.
+    expect(motion).not.toContain('ReduceMotion.Never');
+    expect(mobile('app/(app)/radar.tsx')).toContain('<RevealRow');
+  });
+});

@@ -12924,6 +12924,28 @@
               "case": "[MOT-004]"
             }
           ]
+        },
+        {
+          "id": "MOT-005",
+          "rule": "A list of people that holds some back shows them as a stack: up to four overlapping initials and a +N for the rest, drawn as one button named for what it does. On a Match Radar card the targets past the first six fold into that stack on web and on mobile; pressing it opens them as rows that spring in one after another, and Show fewer folds them back. Adding a contact by hand opens the list, so the new row is never left inside the stack. The stack never changes which targets are selected. Initials come from the letters of a name, never its digits. Under reduced motion the rows appear at once and the faces do not move.",
+          "tests": [
+            {
+              "file": "src/lib/people-stack.test.ts",
+              "case": "[MOT-005]"
+            },
+            {
+              "file": "src/components/ui/avatar-stack.test.tsx",
+              "case": "[MOT-005]"
+            },
+            {
+              "file": "src/app/(dashboard)/radar/radar-content.test.tsx",
+              "case": "[MOT-005]"
+            },
+            {
+              "file": "src/lib/interface-motion.test.ts",
+              "case": "[MOT-005]"
+            }
+          ]
         }
       ]
     }
