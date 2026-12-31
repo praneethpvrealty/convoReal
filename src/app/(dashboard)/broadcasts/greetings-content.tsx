@@ -3,6 +3,7 @@
 import { QuickAddContact } from '@/components/contacts/quick-add-contact';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { recountOutcome } from '@/lib/broadcasts/recount';
@@ -24,6 +25,7 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useCan } from '@/hooks/useCan';
+import { replaceUrl } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 import { AI_FEATURE_COSTS } from '@/lib/credits/types';
 import {
@@ -34,8 +36,14 @@ import {
 import {
   OCCASIONS,
   daysUntil,
+  occasionById,
   upcomingOccasions,
 } from '@/lib/greetings/occasions';
+import {
+  GREETING_COMPOSE_BUSY,
+  GREETING_COMPOSING,
+  takeGreetingCompose,
+} from '@/lib/greetings/live-compose';
 import type { OccasionGreeting } from '@/lib/greetings/types';
 import {
   GREETING_IN_FLIGHT_POLL_MS,
@@ -113,12 +121,35 @@ export default function GreetingsContent() {
   const queryClient = useQueryClient();
   const [composePreset, setComposePreset] = useState<string | null>(null);
   const [composeOpen, setComposeOpen] = useState(false);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const askedGreeting = searchParams.get('greeting');
+  const ask =
+    canManage && askedGreeting
+      ? (searchParams.get('copilotAction') ?? askedGreeting)
+      : null;
+  const [seenAsk, setSeenAsk] = useState<string | null>(null);
   const [editTarget, setEditTarget] = useState<OccasionGreeting | null>(null);
   const [sendTarget, setSendTarget] = useState<OccasionGreeting | null>(null);
   const [cardPreview, setCardPreview] = useState<OccasionGreeting | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<OccasionGreeting | null>(
     null
   );
+
+  if (ask !== seenAsk) {
+    setSeenAsk(ask);
+    if (askedGreeting && ask && !composeOpen) {
+      setComposePreset(occasionById(askedGreeting)?.id ?? null);
+      setComposeOpen(true);
+    }
+  }
+
+  const handleComposeOpenChange = (open: boolean) => {
+    setComposeOpen(open);
+    if (!open && askedGreeting) {
+      replaceUrl(router, '/broadcasts?tab=greetings');
+    }
+  };
 
   const greetingsQuery = useQuery({
     queryKey: ['occasion-greetings'],
@@ -159,7 +190,7 @@ export default function GreetingsContent() {
           Festival and occasion greetings, written in your agency&apos;s voice
           and broadcast to your clients with a festive card image.
           <InfoHint
-            text={`AI composing costs ${AI_FEATURE_COSTS.greetings_generate} credits per greeting (text + card image, refunded if the text fails). Sends go out on the shared occasion_greeting WhatsApp template — Meta reviews it once per account, then every occasion reuses it. Contacts who replied STOP ALERTS are excluded automatically.`}
+            text={`AI composing costs ${AI_FEATURE_COSTS.greetings_generate} credits per greeting (text + card image, refunded if the text fails). The card carries your brand card from Settings → Showcase, or your agency name when you have not added one. Sends go out on the shared occasion_greeting WhatsApp template — Meta reviews it once per account, then every occasion reuses it. Contacts who replied STOP ALERTS are excluded automatically.`}
           />
         </p>
         <GatedButton
@@ -323,7 +354,8 @@ export default function GreetingsContent() {
       <ComposeGreetingDialog
         open={composeOpen}
         presetOccasionId={composePreset}
-        onOpenChange={setComposeOpen}
+        ask={ask}
+        onOpenChange={handleComposeOpenChange}
       />
       <EditGreetingDialog
         greeting={editTarget}
@@ -400,10 +432,12 @@ const DISCARD_GREETING_CHANGES =
 function ComposeGreetingDialog({
   open,
   presetOccasionId,
+  ask,
   onOpenChange,
 }: {
   open: boolean;
   presetOccasionId: string | null;
+  ask: string | null;
   onOpenChange: (open: boolean) => void;
 }) {
   const queryClient = useQueryClient();
@@ -433,7 +467,46 @@ function ComposeGreetingDialog({
     ? customLabel.trim()
     : (OCCASIONS.find((o) => o.id === occasionId)?.label ?? '');
 
+  const hasDraft =
+    message.trim() !== '' || notes.trim() !== '' || customLabel.trim() !== '';
+
+  // Closing the composer discards the greeting it was still composing.
+  const runRef = useRef(0);
+  const generateMutation = useMutation<
+    { text: string; imagePath: string | null; imageUrl: string | null },
+    Error,
+    number
+  >({
+    mutationFn: () =>
+      api('/api/greetings/generate', {
+        method: 'POST',
+        body: JSON.stringify({
+          occasion: occasionLabel,
+          tone,
+          notes: notes.trim() || undefined,
+          generateImage: withImage,
+        }),
+      }),
+    onSuccess: (result, run) => {
+      if (run !== runRef.current) return;
+      setMessage(result.text);
+      // Always replace, never merge: a second compose with images off —
+      // or one whose image failed — would otherwise keep the previous
+      // occasion's card and attach it to the new greeting.
+      setImagePath(result.imagePath);
+      setImageUrl(result.imageUrl);
+      setCardStatus('loading');
+      setCardExpanded(ask != null);
+      if (withImage && !result.imagePath) {
+        toast.info('Card image could not be generated — the text is ready.');
+      }
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
   const reset = () => {
+    runRef.current += 1;
+    generateMutation.reset();
     setMessage('');
     setImagePath(null);
     setImageUrl(null);
@@ -444,44 +517,20 @@ function ComposeGreetingDialog({
     setLastPreset(null);
   };
 
-  const hasDraft =
-    message.trim() !== '' || notes.trim() !== '' || customLabel.trim() !== '';
-
   const requestClose = () => {
     if (hasDraft && !window.confirm(DISCARD_GREETING_DRAFT)) return;
     onOpenChange(false);
     reset();
   };
 
-  const generateMutation = useMutation({
-    mutationFn: () =>
-      api<{ text: string; imagePath: string | null; imageUrl: string | null }>(
-        '/api/greetings/generate',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            occasion: occasionLabel,
-            tone,
-            notes: notes.trim() || undefined,
-            generateImage: withImage,
-          }),
-        }
-      ),
-    onSuccess: (result) => {
-      setMessage(result.text);
-      // Always replace, never merge: a second compose with images off —
-      // or one whose image failed — would otherwise keep the previous
-      // occasion's card and attach it to the new greeting.
-      setImagePath(result.imagePath);
-      setImageUrl(result.imageUrl);
-      setCardStatus('loading');
-      setCardExpanded(false);
-      if (withImage && !result.imagePath) {
-        toast.info('Card image could not be generated — the text is ready.');
-      }
-    },
-    onError: (err: Error) => toast.error(err.message),
-  });
+  useEffect(() => {
+    if (!open || !ask || !takeGreetingCompose(ask)) return;
+    if (hasDraft || generateMutation.isPending) {
+      toast.info(GREETING_COMPOSE_BUSY);
+      return;
+    }
+    generateMutation.mutate(runRef.current);
+  }, [open, ask, hasDraft, generateMutation]);
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -516,11 +565,21 @@ function ComposeGreetingDialog({
           <DialogTitle>New occasion greeting</DialogTitle>
           <DialogDescription>
             The AI writes it in your agency&apos;s name and designs a festive
-            card — costs {AI_FEATURE_COSTS.greetings_generate} credits per
-            compose. You can also write it yourself for free.
+            card with your agency branding — costs{' '}
+            {AI_FEATURE_COSTS.greetings_generate} credits per compose. You can
+            also write it yourself for free.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
+          {generateMutation.isPending && (
+            <p
+              role="status"
+              className="flex items-center gap-2 text-sm text-slate-300"
+            >
+              <Loader2 className="text-primary h-4 w-4 shrink-0 animate-spin" />
+              {GREETING_COMPOSING}
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="gr-occasion">Occasion</Label>
@@ -589,7 +648,7 @@ function ComposeGreetingDialog({
               variant="outline"
               size="sm"
               disabled={!occasionLabel || generateMutation.isPending}
-              onClick={() => generateMutation.mutate()}
+              onClick={() => generateMutation.mutate(runRef.current)}
             >
               <Sparkles className="h-3.5 w-3.5" />
               {generateMutation.isPending

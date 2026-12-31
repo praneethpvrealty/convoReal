@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Stack } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,6 +14,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 
 import {
@@ -58,6 +59,12 @@ import {
   greetingStatusDisplay,
   isGreetingDeliveryInFlight,
 } from '@shared/lib/greetings/delivery';
+import {
+  GREETING_COMPOSE_BUSY,
+  GREETING_COMPOSING,
+  GREETING_NEW,
+  takeGreetingCompose,
+} from '@shared/lib/greetings/live-compose';
 import type { Contact } from '@/lib/types';
 
 interface OccasionOption {
@@ -84,9 +91,22 @@ export default function GreetingsScreen() {
   const canManage = useAuthStore((s) => s.profile?.account_role) !== 'viewer';
   const [composeOpen, setComposeOpen] = useState(false);
   const [presetOccasion, setPresetOccasion] = useState<string | null>(null);
+  const params = useLocalSearchParams<{ greeting?: string; ask?: string }>();
+  const ask = canManage && params.greeting ? (params.ask ?? null) : null;
+  const [seenAsk, setSeenAsk] = useState<string | null>(null);
   const [editTarget, setEditTarget] = useState<Greeting | null>(null);
   const [sendTarget, setSendTarget] = useState<Greeting | null>(null);
   const [cardPreview, setCardPreview] = useState<Greeting | null>(null);
+
+  if (ask !== seenAsk) {
+    setSeenAsk(ask);
+    if (ask && !composeOpen) {
+      setPresetOccasion(
+        params.greeting === GREETING_NEW ? null : (params.greeting ?? null)
+      );
+      setComposeOpen(true);
+    }
+  }
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['occasion-greetings'],
@@ -176,8 +196,8 @@ export default function GreetingsScreen() {
           <View style={{ gap: spacing.md }}>
             <Text style={{ fontSize: 12.5, color: colors.textFaint }}>
               Festival greetings written in your agency&apos;s voice and sent to
-              your clients with a card image. Contacts who replied STOP ALERTS
-              are always excluded.
+              your clients with a card that carries your agency branding.
+              Contacts who replied STOP ALERTS are always excluded.
             </Text>
             {upcoming.length > 0 && canManage ? (
               <ScrollView
@@ -352,6 +372,7 @@ export default function GreetingsScreen() {
         visible={composeOpen}
         presetOccasionId={presetOccasion}
         occasions={occasions?.occasions ?? []}
+        ask={ask}
         onClose={() => setComposeOpen(false)}
       />
       <EditGreetingSheet
@@ -397,11 +418,13 @@ function ComposeGreetingSheet({
   visible,
   presetOccasionId,
   occasions,
+  ask,
   onClose,
 }: {
   visible: boolean;
   presetOccasionId: string | null;
   occasions: OccasionOption[];
+  ask: string | null;
   onClose: () => void;
 }) {
   const { colors } = useTheme();
@@ -420,6 +443,8 @@ function ComposeGreetingSheet({
   const [cardExpanded, setCardExpanded] = useState(false);
   const [lastPreset, setLastPreset] = useState<string | null>(null);
   const [composedText, setComposedText] = useState('');
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const showResultRef = useRef(false);
 
   if (visible && presetOccasionId !== lastPreset) {
     setLastPreset(presetOccasionId);
@@ -430,26 +455,21 @@ function ComposeGreetingSheet({
   const selected = occasions.find((o) => o.id === occasionId);
   const occasionLabel = selected?.label ?? '';
 
-  const reset = () => {
-    setMessage('');
-    setComposedText('');
-    setImagePath(null);
-    setImageUrl(null);
-    setCardStatus('loading');
-    setCardExpanded(false);
-    setNotes('');
-    setLastPreset(null);
-  };
-
-  const generateMutation = useMutation({
+  // Closing the composer discards the greeting it was still composing.
+  const runRef = useRef(0);
+  const generateMutation = useMutation<
+    {
+      data: {
+        text: string;
+        imagePath: string | null;
+        imageUrl: string | null;
+      };
+    },
+    Error,
+    number
+  >({
     mutationFn: () =>
-      apiFetch<{
-        data: {
-          text: string;
-          imagePath: string | null;
-          imageUrl: string | null;
-        };
-      }>('/api/greetings/generate', {
+      apiFetch('/api/greetings/generate', {
         method: 'POST',
         body: JSON.stringify({
           occasion: occasionLabel,
@@ -458,7 +478,8 @@ function ComposeGreetingSheet({
           generateImage: withImage,
         }),
       }),
-    onSuccess: ({ data }) => {
+    onSuccess: ({ data }, run) => {
+      if (run !== runRef.current) return;
       setMessage(data.text);
       setComposedText(data.text);
       // Always replace, never merge: a second compose with images off —
@@ -467,7 +488,8 @@ function ComposeGreetingSheet({
       setImagePath(data.imagePath);
       setImageUrl(data.imageUrl);
       setCardStatus('loading');
-      setCardExpanded(false);
+      setCardExpanded(ask != null);
+      showResultRef.current = true;
       if (!data.imagePath && withImage) {
         dialog.show({
           title: 'Card image unavailable',
@@ -479,6 +501,19 @@ function ComposeGreetingSheet({
     onError: (err: Error) =>
       dialog.show({ title: 'Could not compose', message: err.message }),
   });
+
+  const reset = () => {
+    runRef.current += 1;
+    generateMutation.reset();
+    setMessage('');
+    setComposedText('');
+    setImagePath(null);
+    setImageUrl(null);
+    setCardStatus('loading');
+    setCardExpanded(false);
+    setNotes('');
+    setLastPreset(null);
+  };
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -502,6 +537,18 @@ function ComposeGreetingSheet({
 
   const hasDraft =
     message.trim().length > 0 || imagePath !== null || notes.trim().length > 0;
+
+  useEffect(() => {
+    if (!visible || !ask || !occasionLabel || !takeGreetingCompose(ask)) return;
+    if (hasDraft || generateMutation.isPending) {
+      dialog.show({
+        title: 'Finish this greeting first',
+        message: GREETING_COMPOSE_BUSY,
+      });
+      return;
+    }
+    generateMutation.mutate(runRef.current);
+  }, [visible, ask, occasionLabel, hasDraft, generateMutation, dialog]);
 
   const discard = () => {
     onClose();
@@ -534,7 +581,7 @@ function ComposeGreetingSheet({
 
   const compose = () => {
     if (!message.trim() || message === composedText) {
-      generateMutation.mutate();
+      generateMutation.mutate(runRef.current);
       return;
     }
     dialog.show({
@@ -547,7 +594,7 @@ function ComposeGreetingSheet({
           variant: 'primary',
           onPress: () => {
             dialog.close();
-            generateMutation.mutate();
+            generateMutation.mutate(runRef.current);
           },
         },
       ],
@@ -557,9 +604,30 @@ function ComposeGreetingSheet({
   return (
     <BottomSheet visible={visible} onClose={requestClose} title="New greeting">
       <ScrollView
+        ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ gap: spacing.md, paddingBottom: spacing.lg }}
+        onContentSizeChange={() => {
+          if (!showResultRef.current) return;
+          showResultRef.current = false;
+          scrollRef.current?.scrollToEnd({ animated: true });
+        }}
       >
+        {generateMutation.isPending ? (
+          <View
+            accessibilityRole="alert"
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.sm,
+            }}
+          >
+            <ActivityIndicator color={colors.primary} />
+            <Text style={{ flex: 1, fontSize: 13, color: colors.textMuted }}>
+              {GREETING_COMPOSING}
+            </Text>
+          </View>
+        ) : null}
         <SectionLabel text="Occasion" style={{ color: colors.textMuted }} />
         <View
           style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}

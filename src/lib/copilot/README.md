@@ -132,6 +132,12 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   `src/lib/broadcasts/prefill.ts`, in memory, for one navigation. Live never
   calls the send route. A cut-off model reply still yields the broadcast, with
   a plain default draft.
+- **Greeting cards (CPL-054).** `readGreetingRequest` (`greeting-request.ts`)
+  spots "create a New Year card for my clients" without the model; another
+  language reaches the same `buildLiveGreeting` through the model's `greeting`
+  reply. The result opens the Greetings screen, and because composing spends
+  credits the go-ahead travels in memory (`src/lib/greetings/live-compose.ts`),
+  for that one navigation, never in the address. Sending stays on that screen.
 - **Who gets a message (CPL-041 to CPL-043).** The model only names lists;
   the server decides. `readLiveAudience` (`live/people.ts`) reads the role out
   of the member's own words ("the buyers", "not the agents"), with the model's

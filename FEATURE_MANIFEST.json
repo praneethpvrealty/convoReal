@@ -9269,6 +9269,53 @@
             "mobile/app/(app)/broadcast/[id].tsx",
             "mobile/lib/notification-target.ts"
           ]
+        },
+        {
+          "id": "CPL-054",
+          "rule": "Asking Helper Live to create a festival or occasion card for clients (\"Create a New Year card for my clients\") opens Greetings on that occasion and starts composing by itself, on web and mobile. It says what composing costs, and nothing is sent until the member presses Send. Composing starts only for the request just made: a link, a saved result, a request to send a greeting and an occasion the app does not know open the screen and wait, and a greeting already being worked on is never replaced. A request in another language is read by the model. The Helper chat answers the same request with a link to the composer. A view-only member is told why they cannot, and questions, listing posters, business cards and birthday cards are left to the rest of the Helper.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/greeting-request.test.ts",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "src/lib/copilot/engine.actions.test.ts",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "src/lib/greetings/live-compose.test.ts",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "src/app/(dashboard)/broadcasts/greetings-content.test.tsx",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "mobile/lib/copilot.test.ts",
+              "case": "[CPL-054]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/greeting-request.ts",
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/engine.ts",
+            "src/lib/greetings/live-compose.ts",
+            "src/app/(dashboard)/broadcasts/greetings-content.tsx",
+            "mobile/app/(app)/greetings.tsx",
+            "mobile/lib/copilot.ts"
+          ]
         }
       ]
     },
@@ -11855,6 +11902,35 @@
           "guards": [
             "src/app/api/broadcasts/[id]/retry-failed/route.ts",
             "src/lib/broadcasts/sender.ts"
+          ]
+        },
+        {
+          "id": "BRC-008",
+          "rule": "A greeting card carries the agency's own branding: the brand card from Showcase settings under the artwork, uncropped, or the agency's name when there is none. If the branding cannot be added the artwork is still used, and if the card fails the greeting text is still returned. The words on the card are fixed by the occasion, so a New Year card and its message name the year being welcomed by the date in India, and nothing else is written on the picture.",
+          "tests": [
+            {
+              "file": "src/lib/greetings/card.test.ts",
+              "case": "[BRC-008]"
+            },
+            {
+              "file": "src/lib/greetings/generate.test.ts",
+              "case": "[BRC-008]"
+            },
+            {
+              "file": "src/lib/greetings/occasions.test.ts",
+              "case": "[BRC-008]"
+            },
+            {
+              "file": "src/app/api/greetings/generate/route.test.ts",
+              "case": "[BRC-008]"
+            }
+          ],
+          "guards": [
+            "src/lib/greetings/card.ts",
+            "src/lib/greetings/generate.ts",
+            "src/lib/greetings/occasions.ts",
+            "src/app/api/greetings/generate/route.ts",
+            "src/app/api/ai/greetings/route.ts"
           ]
         }
       ]

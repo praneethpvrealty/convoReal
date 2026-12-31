@@ -81,3 +81,33 @@ describe('greetingImagePrompt', () => {
     );
   });
 });
+
+describe('New Year greetings', () => {
+  const eve = new Date('2026-12-31T07:00:00Z');
+
+  it('[BRC-008] name the coming year in the text and on the card', () => {
+    expect(
+      buildGreetingPrompt({
+        occasionLabel: 'New Year',
+        agencyName: 'A',
+        now: eve,
+      })
+    ).toContain('The year being welcomed is 2027');
+    expect(greetingImagePrompt('New Year', eve)).toContain(
+      'The only words in the picture are "Happy New Year 2027"'
+    );
+  });
+
+  it('[BRC-008] leave other occasions without a year', () => {
+    expect(
+      buildGreetingPrompt({
+        occasionLabel: 'Diwali',
+        agencyName: 'A',
+        now: eve,
+      })
+    ).not.toContain('The year being welcomed');
+    expect(greetingImagePrompt('Diwali', eve)).toContain(
+      'No other words, years, names, logos or watermarks.'
+    );
+  });
+});
