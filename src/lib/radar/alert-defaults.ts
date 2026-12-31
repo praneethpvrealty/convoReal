@@ -1,4 +1,6 @@
 export const DEFAULT_ALERT_MIN_SCORE = 80;
+/** Targets listed on a Match Radar card before the rest fold into a stack. */
+export const MATCH_TARGET_PREVIEW_COUNT = 6;
 export const SALE_PRICE_FLOOR = 100_000;
 export const UNKNOWN_LISTING_PRICE_FLOOR = 10_000;
 

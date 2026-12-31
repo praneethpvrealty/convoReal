@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 31 December 2026
 
+- **Match Radar folds extra targets into a stack you can open.** A card with more
+  than six matching targets now shows the rest as a small stack of initials with a
+  count. Tap or click it and they open as rows, one after another; Show fewer folds
+  them back. This is new on mobile, where a long list used to push the Send button
+  far down the card. Adding a contact by hand opens the list, so the new row is
+  never hidden. Which targets are ticked does not change when the list opens or
+  closes.
+
 - **Figures roll and bars move when the numbers change.** The four headline figures
   on the web dashboard count up as they load and roll when they refresh, as they
   already did on mobile. In Team analytics and Lead sources, switching the range

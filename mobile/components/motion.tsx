@@ -134,6 +134,40 @@ export function PopIn({
 }
 
 /**
+ * A row arriving in a list that was already on screen: it fades and
+ * springs up into place after `delay` ms. Stagger the delays so a run
+ * of rows lands one after another. Fades through an animated style and
+ * never Reanimated's `entering` prop, for the reason EnterRow gives.
+ */
+export function RevealRow({
+  delay = 0,
+  children,
+}: {
+  delay?: number;
+  children: React.ReactNode;
+}) {
+  const shown = useSharedValue(0);
+
+  useEffect(() => {
+    shown.value = withDelay(
+      delay,
+      withSpring(1, { damping: 18, stiffness: 240 })
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const animated = useAnimatedStyle(() => ({
+    opacity: Math.min(1, Math.max(0, shown.value)),
+    transform: [
+      { translateY: (1 - shown.value) * 10 },
+      { scale: 0.94 + 0.06 * shown.value },
+    ],
+  }));
+
+  return <Animated.View style={animated}>{children}</Animated.View>;
+}
+
+/**
  * True for a moment after `flash()`: a finished state (a tick on an
  * upload) that clears itself. `reset()` drops it at once when the next
  * run starts.
