@@ -32,7 +32,7 @@ export function LostReasonDialog({
 }: LostReasonDialogProps) {
   return (
     <Dialog open={dealTitle !== null} onOpenChange={(o) => !o && onCancel()}>
-      <DialogContent className="border-slate-700 bg-slate-900 text-slate-200 sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto border-slate-700 bg-slate-900 text-slate-200 sm:max-w-md">
         {dealTitle !== null ? (
           <LostReasonForm
             key={dealTitle}

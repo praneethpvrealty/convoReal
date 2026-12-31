@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { BottomSheet } from '@/components/sheet';
+import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { SuccessSheet } from '@/components/success-sheet';
 import { Banner, PrimaryButton, TextField } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
@@ -103,7 +103,11 @@ export function AdditionalRequirementSheet({
 
   return (
     <BottomSheet visible={visible} onClose={closeSheet} title="Add a brief">
-      <View style={{ paddingHorizontal: spacing.lg, gap: spacing.lg }}>
+      <ScrollView
+        style={sheetScrollArea}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.body}
+      >
         <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>
           Paste what {name} sent on your personal WhatsApp. It is saved as a
           separate brief and will not overwrite their existing search.
@@ -139,10 +143,14 @@ export function AdditionalRequirementSheet({
           onChangeText={setText}
           placeholder="For Dabaspete, 2–3 acres, for cold storage / warehouse on or close to STRR"
           multiline
+          scrollEnabled={false}
           maxLength={4000}
           autoFocus
           style={{ minHeight: 120, fontFamily: f.regular }}
         />
+      </ScrollView>
+
+      <View style={styles.footer}>
         {error ? <Banner kind="error" text={error} /> : null}
         <PrimaryButton
           label="Save to Engine"
@@ -156,3 +164,12 @@ export function AdditionalRequirementSheet({
     </BottomSheet>
   );
 }
+
+const styles = StyleSheet.create({
+  body: { paddingHorizontal: spacing.lg, gap: spacing.lg },
+  footer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    gap: spacing.lg,
+  },
+});

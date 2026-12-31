@@ -5,6 +5,7 @@ import { Briefcase } from 'lucide-react';
 
 import { TransactionWorkspaceIndex } from '@/components/deals/transaction-workspace-index';
 import { FavoriteButton } from '@/components/layout/favorite-button';
+import { SlidingIndicator } from '@/components/ui/sliding-indicator';
 import { DEALS_VIEWS, dealsHref, parseDealsView } from '@/lib/deals/routes';
 import { pushUrl } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
@@ -37,22 +38,28 @@ export default function DealsContent() {
         </div>
       </div>
 
-      <div className="flex gap-2 border-b border-slate-800/80">
+      <div className="relative flex gap-2 border-b border-slate-800/80">
         {DEALS_VIEWS.map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => pushUrl(router, dealsHref(item.id))}
+            aria-current={view === item.id ? 'page' : undefined}
+            data-sliding-active={view === item.id}
             className={cn(
-              'cursor-pointer border-b-2 px-4 py-2.5 text-sm font-semibold transition-all',
+              'cursor-pointer border-b-2 border-transparent px-4 py-2.5 text-sm font-semibold transition-colors',
               view === item.id
-                ? 'border-primary bg-primary/5 text-white'
-                : 'border-transparent text-slate-400 hover:text-white'
+                ? 'text-white'
+                : 'text-slate-400 hover:text-white'
             )}
           >
             {item.label}
           </button>
         ))}
+        <SlidingIndicator
+          activeKey={view}
+          className="border-primary bg-primary/5 border-b-2"
+        />
       </div>
 
       {view === 'board' && <PipelinesContent />}
