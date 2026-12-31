@@ -11,14 +11,12 @@ import { newBurnKey, refundBurn } from '@/lib/credits/refund-burn';
 import { AI_FEATURE_COSTS } from '@/lib/credits/types';
 import { generateText } from '@/lib/ai/gemini';
 import {
-  generateAiImage,
   hasImageProvider,
   IMAGE_PROVIDER_UNAVAILABLE,
 } from '@/lib/ai/image-gen';
 import {
   GREETING_SYSTEM_PROMPT,
   buildGreetingPrompt,
-  greetingImagePrompt,
   normalizeGreetingText,
   type GreetingTone,
 } from '@/lib/greetings/generate';
@@ -28,9 +26,9 @@ const AI_FEATURE = 'greetings_generate' as const;
 const GREETING_CARD_TIMEOUT_MS = 12_000;
 
 // POST /api/greetings/generate — AI-compose an agency greeting for an
-// occasion, optionally with a festive card image stored in the public
-// greetings bucket (Meta fetches the header image from there at send
-// time, so a data URI would not do).
+// occasion, optionally with a festive card image over the agency's own
+// banner, stored in the public greetings bucket (Meta fetches the header
+// image from there at send time, so a data URI would not do).
 export async function POST(request: NextRequest) {
   let ctx;
   const cost = AI_FEATURE_COSTS[AI_FEATURE];
@@ -98,22 +96,20 @@ export async function POST(request: NextRequest) {
       let imagePath: string | null = null;
       if (generateImage) {
         try {
-          const dataUri = await generateAiImage({
-            prompt: greetingImagePrompt(occasionLabel),
-            provider: 'huggingface',
+          const { designGreetingCard } = await import('@/lib/greetings/card');
+          const card = await designGreetingCard({
+            db: ctx.supabase,
+            accountId: ctx.accountId,
+            agencyName: ctx.account.name,
+            occasionLabel,
             timeoutMs: GREETING_CARD_TIMEOUT_MS,
-            feature: 'greetings_image',
           });
-          const match = /^data:([^;]+);base64,(.+)$/.exec(dataUri);
-          if (match) {
-            const { uploadGreetingImage } =
-              await import('@/lib/storage/upload');
-            imagePath = await uploadGreetingImage(
-              ctx.accountId,
-              Buffer.from(match[2], 'base64'),
-              match[1]
-            );
-          }
+          const { uploadGreetingImage } = await import('@/lib/storage/upload');
+          imagePath = await uploadGreetingImage(
+            ctx.accountId,
+            card.buffer,
+            card.mimeType
+          );
         } catch (imgErr) {
           console.error(
             '[Greetings] card image generation failed, returning text only:',

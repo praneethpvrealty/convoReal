@@ -49,9 +49,19 @@ export interface LiveFollowUp {
   listing?: { id: string; title: string };
 }
 
-/** The app's own Share screen, opened with the listing and people picked. */
+/** The app's own Share screen, opened with the listing and people picked, or
+ *  another screen that does the sending. */
 export interface LiveShare {
   navigateTo: string;
+  /** The screen's name, when it is not Share. */
+  screen?: string;
+  /** The member asked for the greeting to be made, so the screen starts
+   *  composing at once. Only the fresh result does this, never a saved one. */
+  compose?: boolean;
+}
+
+export function liveShareScreen(share: LiveShare): string {
+  return share.screen ?? 'Share';
 }
 
 /** An invoice worked out for review. Nothing exists until the member taps
@@ -88,7 +98,7 @@ export interface LiveResult {
   notes: string[];
   broadcast?: LiveBroadcast;
   followUp?: LiveFollowUp;
-  /** Opens the Share screen at once; nothing is sent from the card. */
+  /** Opens that screen at once; nothing is sent from the card. */
   share?: LiveShare;
   invoice?: LiveInvoice;
   /** The broadcast the card is about, so "send it from my WhatsApp" is a

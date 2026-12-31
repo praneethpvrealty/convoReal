@@ -37,6 +37,17 @@ describe('mobile Copilot actions', () => {
     );
   });
 
+  it('[CPL-054] opens the native Greetings screen on the occasion asked for', () => {
+    expect(
+      appHrefForWebRoute(
+        '/broadcasts?tab=greetings&greeting=new_year&copilotAction=live-abc'
+      )
+    ).toBe('/(app)/greetings?greeting=new_year&ask=live-abc');
+    expect(appHrefForWebRoute('/broadcasts?tab=greetings')).toBe(
+      '/(app)/greetings'
+    );
+  });
+
   it('[CPL-034] carries the people picked for a share to the native share sheet', () => {
     expect(
       appHrefForWebRoute(

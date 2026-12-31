@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label';
 import { Send, CheckCircle } from 'lucide-react';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { contactHandle } from '@/lib/contacts/reachability';
+import { newDocumentPassword } from '@/lib/documents/password';
 
 interface ShareDocumentsDialogProps {
   open: boolean;
@@ -51,12 +52,10 @@ export function ShareDocumentsDialog({
     requesterName: string;
   } | null>(null);
 
-  // Auto-generate 4-digit passcode when document share dialog opens
+  // Auto-generate a passcode when document share dialog opens
   useEffect(() => {
     if (open) {
-      const buf = new Uint32Array(1);
-      window.crypto.getRandomValues(buf);
-      setSharePassword(String(1000 + (buf[0] % 9000)));
+      setSharePassword(newDocumentPassword());
       setShareSuccessData(null);
     }
   }, [open]);
@@ -397,12 +396,12 @@ export function ShareDocumentsDialog({
                       htmlFor="share-password"
                       className="text-[11px] text-slate-400"
                     >
-                      4-Digit Passcode (Auto-generated or custom)
+                      Passcode (auto-generated or custom)
                     </Label>
                     <Input
                       id="share-password"
                       type="text"
-                      placeholder="e.g. 4839"
+                      placeholder="e.g. 483926"
                       value={sharePassword}
                       onChange={(e) => setSharePassword(e.target.value)}
                       maxLength={10}

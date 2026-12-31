@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, BookOpen, FileText, PlayCircle } from 'lucide-react';
+import { RememberAppVisit } from '@/components/auth/remember-app-visit';
 import { BRANDING } from '@/config/branding';
 import { HELP_GUIDES } from './guides';
 import { PublicEmailLink } from '@/components/landing/public-email-link';
@@ -16,6 +17,7 @@ export const metadata: Metadata = {
 export default function HelpPage() {
   return (
     <main className="min-h-screen bg-slate-950 px-4 py-12 text-slate-100 sm:px-6 lg:px-8">
+      <RememberAppVisit />
       <div className="mx-auto max-w-6xl">
         <header className="mb-12 flex flex-col gap-8 border-b border-slate-800 pb-10 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-3xl">

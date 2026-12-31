@@ -9269,6 +9269,53 @@
             "mobile/app/(app)/broadcast/[id].tsx",
             "mobile/lib/notification-target.ts"
           ]
+        },
+        {
+          "id": "CPL-054",
+          "rule": "Asking Helper Live to create a festival or occasion card for clients (\"Create a New Year card for my clients\") opens Greetings on that occasion and starts composing by itself, on web and mobile. It says what composing costs, and nothing is sent until the member presses Send. Composing starts only for the request just made: a link, a saved result, a request to send a greeting and an occasion the app does not know open the screen and wait, and a greeting already being worked on is never replaced. A request in another language is read by the model. The Helper chat answers the same request with a link to the composer. A view-only member is told why they cannot, and questions, listing posters, business cards and birthday cards are left to the rest of the Helper.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/greeting-request.test.ts",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "src/lib/copilot/engine.actions.test.ts",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "src/lib/greetings/live-compose.test.ts",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "src/app/(dashboard)/broadcasts/greetings-content.test.tsx",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "mobile/lib/copilot.test.ts",
+              "case": "[CPL-054]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/greeting-request.ts",
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/engine.ts",
+            "src/lib/greetings/live-compose.ts",
+            "src/app/(dashboard)/broadcasts/greetings-content.tsx",
+            "mobile/app/(app)/greetings.tsx",
+            "mobile/lib/copilot.ts"
+          ]
         }
       ]
     },
@@ -10048,7 +10095,7 @@
         },
         {
           "id": "ACC-016",
-          "rule": "ConvoReal's own Meta Pixel runs on /signup only when NEXT_PUBLIC_META_PIXEL_ID holds a numeric pixel id; with it unset or malformed nothing is loaded and nothing is sent. It is started for a plain visit and never on a link that carries a team invitation or beta invitation token, so no invitation token reaches Meta in a page URL. It reports a PageView when the page opens and CompleteRegistration once, when the sign-up creates an account, and never for a refused or failed attempt or for an email that already has an account (the error-free response Supabase returns with no identities, which still shows the same check-your-email screen). Events go to ConvoReal's pixel alone (trackSingle). The code passes no name, email, phone number or password to the pixel and turns off the pixel's automatic configuration. Meta's script is loaded with its own page-change reporting off (disablePushState) and the pixel takes only events addressed to it (trackSingleOnly), so moving on to sign-in or the dashboard in the same tab, a click there, or the tab coming back from the back/forward cache sends it nothing. It starts whichever page the tab opened first, a showcase included (ACC-018). A browser-bound marketing page: no mobile counterpart.",
+          "rule": "ConvoReal's own Meta Pixel runs on /signup only when NEXT_PUBLIC_META_PIXEL_ID holds a numeric pixel id; with it unset or malformed nothing is loaded and nothing is sent. It is started for a plain visit and never on a link that carries a team invitation or beta invitation token, so no invitation token reaches Meta in a page URL. It is never started, and reports no sign-up, for a visit that came from the mobile app's sign-up or Help Centre link: both links carry utm_source=mobile_app, and /signup and /help remember the visit in that browser for 24 hours (isAppVisit), so it still counts as an app visit after going to sign-in and back, or from the Help Centre to sign-up. Where the browser blocks site data, only a tagged /signup address is recognised. It reports a PageView when the page opens and CompleteRegistration once, when the sign-up creates an account, and never for a refused or failed attempt or for an email that already has an account (the error-free response Supabase returns with no identities, which still shows the same check-your-email screen). Events go to ConvoReal's pixel alone (trackSingle). The code passes no name, email, phone number or password to the pixel and turns off the pixel's automatic configuration. Meta's script is loaded with its own page-change reporting off (disablePushState) and the pixel takes only events addressed to it (trackSingleOnly), so moving on to sign-in or the dashboard in the same tab, a click there, or the tab coming back from the back/forward cache sends it nothing. It starts whichever page the tab opened first, a showcase included (ACC-018). A browser-bound marketing page: no mobile counterpart.",
           "tests": [
             {
               "file": "src/lib/marketing/meta-pixel.test.ts",
@@ -10057,9 +10104,28 @@
             {
               "file": "src/components/auth/signup-form.test.tsx",
               "case": "[ACC-016]"
+            },
+            {
+              "file": "src/lib/auth/app-visit.test.ts",
+              "case": "[ACC-016]"
+            },
+            {
+              "file": "src/components/auth/remember-app-visit.test.tsx",
+              "case": "[ACC-016]"
+            },
+            {
+              "file": "mobile/lib/help-centre.test.ts",
+              "case": "[ACC-016]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[ACC-016]"
             }
           ],
           "guards": [
+            "src/lib/auth/app-visit.ts",
+            "src/components/auth/remember-app-visit.tsx",
+            "mobile/lib/help-centre.ts",
             "src/lib/marketing/meta-pixel.ts",
             "src/components/auth/signup-form.tsx",
             "src/app/(auth)/signup/page.tsx"
@@ -10103,7 +10169,7 @@
         },
         {
           "id": "ACC-019",
-          "rule": "The mobile login offers a new team member the web sign-up: a link under the sign-in card opens /signup of the configured web app in the in-app browser, as the web login's Create account link does, and a line beside it tells anyone holding a team invite link to open that link instead, because /signup without an invitation starts a new workspace. The staff login itself never creates an account: the WhatsApp code is requested with shouldCreateUser false and the screen has no sign-up call.",
+          "rule": "The mobile login offers a new team member the web sign-up: a link under the sign-in card opens /signup of the configured web app in the in-app browser, as the web login's Create account link does, tagged utm_source=mobile_app and utm_medium=login so the sign-up pixel stays off (ACC-016), and a line beside it tells anyone holding a team invite link to open that link instead, because /signup without an invitation starts a new workspace. The staff login itself never creates an account: the WhatsApp code is requested with shouldCreateUser false and the screen has no sign-up call.",
           "tests": [
             {
               "file": "mobile/lib/web-signup.test.ts",
@@ -11495,6 +11561,25 @@
             "src/app/api/public/properties/[id]/document-request/route.ts",
             "src/app/api/properties/[id]/document-requests/route.ts"
           ]
+        },
+        {
+          "id": "DOC-006",
+          "rule": "The password of a document link can be tried eight times a minute from one address, and 50 times from all addresses together in the 48 hours the link is open. After that the link stays closed, even for the right password, and the visitor is told to ask the agent for a new one. Opening the documents counts as one try, so a recipient can come back many times. The password suggested to the agent is six random digits, each number equally likely; the agent may type another.",
+          "tests": [
+            {
+              "file": "src/app/api/public/documents/verify/route.test.ts",
+              "case": "[DOC-006]"
+            },
+            {
+              "file": "src/lib/documents/password.test.ts",
+              "case": "[DOC-006]"
+            }
+          ],
+          "guards": [
+            "src/app/api/public/documents/verify/route.ts",
+            "src/lib/documents/password.ts",
+            "src/components/inventory/share-documents-dialog.tsx"
+          ]
         }
       ],
       "files": [
@@ -11837,6 +11922,35 @@
             "src/app/api/broadcasts/[id]/retry-failed/route.ts",
             "src/lib/broadcasts/sender.ts"
           ]
+        },
+        {
+          "id": "BRC-008",
+          "rule": "A greeting card carries the agency's own branding: the brand card from Showcase settings under the artwork, uncropped, or the agency's name when there is none. If the branding cannot be added the artwork is still used, and if the card fails the greeting text is still returned. The words on the card are fixed by the occasion, so a New Year card and its message name the year being welcomed by the date in India, and nothing else is written on the picture.",
+          "tests": [
+            {
+              "file": "src/lib/greetings/card.test.ts",
+              "case": "[BRC-008]"
+            },
+            {
+              "file": "src/lib/greetings/generate.test.ts",
+              "case": "[BRC-008]"
+            },
+            {
+              "file": "src/lib/greetings/occasions.test.ts",
+              "case": "[BRC-008]"
+            },
+            {
+              "file": "src/app/api/greetings/generate/route.test.ts",
+              "case": "[BRC-008]"
+            }
+          ],
+          "guards": [
+            "src/lib/greetings/card.ts",
+            "src/lib/greetings/generate.ts",
+            "src/lib/greetings/occasions.ts",
+            "src/app/api/greetings/generate/route.ts",
+            "src/app/api/ai/greetings/route.ts"
+          ]
         }
       ]
     },
@@ -12089,6 +12203,16 @@
             {
               "file": "mobile/lib/api.test.ts",
               "case": "[UIX-059]"
+            }
+          ]
+        },
+        {
+          "id": "UIX-061",
+          "rule": "A sheet or dialog whose text can outgrow the screen scrolls that text and never loses its buttons. On mobile the Share portal link, Portfolio invite, Check latest interest, Add a brief and lost-reason sheets scroll their text in a sheetScrollArea ScrollView and pin their buttons and any error below it, so a long message or an open keyboard cannot push them off the screen. The matching web dialogs are capped at 90% of the window height and scroll, and a long link wraps inside the invite dialogs instead of widening them.",
+          "tests": [
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[UIX-061]"
             }
           ]
         }
@@ -12819,6 +12943,103 @@
             "src/app/api/admin/marketplace/items/[id]/route.ts",
             "src/app/api/marketplace/items/[id]/checkout/route.ts",
             "supabase/migrations/20261227122254_marketplace_paid_flows.sql"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "interface-motion",
+      "name": "Interface motion — selections, progress and numbers that move instead of jumping",
+      "surfaces": ["web", "mobile"],
+      "invariants": [
+        {
+          "id": "MOT-001",
+          "rule": "A selection slides to its new place instead of jumping. On web the tab pill, the Deals view switch and the team calendar's week strip each move one indicator to the selected option with the shared spring easing (--ease-spring in globals.css, about 4% overshoot, settled in half a second), and stand still under prefers-reduced-motion. On mobile the Deals view switch is one segmented control whose pill springs to the tapped segment, and the selected calendar day springs up to size. The indicator is decoration: it takes no clicks, is hidden from assistive technology, and the selected option still says it is selected.",
+          "tests": [
+            {
+              "file": "src/lib/interface-motion.test.ts",
+              "case": "[MOT-001]"
+            },
+            {
+              "file": "src/components/ui/sliding-indicator.test.tsx",
+              "case": "[MOT-001]"
+            }
+          ]
+        },
+        {
+          "id": "MOT-002",
+          "rule": "A voice note in a chat shows a waveform that fills as it plays, on web and mobile. WhatsApp sends no amplitude data, so voiceWaveform in src/lib/conversations/voice-waveform.ts draws the bars from the clip's address: one clip always shows the same bars and it marks progress rather than picturing the sound. On both surfaces the bars seek (a click or arrow keys on web, a tap or the screen reader's adjust gesture on mobile, five seconds a step) and a button steps the playback speed through 1, 1.5 and 2 times; the speed list and the seek bounds live in that one module. A clip that cannot be loaded, including one that failed on web before the page was interactive, says Audio unavailable. A clip of unknown length plays without filling and ignores a seek.",
+          "tests": [
+            {
+              "file": "src/lib/conversations/voice-waveform.test.ts",
+              "case": "[MOT-002]"
+            },
+            {
+              "file": "src/components/inbox/voice-note.test.tsx",
+              "case": "[MOT-002]"
+            },
+            {
+              "file": "src/lib/interface-motion.test.ts",
+              "case": "[MOT-002]"
+            }
+          ]
+        },
+        {
+          "id": "MOT-003",
+          "rule": "Uploading listing media shows how far it has got and ends on a tick, on web and mobile. A batch of photos fills a bar one file at a time (Uploading 2 of 5), as does a batch of documents on the web form, and a walkthrough video fills it by the percentage sent. When the upload ends a tick springs in and clears after a moment: beside the count of files that landed on web, on the add tile for mobile photos, and on the Add file button for a mobile document, which uploads one file at a time and so has no bar. The mobile walkthrough ends on the confirmation dialog it already showed. An upload where nothing landed shows no tick, only the failure message; on mobile a photo batch with any failure shows its retry dialog in place of the tick. A photo that has just uploaded springs into the list; photos already on the listing do not move. Reduced motion keeps the bar, the count and the tick and drops the spring.",
+          "tests": [
+            {
+              "file": "src/components/ui/upload-progress.test.tsx",
+              "case": "[MOT-003]"
+            },
+            {
+              "file": "src/components/inventory/property-form/media-section.test.tsx",
+              "case": "[MOT-003]"
+            },
+            {
+              "file": "src/lib/interface-motion.test.ts",
+              "case": "[MOT-003]"
+            }
+          ]
+        },
+        {
+          "id": "MOT-004",
+          "rule": "A figure that changes rolls to its new value, and bars grow or shrink to theirs. The dashboard's four headline figures count up when they load and roll when a refresh changes them, as the mobile dashboard already does. Team analytics and lead sources keep the previous range on screen, dimmed, while the next range loads, so the tiles roll and the bars move to the new figures; the first load still shows the skeleton. A roll interrupted by another change continues from the figure on screen. Under reduced motion a figure and a bar go straight to the new value.",
+          "tests": [
+            {
+              "file": "src/components/ui/animated-counter.test.tsx",
+              "case": "[MOT-004]"
+            },
+            {
+              "file": "src/components/dashboard/metric-card.test.tsx",
+              "case": "[MOT-004]"
+            },
+            {
+              "file": "src/lib/interface-motion.test.ts",
+              "case": "[MOT-004]"
+            }
+          ]
+        },
+        {
+          "id": "MOT-005",
+          "rule": "A list of people that holds some back shows them as a stack: up to four overlapping initials and a +N for the rest, drawn as one button named for what it does. On a Match Radar card the targets past the first six fold into that stack on web and on mobile; pressing it opens them as rows that spring in one after another, and Show fewer folds them back. Adding a contact by hand opens the list, so the new row is never left inside the stack. The stack never changes which targets are selected. Initials come from the letters of a name, never its digits. Under reduced motion the rows appear at once and the faces do not move.",
+          "tests": [
+            {
+              "file": "src/lib/people-stack.test.ts",
+              "case": "[MOT-005]"
+            },
+            {
+              "file": "src/components/ui/avatar-stack.test.tsx",
+              "case": "[MOT-005]"
+            },
+            {
+              "file": "src/app/(dashboard)/radar/radar-content.test.tsx",
+              "case": "[MOT-005]"
+            },
+            {
+              "file": "src/lib/interface-motion.test.ts",
+              "case": "[MOT-005]"
+            }
           ]
         }
       ]

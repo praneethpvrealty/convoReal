@@ -8,7 +8,7 @@ const {
   burnCredits,
   refundBurn,
   generateText,
-  generateAiImage,
+  designGreetingCard,
 } = vi.hoisted(() => ({
   requireRole: vi.fn(),
   checkRateLimit: vi.fn(),
@@ -16,7 +16,7 @@ const {
   burnCredits: vi.fn(),
   refundBurn: vi.fn(),
   generateText: vi.fn(),
-  generateAiImage: vi.fn(),
+  designGreetingCard: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/account', () => ({
@@ -50,7 +50,6 @@ vi.mock('@/lib/credits/refund-burn', () => ({
 vi.mock('@/lib/ai/gemini', () => ({ generateText }));
 
 vi.mock('@/lib/ai/image-gen', () => ({
-  generateAiImage,
   hasImageProvider: async () => true,
   IMAGE_PROVIDER_UNAVAILABLE: 'Image provider unavailable',
 }));
@@ -58,6 +57,8 @@ vi.mock('@/lib/ai/image-gen', () => ({
 vi.mock('@/lib/storage/upload', () => {
   throw new Error('native image processor unavailable');
 });
+
+vi.mock('@/lib/greetings/card', () => ({ designGreetingCard }));
 
 import { POST } from './route';
 
@@ -73,7 +74,10 @@ describe('POST /api/greetings/generate', () => {
     checkPlanLimit.mockResolvedValue({ allowed: true });
     burnCredits.mockResolvedValue({ success: true });
     generateText.mockResolvedValue('Happy Ganesh Chaturthi!');
-    generateAiImage.mockResolvedValue('data:image/png;base64,Y2FyZA==');
+    designGreetingCard.mockResolvedValue({
+      buffer: Buffer.from('card'),
+      mimeType: 'image/jpeg',
+    });
   });
 
   it('can authenticate before loading the optional card uploader', async () => {
@@ -94,7 +98,7 @@ describe('POST /api/greetings/generate', () => {
     await expect(response.json()).resolves.toEqual({ error: 'Unauthorized' });
   });
 
-  it('returns the greeting text when the optional card uploader cannot load', async () => {
+  it('[BRC-008] returns the greeting text when the optional card uploader cannot load', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const response = await POST(
@@ -117,8 +121,13 @@ describe('POST /api/greetings/generate', () => {
       },
     });
     expect(refundBurn).not.toHaveBeenCalled();
-    expect(generateAiImage).toHaveBeenCalledWith(
-      expect.objectContaining({ timeoutMs: 12_000 })
+    expect(designGreetingCard).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountId: 'account-1',
+        agencyName: 'Aryavarta Ventures',
+        occasionLabel: 'Ganesh Chaturthi',
+        timeoutMs: 12_000,
+      })
     );
     errorSpy.mockRestore();
   });

@@ -170,6 +170,7 @@ export async function POST(req: NextRequest) {
               ...(onScreen ? { open: onScreen } : {}),
               chats: (contactIds) => findLiveChats(ctx, contactIds),
               languageName: languageLabel(ctx.activeUiLanguage),
+              readOnly: !canExecuteActions,
               signal: req.signal,
               emit,
               model: (prompt, system) =>

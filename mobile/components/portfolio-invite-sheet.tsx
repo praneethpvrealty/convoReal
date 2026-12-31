@@ -5,12 +5,13 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 
-import { BottomSheet } from '@/components/sheet';
+import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { SuccessSheet } from '@/components/success-sheet';
 import { Banner, PrimaryButton } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
@@ -237,7 +238,7 @@ export function PortfolioInviteSheet({
       onClose={closeSheet}
       title={agentSide ? 'ConvoReal invite' : 'Portfolio invite'}
     >
-      <View style={{ paddingHorizontal: spacing.lg, gap: spacing.lg }}>
+      <ScrollView style={sheetScrollArea} contentContainerStyle={styles.body}>
         <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>
           {agentSide
             ? `Invite ${name} to their own ConvoReal login to run their own inventory, so you can share listings and requirements with them directly.`
@@ -355,7 +356,9 @@ export function PortfolioInviteSheet({
               : 'Business WhatsApp is sent and tracked in ConvoReal; outside the 24-hour window it goes out as the approved Portfolio access template with a sign-in button. Personal WhatsApp opens this message in your own app and notes the invite on the timeline.'}
           </Text>
         </View>
+      </ScrollView>
 
+      <View style={styles.footer}>
         {error ? <Banner kind="error" text={error} /> : null}
 
         {agentSide ? (
@@ -411,6 +414,12 @@ export function PortfolioInviteSheet({
 }
 
 const styles = StyleSheet.create({
+  body: { paddingHorizontal: spacing.lg, gap: spacing.lg },
+  footer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    gap: spacing.lg,
+  },
   sides: {
     flexDirection: 'row',
     gap: spacing.sm,
