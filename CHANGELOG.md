@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 31 December 2026
 
+- **The message box in a mobile chat uses the full width.** The box shared one row
+  with four tools and the mic, so on most phones it was a few letters wide and
+  "Type a message" broke over three lines. It now has its own row and grows as you
+  type, with the tools and Send in a row under it.
+
 - **Ask Helper Live for a greeting card.** Say "Create a New Year card for my
   clients" and Live opens Greetings, starts composing by itself and shows the
   message and card, for the usual 10 credits. You still choose who gets it and press
