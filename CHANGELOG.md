@@ -17,6 +17,15 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 31 December 2026
+
+- **Switching views slides instead of jumping.** The highlight under a tab, the
+  Pipeline / Journeys / Closing records switch on Deals and the selected day in the
+  team calendar's week strip now glide to the option you pick and settle with a slight
+  spring. On mobile the Deals switch is one control with a sliding pill, and the day
+  you tap in the calendar springs into place. Nothing moves if your device asks for
+  reduced motion.
+
 #### 30 December 2026
 
 - **You can archive enquiries in Showcase Pulse.** Archive one you have dealt with,
