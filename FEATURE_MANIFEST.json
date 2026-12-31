@@ -12110,6 +12110,16 @@
               "case": "[UIX-059]"
             }
           ]
+        },
+        {
+          "id": "UIX-061",
+          "rule": "A sheet or dialog whose text can outgrow the screen scrolls that text and never loses its buttons. On mobile the Share portal link, Portfolio invite, Check latest interest, Add a brief and lost-reason sheets scroll their text in a sheetScrollArea ScrollView and pin their buttons and any error below it, so a long message or an open keyboard cannot push them off the screen. The matching web dialogs are capped at 90% of the window height and scroll, and a long link wraps inside the invite dialogs instead of widening them.",
+          "tests": [
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[UIX-061]"
+            }
+          ]
         }
       ]
     },
@@ -12838,6 +12848,27 @@
             "src/app/api/admin/marketplace/items/[id]/route.ts",
             "src/app/api/marketplace/items/[id]/checkout/route.ts",
             "supabase/migrations/20261227122254_marketplace_paid_flows.sql"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "interface-motion",
+      "name": "Interface motion — selections, progress and numbers that move instead of jumping",
+      "surfaces": ["web", "mobile"],
+      "invariants": [
+        {
+          "id": "MOT-001",
+          "rule": "A selection slides to its new place instead of jumping. On web the tab pill, the Deals view switch and the team calendar's week strip each move one indicator to the selected option with the shared spring easing (--ease-spring in globals.css, about 4% overshoot, settled in half a second), and stand still under prefers-reduced-motion. On mobile the Deals view switch is one segmented control whose pill springs to the tapped segment, and the selected calendar day springs up to size. The indicator is decoration: it takes no clicks, is hidden from assistive technology, and the selected option still says it is selected.",
+          "tests": [
+            {
+              "file": "src/lib/interface-motion.test.ts",
+              "case": "[MOT-001]"
+            },
+            {
+              "file": "src/components/ui/sliding-indicator.test.tsx",
+              "case": "[MOT-001]"
+            }
           ]
         }
       ]

@@ -19,6 +19,20 @@ than a written entry. Newest first.
 
 #### 31 December 2026
 
+- **Switching views slides instead of jumping.** The highlight under a tab, the
+  Pipeline / Journeys / Closing records switch on Deals and the selected day in the
+  team calendar's week strip now glide to the option you pick and settle with a slight
+  spring. On mobile the Deals switch is one control with a sliding pill, and the day
+  you tap in the calendar springs into place. Nothing moves if your device asks for
+  reduced motion.
+
+- **The send buttons on Share portal link are back in reach.** With a long invite
+  the sheet ran past the bottom of the phone and would not scroll, so neither
+  WhatsApp button could be tapped. The message now scrolls and the buttons stay
+  on screen. The Portfolio invite, Check latest interest, Add a brief and lost
+  deal reason sheets are fixed the same way, and so are these windows on the web
+  when the browser is short.
+
 - **Sign-ups opened from the mobile app no longer reach Meta.** The sign-up page
   can carry ConvoReal's Meta Pixel to measure ads. It now stays off when the page
   was opened from the app's login screen, directly or through the Help Centre, and
@@ -26,6 +40,10 @@ than a written entry. Newest first.
   measured as before.
 
 #### 30 December 2026
+
+- **The public showcase no longer breaks when a visitor translates it.** With the
+  page translated by the browser, scrolling down replaced the whole showcase with an
+  error page.
 
 - **You can archive enquiries in Showcase Pulse.** Archive one you have dealt with,
   or clear everything with no activity for 30 days in one step; requests still
