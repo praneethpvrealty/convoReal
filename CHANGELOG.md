@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 30 December 2026
 
+- **The public showcase no longer breaks when a visitor translates it.** With the
+  page translated by the browser, scrolling down replaced the whole showcase with an
+  error page.
+
 - **You can archive enquiries in Showcase Pulse.** Archive one you have dealt with,
   or clear everything with no activity for 30 days in one step; requests still
   awaiting approval stay. Archived ones move to their own list, where you can restore
