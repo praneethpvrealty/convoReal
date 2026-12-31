@@ -17,6 +17,22 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 31 December 2026
+
+- **Switching views slides instead of jumping.** The highlight under a tab, the
+  Pipeline / Journeys / Closing records switch on Deals and the selected day in the
+  team calendar's week strip now glide to the option you pick and settle with a slight
+  spring. On mobile the Deals switch is one control with a sliding pill, and the day
+  you tap in the calendar springs into place. Nothing moves if your device asks for
+  reduced motion.
+
+- **The send buttons on Share portal link are back in reach.** With a long invite
+  the sheet ran past the bottom of the phone and would not scroll, so neither
+  WhatsApp button could be tapped. The message now scrolls and the buttons stay
+  on screen. The Portfolio invite, Check latest interest, Add a brief and lost
+  deal reason sheets are fixed the same way, and so are these windows on the web
+  when the browser is short.
+
 #### 30 December 2026
 
 - **"Near me" no longer puts your position in a web address.** On web and mobile the
@@ -25,6 +41,10 @@ than a written entry. Newest first.
   the browser. Results, filters and order are unchanged. App versions installed before
   this keep sending the position in the address until they update. **Migration
   required, before deploying:** `20261230180943_properties_in_bounds.sql`.
+
+- **The public showcase no longer breaks when a visitor translates it.** With the
+  page translated by the browser, scrolling down replaced the whole showcase with an
+  error page.
 
 - **You can archive enquiries in Showcase Pulse.** Archive one you have dealt with,
   or clear everything with no activity for 30 days in one step; requests still

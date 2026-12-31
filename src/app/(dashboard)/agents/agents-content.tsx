@@ -515,7 +515,10 @@ export default function AgentsPage() {
               {/* Scrollable strip — three uppercase labels overflow
                   narrow panels; clipping ate "…& NOTES" before. */}
               <div className="shrink-0 overflow-x-auto overscroll-x-contain border-b border-slate-800 bg-slate-900/10 px-6">
-                <TabsList className="h-12 w-max min-w-full space-x-6 border-b-0 bg-transparent p-0">
+                <TabsList
+                  indicatorClassName="rounded-none"
+                  className="h-12 w-max min-w-full space-x-6 border-b-0 bg-transparent p-0"
+                >
                   <TabsTrigger
                     value="properties"
                     className="data-[state=active]:border-primary data-[state=active]:text-primary h-full shrink-0 rounded-none border-b-2 border-transparent bg-transparent px-0 text-xs font-medium tracking-wider whitespace-nowrap text-slate-400"

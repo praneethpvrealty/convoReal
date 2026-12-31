@@ -327,7 +327,7 @@ export function LeadBot({
           )}
         >
           <MessageCircle className="size-4" />
-          {!compact && launcherLabel}
+          {!compact && <span>{launcherLabel}</span>}
         </button>
       )}
     </div>
