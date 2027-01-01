@@ -4984,6 +4984,24 @@
               "case": "[PRP-105]"
             }
           ]
+        },
+        {
+          "id": "PRP-106",
+          "rule": "The share message of a listing whose location is guarded (set to locality, or a house, villa, farm house or land left on its default) never carries its map link or street address, on web or mobile, at any detail level, to a client or a co-broker: it names the sublocality, city and state, or no place at all when none is saved. Web and mobile read the guard from the same rule. Setting the listing to exact lifts it, and the details sent for an approved enquiry still carry the address and the map.",
+          "tests": [
+            {
+              "file": "mobile/lib/share-message.test.ts",
+              "case": "[PRP-106]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[PRP-106]"
+            },
+            {
+              "file": "src/lib/share-message-builder.test.ts",
+              "case": "keeps the map off a location-guarded share entirely"
+            }
+          ]
         }
       ]
     },

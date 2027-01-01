@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Sharing a listing from the app keeps a protected location private.** For a
+  listing set to show only its area, which villas, houses and land do by default,
+  the app's "Complete" share message still included the Google Maps link. With no
+  area, city or state saved, "Standard" and "Complete" also named the street address.
+  The app now leaves both out, as the web already did. Details sent for an
+  approved enquiry still include them.
 - **A listing in Vijaya Bank Layout is no longer matched to a buyer who asked
   for Vijayanagar or West Bengaluru.** Locality names are compared without
   words such as Nagar and Layout, which left "Vijayanagar" and "Vijaya Bank
