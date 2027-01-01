@@ -10,7 +10,10 @@
  * that carry no place identity, and fold trailing plural "s".
  */
 
-import { bengaluruZoneLocalities } from '@/lib/bengaluru-zones';
+import {
+  BENGALURU_ZONES,
+  bengaluruZoneLocalities,
+} from '@/lib/bengaluru-zones';
 
 const DESIGNATOR_TOKENS = new Set([
   'nagar',
@@ -85,26 +88,167 @@ export function normalizeLocalityLabel(label: string): string {
   return normalized.join(' ');
 }
 
+function fusedRemainder(token: string): string | null {
+  for (const suffix of FUSED_SUFFIXES) {
+    if (
+      token.length >= suffix.length + MIN_FUSED_REMAINDER &&
+      token.endsWith(suffix)
+    ) {
+      return token.slice(0, -suffix.length);
+    }
+  }
+  return null;
+}
+
+function tokenStem(token: string): string | null {
+  if (!token || DESIGNATOR_TOKENS.has(token)) return null;
+  let stem = fusedRemainder(token) ?? token;
+  // "Electronics City" ↔ "Electronic City"
+  if (stem.length > 3 && stem.endsWith('s')) stem = stem.slice(0, -1);
+  return stem.length >= MIN_STEM_LENGTH ? stem : null;
+}
+
 /** Distinctive tokens of a locality string, designators stripped. */
 export function localityStems(text: string): string[] {
-  const stems: string[] = [];
-  for (const token of text.toLowerCase().split(/[^a-z0-9]+/)) {
-    if (!token || DESIGNATOR_TOKENS.has(token)) continue;
-    let stem = token;
-    for (const suffix of FUSED_SUFFIXES) {
-      if (
-        stem.length >= suffix.length + MIN_FUSED_REMAINDER &&
-        stem.endsWith(suffix)
-      ) {
-        stem = stem.slice(0, -suffix.length);
-        break;
-      }
+  return text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .flatMap((token) => tokenStem(token) ?? []);
+}
+
+interface NamedStem {
+  stem: string;
+  /** The name word written straight after it, if any. */
+  next: string | null;
+}
+
+/**
+ * A text's stems, each with the name word that carries it on: "bank"
+ * after the "vijaya" of "Vijaya Bank Layout". A designator, a number,
+ * punctuation or the end closes the name, and so does a fused suffix:
+ * nothing carries on the "vijaya" of "Vijaya Nagar 2nd Stage" or of
+ * "Vijayanagar Bengaluru".
+ */
+function namedStems(text: string): NamedStem[] {
+  return text
+    .toLowerCase()
+    .split(/[^a-z0-9\s]+/)
+    .flatMap((run) => {
+      const tokens = run.split(/\s+/);
+      return tokens.flatMap((token, index) => {
+        const stem = tokenStem(token);
+        if (!stem) return [];
+        const following = tokens[index + 1] ?? '';
+        const open =
+          fusedRemainder(token) === null && /^[a-z]+$/.test(following);
+        return { stem, next: open ? tokenStem(following) : null };
+      });
+    });
+}
+
+/** The localities the zones know whose names run to several stems,
+ *  as the stems each starts with and the one that carries those on:
+ *  "vijaya" then "bank", from Vijaya Bank Layout. */
+const LONGER_NAMES = [...new Set(Object.values(BENGALURU_ZONES).flat())]
+  .map((name) => localityStems(name))
+  .flatMap((stems) =>
+    stems.slice(1).map((next, index) => ({
+      start: stems.slice(0, index + 1),
+      next,
+    }))
+  );
+
+/** What is named after a person or a goddess as readily as a nagar is,
+ *  and stands elsewhere: Vijaya College is in Jayanagar. */
+const LANDMARK_WORDS = new Set([
+  'college',
+  'school',
+  'university',
+  'institute',
+  'hospital',
+  'clinic',
+  'temple',
+  'church',
+  'mosque',
+  'theatre',
+  'theater',
+  'cinema',
+  'hotel',
+  'canteen',
+  'mall',
+  'bank',
+  'bazaar',
+  'bazar',
+  'park',
+  'pillar',
+  'statue',
+  'stadium',
+  'bhavan',
+]);
+
+/** The stem a label makes a place of with "nagar": "vijaya" of
+ *  "Vijayanagar", "jp" of "JP Nagar 4th Phase". */
+function nagarStem(label: string): string | null {
+  const tokens = label.toLowerCase().split(/[^a-z0-9]+/);
+  for (const [index, token] of tokens.entries()) {
+    if (fusedRemainder(token) !== null) return tokenStem(token);
+    if (index > 0 && FUSED_SUFFIXES.includes(token)) {
+      return tokenStem(tokens[index - 1]);
     }
-    // "Electronics City" ↔ "Electronic City"
-    if (stem.length > 3 && stem.endsWith('s')) stem = stem.slice(0, -1);
-    if (stem.length >= MIN_STEM_LENGTH) stems.push(stem);
   }
-  return stems;
+  return null;
+}
+
+type StemsAgree = (wanted: string, found: string) => boolean;
+
+/**
+ * Whether the text names every wanted stem. A stem the text carries on
+ * into a longer locality's name is that locality, not the one asked
+ * for: "Vijayanagar" and "Vijaya Bank Layout" both reduce to "vijaya",
+ * and the layout is in the south, not in Vijayanagar. The longer name
+ * is known under a slip as well ("Vijay Bank layout").
+ *
+ * Nor does a landmark name the nagar that shares its name: "Vijaya
+ * College" is not Vijayanagar. "HSR Club" is still HSR Layout, which
+ * goes by "HSR" alone.
+ */
+function namesEveryStem(
+  named: NamedStem[],
+  label: string,
+  wanted: string[],
+  agree: StemsAgree
+): boolean {
+  const longer = LONGER_NAMES.filter(
+    ({ start }) =>
+      start.length === wanted.length &&
+      start.every((stem, index) => stemsAgree(wanted[index], stem))
+  );
+  const nagar = nagarStem(label);
+  return wanted.every((stem) =>
+    named.some(
+      ({ stem: found, next }) =>
+        agree(stem, found) &&
+        !(
+          next &&
+          ((stem === nagar && LANDMARK_WORDS.has(next)) ||
+            longer.some((name) => stemsAgree(name.next, next)))
+        )
+    )
+  );
+}
+
+/** The stem tier of textContainsLocality. */
+export function textNamesLocalityStems(text: string, label: string): boolean {
+  const stems = localityStems(label);
+  return (
+    stems.length > 0 &&
+    namesEveryStem(
+      namedStems(text),
+      label,
+      stems,
+      (wanted, found) => wanted === found
+    )
+  );
 }
 
 const WORD_CHARACTER = /[a-z0-9]/;
@@ -154,10 +298,7 @@ export function textContainsLocality(field: string, label: string): boolean {
   if (!needle) return false;
   if (textSpellsName(field.toLowerCase(), needle)) return true;
 
-  const needleStems = localityStems(label);
-  if (needleStems.length === 0) return false;
-  const fieldStems = new Set(localityStems(field));
-  return needleStems.every((s) => fieldStems.has(s));
+  return textNamesLocalityStems(field, label);
 }
 
 /** Shortest stem a one-character slip is still trusted on. Below it
@@ -201,13 +342,16 @@ function withinOneEdit(left: string, right: string): boolean {
   return true;
 }
 
-function stemHit(requested: string, candidates: string[]): boolean {
-  return candidates.some(
-    (candidate) =>
-      candidate === requested ||
-      (Math.min(requested.length, candidate.length) >= MIN_FUZZY_STEM_LENGTH &&
-        withinOneEdit(requested, candidate))
+function stemsAgree(requested: string, candidate: string): boolean {
+  return (
+    candidate === requested ||
+    (Math.min(requested.length, candidate.length) >= MIN_FUZZY_STEM_LENGTH &&
+      withinOneEdit(requested, candidate))
   );
+}
+
+function stemHit(requested: string, candidates: string[]): boolean {
+  return candidates.some((candidate) => stemsAgree(requested, candidate));
 }
 
 /**
@@ -222,11 +366,15 @@ export function textNamesLocality(field: string, label: string): boolean {
 
   const requested = localityStems(label);
   if (requested.length === 0) return false;
-  const candidates = localityStems(field);
-  if (requested.every((stem) => stemHit(stem, candidates))) return true;
+  const named = namedStems(field);
+  if (namesEveryStem(named, label, requested, stemsAgree)) return true;
 
+  const candidates = named.map(({ stem }) => stem);
   const fused = requested.join('');
-  return stemHit(fused, [...candidates, candidates.join('')]);
+  return (
+    (requested.length > 1 && stemHit(fused, candidates)) ||
+    stemsAgree(fused, candidates.join(''))
+  );
 }
 
 /**
