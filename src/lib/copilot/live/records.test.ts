@@ -207,6 +207,46 @@ describe('Helper Live records', () => {
     );
   });
 
+  it('[CPL-062] matches an invoice by its values only and says when the search was cut', async () => {
+    const keys = fakeSupabase([
+      { id: 'i1', invoice_number: 'B-004', customer: 'Anand Rao' },
+    ]);
+    expect(
+      await findLiveRecords(
+        { supabase: keys.client, accountId: 'acct-1' },
+        { entity: 'invoices', text: 'customer deal' }
+      )
+    ).toMatchObject({ records: [], total: 0, partial: false });
+
+    const many = fakeSupabase(
+      Array.from({ length: 500 }, (_, index) => ({
+        id: `i${index}`,
+        invoice_number: `B-${index}`,
+        customer: 'Kiran Shetty',
+      }))
+    );
+    expect(
+      await findLiveRecords(
+        { supabase: many.client, accountId: 'acct-1' },
+        { entity: 'invoices', text: 'Anand' }
+      )
+    ).toMatchObject({ records: [], total: 0, partial: true });
+
+    const cut = fakeSupabase(
+      Array.from({ length: 120 }, (_, index) => ({
+        id: `i${index}`,
+        invoice_number: `B-${index}`,
+        customer: 'Kiran Shetty',
+      }))
+    );
+    const result = await findLiveRecords(
+      { supabase: cut.client, accountId: 'acct-1' },
+      { entity: 'invoices', text: 'Kiran' }
+    );
+    if ('error' in result) throw new Error(result.error);
+    expect(result.partial).toBe(true);
+  });
+
   it('[CPL-060] narrows a part of the city by its localities and lets the matching engine confirm each row', async () => {
     const fake = fakeSupabase([
       { id: 'p1', title: 'Shop in Hebbal', status: 'available' },
