@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   OCCASIONS,
   daysUntil,
+  newYearOf,
   nextOccurrence,
   occasionById,
+  occasionFromText,
+  occasionHeadline,
   upcomingOccasions,
 } from './occasions';
 
@@ -57,6 +60,49 @@ describe('nextOccurrence', () => {
   it('returns null when no dated year remains', () => {
     const dussehra = occasionById('dussehra')!;
     expect(nextOccurrence(dussehra, new Date(2030, 0, 1))).toBeNull();
+  });
+});
+
+describe('occasionFromText', () => {
+  it('[BRC-008] finds each occasion by its own name', () => {
+    for (const occasion of OCCASIONS) {
+      expect(occasionFromText(`a ${occasion.label} card`)?.id).toBe(
+        occasion.id
+      );
+    }
+  });
+
+  it.each([
+    ['Deepavali wishes', 'diwali'],
+    ['a rakhi card', 'raksha_bandhan'],
+    ['Eid Mubarak to all clients', 'eid_al_fitr'],
+    ['Xmas and New Year card', 'christmas'],
+    ['Tamil New Year card', undefined],
+    ['a card for the villa', undefined],
+  ])('[BRC-008] reads "%s"', (text, id) => {
+    expect(occasionFromText(text)?.id).toBe(id);
+  });
+});
+
+describe('occasionHeadline', () => {
+  it('[BRC-008] welcomes the coming year by the date in India', () => {
+    expect(newYearOf(new Date('2026-12-31T07:00:00Z'))).toBe(2027);
+    expect(newYearOf(new Date('2026-12-31T19:00:00Z'))).toBe(2027);
+    expect(newYearOf(new Date('2027-01-02T07:00:00Z'))).toBe(2027);
+    expect(occasionHeadline('New Year', new Date('2026-12-31T07:00:00Z'))).toBe(
+      'Happy New Year 2027'
+    );
+  });
+
+  it('[BRC-008] says each occasion the way people say it', () => {
+    const now = new Date('2026-10-01T07:00:00Z');
+    expect(occasionHeadline('Diwali', now)).toBe('Happy Diwali');
+    expect(occasionHeadline('Christmas', now)).toBe('Merry Christmas');
+    expect(occasionHeadline('Eid al-Fitr', now)).toBe('Eid Mubarak');
+    expect(occasionHeadline('Birthday', now)).toBe('Happy Birthday');
+    expect(occasionHeadline('Our 10th Anniversary', now)).toBe(
+      'Our 10th Anniversary'
+    );
   });
 });
 

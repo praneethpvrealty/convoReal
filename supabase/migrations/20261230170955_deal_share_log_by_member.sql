@@ -1,7 +1,7 @@
 -- ============================================================
 -- Mark the entries of a deal link's access log that a workspace member
 -- caused by opening the link from a chat, so they are not read as the
--- stakeholder's own (INB-074). NULL means the stakeholder.
+-- stakeholder's own (INB-075). NULL means the stakeholder.
 --
 -- Purely additive: one nullable column. Apply before the code that
 -- selects it is deployed.

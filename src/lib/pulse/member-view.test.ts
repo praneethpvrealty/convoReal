@@ -3,7 +3,7 @@ import { isMemberView, mintMemberViewToken } from './member-view';
 
 afterEach(() => vi.useRealTimers());
 
-describe('[INB-074] member view token', () => {
+describe('[INB-075] member view token', () => {
   it('refuses a bare marker, a forged token and an expired one', () => {
     vi.useFakeTimers();
     const token = mintMemberViewToken('account-1');

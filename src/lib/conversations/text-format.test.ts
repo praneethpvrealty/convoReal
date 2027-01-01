@@ -55,7 +55,7 @@ describe('parseWhatsAppFormatting', () => {
     ]);
   });
 
-  it('[INB-074] marks web links, leaving markers and trailing punctuation out', () => {
+  it('[INB-075] marks web links, leaving markers and trailing punctuation out', () => {
     const map = 'https://maps.app.goo.gl/oVhQTXoT2bG6rdHx6?g_st=aw';
     expect(parseWhatsAppFormatting(`🗺️ Map: ${map}`)).toEqual([
       { text: '🗺️ Map: ' },

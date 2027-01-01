@@ -10,7 +10,7 @@ afterEach(() => {
   vi.resetModules();
 });
 
-it('[INB-074] tells the mobile app which domain the deployment runs on', async () => {
+it('[INB-075] tells the mobile app which domain the deployment runs on', async () => {
   vi.stubEnv('NEXT_PUBLIC_BASE_DOMAIN', 'example.in');
   const { GET } = await import('./route');
   const { data } = await (await GET()).json();

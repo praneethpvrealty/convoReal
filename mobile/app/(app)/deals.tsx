@@ -18,6 +18,7 @@ import {
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
 import { TourTarget } from '@/components/copilot-tour';
 import { Confetti, EnterRow } from '@/components/motion';
+import { SegmentedControl } from '@/components/segmented-control';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { LoadErrorState } from '@/components/load-error';
 import { LostReasonSheet } from '@/components/lost-reason-sheet';
@@ -574,17 +575,15 @@ export default function DealsScreen() {
       />
 
       <View style={styles.outcomeRow}>
-        {DEALS_VIEWS.map((view) => (
-          <FilterChip
-            key={view.id}
-            label={view.label}
-            active={segment === view.id}
-            onPress={() => {
-              setSegment(view.id);
-              if (view.id === 'board') void focusQuery.refetch();
-            }}
-          />
-        ))}
+        <SegmentedControl
+          options={DEALS_VIEWS}
+          value={segment}
+          onChange={(view) => {
+            setSegment(view);
+            if (view === 'board') void focusQuery.refetch();
+          }}
+          style={{ flex: 1 }}
+        />
       </View>
 
       {segment === 'journey' ? <JourneyBody /> : null}

@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
+import { PopIn, useSettledFlash } from '@/components/motion';
 import { SectionLabel } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
@@ -53,6 +54,7 @@ export function PropertyDocuments({
   const { colors, fonts: f } = useTheme();
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  const added = useSettledFlash();
   const { show, close, dialogProps } = useAppDialog();
 
   async function persist(next: string[]) {
@@ -81,6 +83,7 @@ export function PropertyDocuments({
       return;
     }
     setBusy(true);
+    added.reset();
     haptic.tap();
     try {
       const safe = filename.replace(/[^a-zA-Z0-9.-]/g, '_');
@@ -95,6 +98,7 @@ export function PropertyDocuments({
       if (error) throw new Error(error.message);
       await persist([...documents, `${BUCKET}/${path}`]);
       haptic.success();
+      added.flash();
     } catch (err) {
       haptic.warn();
       show({
@@ -294,6 +298,14 @@ export function PropertyDocuments({
           >
             {busy ? (
               <ActivityIndicator size="small" color={colors.primary} />
+            ) : added.settled ? (
+              <PopIn>
+                <Ionicons
+                  name="checkmark-circle"
+                  size={16}
+                  color={colors.success}
+                />
+              </PopIn>
             ) : (
               <Ionicons
                 name="attach-outline"
@@ -308,7 +320,7 @@ export function PropertyDocuments({
                 color: colors.primary,
               }}
             >
-              Add file
+              {added.settled ? 'Added' : 'Add file'}
             </Text>
           </Pressable>
           <Pressable

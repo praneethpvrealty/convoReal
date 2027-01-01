@@ -91,6 +91,7 @@ import {
 } from '@shared/lib/copilot/live/share-text';
 import {
   liveResultToText,
+  liveShareScreen,
   LIVE_MAX_MESSAGE_CHARS,
   type LiveEvent,
   type LivePicked,
@@ -98,6 +99,7 @@ import {
 } from '@shared/lib/copilot/live/protocol';
 import { formatDateTime } from '@shared/lib/format/date';
 import { offerBroadcastPrefill } from '@shared/lib/broadcasts/prefill';
+import { askGreetingCompose } from '@shared/lib/greetings/live-compose';
 import {
   LIVE_HISTORY_CLEAR,
   LIVE_HISTORY_CLEAR_ASK,
@@ -338,12 +340,12 @@ export function CopilotLive({
         });
         setCopied(false);
         setFollowing(false);
-        const shareHref = event.result.share
-          ? liveAppHref(event.result.share.navigateTo)
-          : null;
-        if (shareHref) {
-          setCaption('Opening Share');
+        const share = event.result.share;
+        const shareHref = share ? liveAppHref(share.navigateTo) : null;
+        if (share && shareHref) {
+          setCaption(`Opening ${liveShareScreen(share)}`);
           setShown(null);
+          if (share.compose) askGreetingCompose(share.navigateTo);
           router.push(shareHref as Href);
           await wait(SCREEN_SETTLE_MS);
         } else {
@@ -1159,7 +1161,7 @@ export function CopilotLive({
                       fontSize: 12.5,
                     }}
                   >
-                    Open Share
+                    Open {liveShareScreen(result.share)}
                   </Text>
                 </Pressable>
               ) : null}

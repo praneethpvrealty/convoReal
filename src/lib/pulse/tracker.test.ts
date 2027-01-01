@@ -34,7 +34,7 @@ describe('markInternalView', () => {
 });
 
 describe('memberLinkPath', () => {
-  it('[INB-074] routes our own links through the member opener only', () => {
+  it('[INB-075] routes our own links through the member opener only', () => {
     const own = 'https://acme.convoreal.com/?property_id=P1&v=contact-1';
     expect(memberLinkPath(own, 'convoreal.com')).toBe(
       `/api/inbox/open-link?url=${encodeURIComponent(own)}`
@@ -88,7 +88,7 @@ describe('createShowcaseTracker', () => {
     expect(window.location.search).toBe('?property_id=P1');
   });
 
-  it('[INB-074] removes the member token from the address bar', () => {
+  it('[INB-075] removes the member token from the address bar', () => {
     window.history.replaceState(
       null,
       '',

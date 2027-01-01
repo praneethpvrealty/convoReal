@@ -66,14 +66,14 @@ describe('[MED-010] /reveal/[token]', () => {
     expect(screen.getByText('12 Hidden Lane')).toBeTruthy();
   });
 
-  it('[INB-074] still counts an open that only claims to be a member', async () => {
+  it('[INB-075] still counts an open that only claims to be a member', async () => {
     await open('1');
     expect(state.updates).toBe(1);
     await open(mintMemberViewToken('account-2'));
     expect(state.updates).toBe(2);
   });
 
-  it('[INB-074] does not count a member opening it from the chat', async () => {
+  it('[INB-075] does not count a member opening it from the chat', async () => {
     await open(mintMemberViewToken('account-1'));
     expect(screen.getByText('Quiet Villa')).toBeTruthy();
     expect(state.updates).toBe(0);

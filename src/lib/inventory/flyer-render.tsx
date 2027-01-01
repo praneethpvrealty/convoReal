@@ -53,7 +53,7 @@ async function fetchInterFonts(): Promise<FlyerFont[]> {
   );
 }
 
-async function loadFlyerFonts(): Promise<FlyerFont[]> {
+export async function loadFlyerFonts(): Promise<FlyerFont[]> {
   if (!fontsPromise) {
     fontsPromise = fetchInterFonts().catch((err) => {
       console.warn('[flyer-render] Font load failed, using default font:', err);

@@ -23,6 +23,7 @@ import { describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 
 import { PLAN_CONFIG, PLAN_ORDER } from '@/lib/billing/plan-config';
+import { APP_VISIT_SOURCE } from '@/lib/auth/app-visit';
 import { CONTACT_LIST_COLUMNS } from '@/lib/contacts/list-columns';
 import {
   activeEntityQuery,
@@ -946,6 +947,42 @@ describe('the showcase share sheet scrolls inside the sheet', () => {
     const sheet = mobileSource('components/showcase-share-sheet.tsx');
     const body = sheet.slice(sheet.indexOf('<BottomSheet'));
     expect(body).toMatch(/<ScrollView\s+style=\{sheetScrollArea\}/);
+  });
+});
+
+describe('a sheet or dialog taller than the screen scrolls to its buttons', () => {
+  it.each([
+    ['portal-invite-sheet', 'portal-invite-business-send'],
+    ['portfolio-invite-sheet', 'portfolio-invite-business-send'],
+    ['property-interest-follow-up-sheet', 'property-interest-engine-follow-up'],
+    ['additional-requirement-sheet', 'additional-requirement-save'],
+    ['lost-reason-sheet', 'label="Mark lost"'],
+  ])(
+    '[UIX-061] %s scrolls its text and pins its buttons below it',
+    (name, button) => {
+      const sheet = mobileSource(`components/${name}.tsx`);
+      const scrollStart = sheet.search(
+        /<ScrollView\s+style=\{sheetScrollArea\}/
+      );
+      const scrollEnd = sheet.indexOf('</ScrollView>');
+      expect(scrollStart).toBeGreaterThan(-1);
+      expect(scrollEnd).toBeGreaterThan(scrollStart);
+      expect(sheet.indexOf(button)).toBeGreaterThan(scrollEnd);
+    }
+  );
+
+  it.each([
+    'contacts/portal-invite-dialog',
+    'contacts/portfolio-invite-dialog',
+    'contacts/property-interest-follow-up-dialog',
+    'contacts/additional-requirement-dialog',
+    'pipelines/lost-reason-dialog',
+  ])('[UIX-061] %s stays inside a short browser window', (name) => {
+    const dialog = webSource(`components/${name}.tsx`);
+    const content = dialog.match(/<DialogContent className="([^"]*)"/)?.[1];
+    expect(content?.split(' ')).toEqual(
+      expect.arrayContaining(['max-h-[90vh]', 'overflow-y-auto'])
+    );
   });
 });
 
@@ -2805,7 +2842,7 @@ describe('new-user onboarding exists on both surfaces', () => {
     expect(mobileSource('app/(app)/(tabs)/more.tsx')).toContain(
       'openHelpCentre'
     );
-    expect(mobileSource('lib/help-centre.ts')).toContain('/help`');
+    expect(mobileSource('lib/help-centre.ts')).toContain('/help?');
   });
 
   it('[CPL-008] offers Helper commands with confirm cards on both surfaces', () => {
@@ -7683,7 +7720,17 @@ describe('[ACC-019] sign-up is reachable from the login screen on both surfaces'
     expect(mobileSource('components/web-signup-link.tsx')).toContain(
       'openWebSignup()'
     );
-    expect(mobileSource('lib/web-signup.ts')).toContain('/signup`');
+    expect(mobileSource('lib/web-signup.ts')).toContain('/signup?');
+  });
+
+  it('[ACC-016] tags both links out of the login screen so the sign-up pixel stays off', () => {
+    expect(mobileSource('lib/web-signup.ts')).toContain(
+      `/signup?utm_source=${APP_VISIT_SOURCE}&`
+    );
+    expect(mobileSource('lib/help-centre.ts')).toContain(
+      `/help?utm_source=${APP_VISIT_SOURCE}&`
+    );
+    expect(webSource('app/help/page.tsx')).toContain('<RememberAppVisit />');
   });
 
   it('[ACC-019] keeps the staff login from creating an account itself', () => {

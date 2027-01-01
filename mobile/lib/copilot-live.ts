@@ -11,6 +11,7 @@ const TAB_PATHNAMES = new Set([
 const DOCK_EDGE_GAP = 16;
 const DOCK_TAB_BAR_GAP = 12;
 const TUCKED_CLEARANCE = 88;
+const THREAD_TOOLS_ROW = 50;
 export const LIVE_WAVE_HEIGHT = 28;
 export const LIVE_WAVE_PANEL_HEIGHT = LIVE_WAVE_HEIGHT + 20;
 const DOCK_RESERVE = LIVE_WAVE_PANEL_HEIGHT + 96;
@@ -29,9 +30,12 @@ export function liveTuckedBottom(
   pathname: string,
   insetBottom: number
 ): number {
+  const bottom = liveDockBottom(pathname, insetBottom);
+  if (TAB_PATHNAMES.has(pathname)) return bottom;
   return (
-    liveDockBottom(pathname, insetBottom) +
-    (TAB_PATHNAMES.has(pathname) ? 0 : TUCKED_CLEARANCE)
+    bottom +
+    TUCKED_CLEARANCE +
+    (pathname.startsWith('/conversation/') ? THREAD_TOOLS_ROW : 0)
   );
 }
 

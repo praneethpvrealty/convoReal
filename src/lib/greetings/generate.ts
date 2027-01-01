@@ -4,6 +4,8 @@
 // or tabs) and short enough that the rendered body stays inside the
 // 1024-char budget alongside the contact and agency names.
 
+import { newYearOf, occasionFromText, occasionHeadline } from './occasions';
+
 export const GREETING_TONES = ['warm', 'festive', 'formal'] as const;
 export type GreetingTone = (typeof GREETING_TONES)[number];
 
@@ -17,6 +19,7 @@ export function buildGreetingPrompt(args: {
   agencyName: string;
   tone?: GreetingTone;
   notes?: string;
+  now?: Date;
 }): string {
   const tone = GREETING_TONES.includes(args.tone as GreetingTone)
     ? args.tone
@@ -27,6 +30,11 @@ export function buildGreetingPrompt(args: {
     'Do not address the client by name and do not sign off with the agency name — both are added around your text automatically.',
     'Do not use placeholders like [Name], and do not wrap the greeting in quotes. Reply with the greeting text only.',
   ];
+  if (occasionFromText(args.occasionLabel)?.id === 'new_year') {
+    parts.push(
+      `The year being welcomed is ${newYearOf(args.now ?? new Date())}; never name any other year.`
+    );
+  }
   if (args.notes?.trim()) {
     parts.push(`Extra guidance from the agency: ${args.notes.trim()}`);
   }
@@ -94,14 +102,33 @@ const IMAGE_PROMPTS: { match: RegExp; prompt: string }[] = [
       'A premium artistic greeting card for Ugadi, mango leaves and spring blossoms, fresh green and gold palette, traditional motifs, elegant layout, high resolution, professional design, 4k',
   },
   {
+    match: /birth\s?day/i,
+    prompt:
+      'A premium elegant birthday greeting card, warm golden balloons, elegant confetti, minimalist design, high resolution, professional design, 4k',
+  },
+  {
     match: /christmas|xmas/i,
     prompt:
       'A premium beautiful greeting card for Christmas, featuring a decorated christmas tree, glowing lights, soft snow, warm festive atmosphere, elegant layout, high resolution, professional design, 4k',
   },
 ];
 
-export function greetingImagePrompt(occasionLabel: string): string {
-  const hit = IMAGE_PROMPTS.find((p) => p.match.test(occasionLabel));
-  if (hit) return hit.prompt;
-  return `A premium artistic festive greeting card for ${occasionLabel}, elegant layout, warm glowing lighting, vibrant colors, high resolution, professional graphic design, 4k`;
+/**
+ * The agency's own banner goes under the artwork afterwards, so the picture
+ * itself must name nobody, and its few words are spelled out because an image
+ * model left to choose them prints last year on a New Year card.
+ */
+export function greetingImagePrompt(
+  occasionLabel: string,
+  now: Date = new Date()
+): string {
+  const scene =
+    IMAGE_PROMPTS.find((p) => p.match.test(occasionLabel))?.prompt ??
+    `A premium artistic festive greeting card for ${occasionLabel}, elegant layout, warm glowing lighting, vibrant colors, high resolution, professional graphic design, 4k`;
+  return [
+    `${scene}.`,
+    'Flat full-bleed artwork that fills the whole frame, not a photo of a printed card.',
+    `The only words in the picture are "${occasionHeadline(occasionLabel, now)}", large, centered and spelled exactly like that.`,
+    'No other words, years, names, logos or watermarks.',
+  ].join(' ');
 }

@@ -46,7 +46,7 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('chat link domain [INB-074]', () => {
+describe('chat link domain [INB-075]', () => {
   it('cannot come from the bundle: Expo leaves NEXT_PUBLIC_ names unset', () => {
     const load = createRequire(
       createRequire(import.meta.url).resolve('babel-preset-expo')
@@ -83,7 +83,7 @@ describe('chat link domain [INB-074]', () => {
   });
 });
 
-describe('openChatLink [INB-074]', () => {
+describe('openChatLink [INB-075]', () => {
   it("opens the member's copy of our link, on whatever domain we run", async () => {
     reply(200, { data: { url: ISSUED } });
     await openChatLink(OWN, 'convoreal.com');

@@ -21,9 +21,11 @@ import { loadMatchEvents } from '@/lib/radar/queries';
 import { radarSendRefusalMessage } from '@/lib/radar/send-refusal';
 import {
   DEFAULT_ALERT_MIN_SCORE,
+  MATCH_TARGET_PREVIEW_COUNT,
   defaultSelectedTargetIds,
   isImplausibleListingPrice,
 } from '@/lib/radar/alert-defaults';
+import { stackRevealDelay, stackSplit } from '@/lib/people-stack';
 import {
   buildPropertyAlertTemplatePayload,
   PROPERTY_ALERT_TEMPLATE_NAME,
@@ -31,6 +33,7 @@ import {
 import type { MatchEvent, Property, RadarManualContact } from '@/types';
 import { resolveRequirementSource } from '@/lib/requirements/profiles';
 import { MatchTargetRow } from '@/components/matching/match-target-row';
+import { AvatarStack } from '@/components/ui/avatar-stack';
 import { InfoHint } from '@/components/ui/info-hint';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { DirectOwnerCard } from '@/components/radar/direct-owner-card';
@@ -43,8 +46,6 @@ interface CheckedState {
   /** Event ID -> Set of target IDs. */
   [eventId: string]: Set<string>;
 }
-
-const TARGET_PREVIEW_COUNT = 6;
 
 function defaultSelection(event: MatchEvent): Set<string> {
   return new Set(defaultSelectedTargetIds(event.matches));
@@ -123,11 +124,26 @@ export default function RadarPage() {
     });
   };
 
+  const expandTargets = (eventId: string) =>
+    setExpandedEvents((prev) => new Set(prev).add(eventId));
+
+  const collapseTargets = (eventId: string) =>
+    setExpandedEvents((prev) => {
+      const next = new Set(prev);
+      next.delete(eventId);
+      return next;
+    });
+
   const updateManualContacts = (
     event: MatchEvent,
     contacts: RadarManualContact[]
   ) => {
     setManualContacts((prev) => ({ ...prev, [event.id]: contacts }));
+    // A contact added by hand lands at the end of the list; open it so
+    // the new row is on show and not folded into the stack.
+    if (contacts.length > (manualContacts[event.id] ?? []).length) {
+      expandTargets(event.id);
+    }
     setCheckedTargets((prev) => {
       const current = new Set(prev[event.id] ?? defaultSelection(event));
       const nextIds = new Set(contacts.map((contact) => contact.id));
@@ -151,9 +167,6 @@ export default function RadarPage() {
 
   const selectTargets = (event: MatchEvent, ids: string[]) =>
     setCheckedTargets((prev) => ({ ...prev, [event.id]: new Set(ids) }));
-
-  const expandTargets = (eventId: string) =>
-    setExpandedEvents((prev) => new Set(prev).add(eventId));
 
   // Dismiss event (Update status to dismissed)
   const handleDismiss = async (eventId: string) => {
@@ -396,9 +409,12 @@ export default function RadarPage() {
                 selectedIds.size === strongTargetIds.length &&
                 strongTargetIds.every((id) => selectedIds.has(id));
               const expanded = expandedEvents.has(evt.id);
-              const visibleTargets = expanded
-                ? displayTargets
-                : displayTargets.slice(0, TARGET_PREVIEW_COUNT);
+              const { visible: visibleTargets, stacked: stackedTargets } =
+                stackSplit(
+                  displayTargets,
+                  MATCH_TARGET_PREVIEW_COUNT,
+                  expanded
+                );
 
               return (
                 <div
@@ -603,10 +619,26 @@ export default function RadarPage() {
                         </div>
 
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                          {visibleTargets.map((match) => (
+                          {visibleTargets.map((match, index) => (
                             <MatchTargetRow
                               key={match.id}
                               density="compact"
+                              // Rows past the preview only exist once the
+                              // stack is opened, so they spring in on mount.
+                              className={
+                                index >= MATCH_TARGET_PREVIEW_COUNT
+                                  ? 'animate-pop-in motion-reduce:animate-none'
+                                  : undefined
+                              }
+                              style={
+                                index >= MATCH_TARGET_PREVIEW_COUNT
+                                  ? {
+                                      animationDelay: `${stackRevealDelay(
+                                        index - MATCH_TARGET_PREVIEW_COUNT
+                                      )}ms`,
+                                    }
+                                  : undefined
+                              }
                               name={match.name}
                               detail={match.detail}
                               scoreLabel={
@@ -642,14 +674,21 @@ export default function RadarPage() {
                             />
                           ))}
                         </div>
-                        {!expanded &&
-                          displayTargets.length > TARGET_PREVIEW_COUNT && (
+                        <AvatarStack
+                          people={stackedTargets}
+                          label={`Show all ${displayTargets.length}`}
+                          onExpand={() => expandTargets(evt.id)}
+                        />
+                        {expanded &&
+                          displayTargets.length >
+                            MATCH_TARGET_PREVIEW_COUNT && (
                             <button
                               type="button"
-                              onClick={() => expandTargets(evt.id)}
+                              aria-expanded
+                              onClick={() => collapseTargets(evt.id)}
                               className="text-primary cursor-pointer text-[11px] font-extrabold hover:underline"
                             >
-                              Show all {displayTargets.length}
+                              Show fewer
                             </button>
                           )}
                       </div>

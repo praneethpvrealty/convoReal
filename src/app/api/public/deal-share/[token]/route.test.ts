@@ -91,7 +91,7 @@ beforeEach(() => {
   link.revoked_at = null;
 });
 
-describe('deal link opened from a chat [INB-074]', () => {
+describe('deal link opened from a chat [INB-075]', () => {
   it("logs a member's open as the team's without counting it", async () => {
     const data = await open(mintMemberViewToken('account-1'));
     expect(logged).toMatchObject([{ event: 'view', by_member: true }]);

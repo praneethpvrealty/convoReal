@@ -21,7 +21,7 @@ beforeEach(() => {
   getCurrentAccount.mockReset().mockResolvedValue({ accountId: 'account-1' });
 });
 
-describe('[INB-074] GET /api/inbox/open-link', () => {
+describe('[INB-075] GET /api/inbox/open-link', () => {
   it('opens our link as the member, never as the contact', async () => {
     const res = await open(
       'https://acme.convoreal.com/?property_id=P1&v=contact-1&g=key'

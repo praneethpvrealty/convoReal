@@ -93,12 +93,12 @@ describe('chat image viewer [INB-054]', () => {
   });
 });
 
-describe('chat links [INB-074]', () => {
+describe('chat links [INB-075]', () => {
   afterEach(cleanup);
 
   const text = 'Photos: https://acme.convoreal.com/?property_id=P1&v=contact-1';
 
-  it('[INB-074] opens a link in a new tab without the contact identity', () => {
+  it('[INB-075] opens a link in a new tab without the contact identity', () => {
     render(
       <MessageBubble
         message={{
@@ -120,7 +120,7 @@ describe('chat links [INB-074]', () => {
     expect(links[0].getAttribute('rel')).toBe('noopener noreferrer');
   });
 
-  it('[INB-074] opens links on mobile through the same rule and keeps hold-for-actions', () => {
+  it('[INB-075] opens links on mobile through the same rule and keeps hold-for-actions', () => {
     const formatted = mobileSource('components/formatted-text.tsx');
     expect(formatted).toContain('chatLinkDomain(useAppConfig())');
     expect(formatted).toContain('openChatLink(href, baseDomain)');

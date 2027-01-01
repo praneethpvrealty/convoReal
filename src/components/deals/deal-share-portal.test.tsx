@@ -63,7 +63,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-describe('DealSharePortal member view [INB-074]', () => {
+describe('DealSharePortal member view [INB-075]', () => {
   it('carries the member marker to documents and hides Acknowledge', async () => {
     session = SESSION;
     window.history.replaceState(

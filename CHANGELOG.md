@@ -17,6 +17,71 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 31 December 2026
+
+- **The message box in a mobile chat uses the full width.** The box shared one row
+  with four tools and the mic, so on most phones it was a few letters wide and
+  "Type a message" broke over three lines. It now has its own row and grows as you
+  type, with the tools and Send in a row under it.
+
+- **Ask Helper Live for a greeting card.** Say "Create a New Year card for my
+  clients" and Live opens Greetings, starts composing by itself and shows the
+  message and card, for the usual 10 credits. You still choose who gets it and press
+  Send. It knows every occasion in Greetings and works in the languages Live
+  understands. The Helper chat gives a link to the same place. On web and mobile.
+
+- **Greeting cards carry your own banner.** The brand card from Settings → Showcase
+  now sits under the festive artwork, or your agency's name when you have not added
+  one. New Year cards and messages name the year being welcomed.
+
+- **Match Radar folds extra targets into a stack you can open.** A card with more
+  than six matching targets now shows the rest as a small stack of initials with a
+  count. Tap or click it and they open as rows, one after another; Show fewer folds
+  them back. This is new on mobile, where a long list used to push the Send button
+  far down the card. Adding a contact by hand opens the list, so the new row is
+  never hidden. Which targets are ticked does not change when the list opens or
+  closes.
+
+- **Figures roll and bars move when the numbers change.** The four headline figures
+  on the web dashboard count up as they load and roll when they refresh, as they
+  already did on mobile. In Team analytics and Lead sources, switching the range
+  keeps the old figures on screen, dimmed, until the new ones arrive, then rolls the
+  tiles and moves the bars to them.
+
+- **Uploads show how far they have got.** Adding photos or documents to a listing
+  now fills a bar file by file, and a walkthrough video fills it as it sends. When
+  the upload finishes, a tick appears beside the number of files that went through,
+  and each new photo springs into the list. On web and mobile.
+
+- **Voice notes show a waveform.** A voice note in a chat now has a waveform that
+  fills as it plays, on web and mobile. Click or tap anywhere on it to jump, and
+  play it at 1.5× or 2×. The bars mark progress; they are drawn from the clip's
+  address, not from its sound.
+
+- **Switching views slides instead of jumping.** The highlight under a tab, the
+  Pipeline / Journeys / Closing records switch on Deals and the selected day in the
+  team calendar's week strip now glide to the option you pick and settle with a slight
+  spring. On mobile the Deals switch is one control with a sliding pill, and the day
+  you tap in the calendar springs into place. Nothing moves if your device asks for
+  reduced motion.
+
+- **Shared document links have stronger passwords.** The suggested password now
+  has six digits, and a link takes 50 password attempts in all. After that it
+  stays closed and you send a new one.
+
+- **The send buttons on Share portal link are back in reach.** With a long invite
+  the sheet ran past the bottom of the phone and would not scroll, so neither
+  WhatsApp button could be tapped. The message now scrolls and the buttons stay
+  on screen. The Portfolio invite, Check latest interest, Add a brief and lost
+  deal reason sheets are fixed the same way, and so are these windows on the web
+  when the browser is short.
+
+- **Sign-ups opened from the mobile app no longer reach Meta.** The sign-up page
+  can carry ConvoReal's Meta Pixel to measure ads. It now stays off when the page
+  was opened from the app's login screen, directly or through the Help Centre, and
+  for a day afterwards in that browser. Visits from ads and the website are still
+  measured as before.
+
 #### 30 December 2026
 
 - **Links in a chat now open when you tap them, on your phone and on the web.**
@@ -24,6 +89,10 @@ than a written entry. Newest first.
   in the browser. Opening a link you sent a customer never counts as their visit
   in Pulse, and in a deal link's access log your own opens are marked as your
   team's. On your phone, hold a link for the usual message menu.
+
+- **The public showcase no longer breaks when a visitor translates it.** With the
+  page translated by the browser, scrolling down replaced the whole showcase with an
+  error page.
 
 - **You can archive enquiries in Showcase Pulse.** Archive one you have dealt with,
   or clear everything with no activity for 30 days in one step; requests still

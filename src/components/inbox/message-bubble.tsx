@@ -23,6 +23,7 @@ import { format } from 'date-fns';
 import { ReplyQuote } from './reply-quote';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { MessageReactions } from './message-reactions';
+import { VoiceNote } from './voice-note';
 import {
   deliveryFailurePresentation,
   stripDeliveryFailure,
@@ -288,7 +289,7 @@ function MessageContent({
       return (
         <div>
           {message.media_url ? (
-            <audio src={message.media_url} controls className="max-w-60" />
+            <VoiceNote src={message.media_url} />
           ) : (
             <MediaUnavailable label="Audio" />
           )}

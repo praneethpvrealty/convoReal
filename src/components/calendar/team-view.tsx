@@ -14,6 +14,7 @@ import {
   formatTimeShort,
 } from './event-types';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
+import { SlidingIndicator } from '@/components/ui/sliding-indicator';
 
 interface TeamViewProps {
   events: CalendarEvent[];
@@ -84,7 +85,7 @@ export function TeamView({
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
-        <div className="grid flex-1 grid-cols-7 gap-1">
+        <div className="relative grid flex-1 grid-cols-7 gap-1">
           {weekDays.map((d) => {
             const isSelected = d.toDateString() === selectedDate.toDateString();
             const isToday = d.toDateString() === todayStr;
@@ -92,11 +93,13 @@ export function TeamView({
               <button
                 key={d.toISOString()}
                 onClick={() => onSelectDate(d)}
+                aria-pressed={isSelected}
+                data-sliding-active={isSelected}
                 className={cn(
-                  'flex flex-col items-center rounded-lg border px-1 py-1.5 transition-colors',
+                  'flex flex-col items-center rounded-lg border border-slate-800 bg-slate-950 px-1 py-1.5 transition-colors',
                   isSelected
-                    ? 'border-primary bg-primary/15 text-white'
-                    : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-white'
+                    ? 'text-white'
+                    : 'text-slate-400 hover:border-slate-700 hover:text-white'
                 )}
               >
                 <span className="text-[9px] font-bold tracking-wider uppercase">
@@ -113,6 +116,10 @@ export function TeamView({
               </button>
             );
           })}
+          <SlidingIndicator
+            activeKey={selectedDate.toDateString()}
+            className="border-primary bg-primary/15 rounded-lg border"
+          />
         </div>
         <button
           onClick={() => shiftDay(1)}

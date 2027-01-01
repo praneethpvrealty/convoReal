@@ -97,6 +97,29 @@ describe('[PRP-020] floating launcher shrinks once the page scrolls', () => {
     ).toContain('Find my property');
   });
 
+  it('shrinks and grows back after a browser translator has replaced its text', () => {
+    const { getByRole } = render(
+      <LeadBot {...props} launcherCompactOnScroll />
+    );
+    const walker = document.createTreeWalker(
+      getByRole('button', { name: /find my property/i }),
+      NodeFilter.SHOW_TEXT
+    );
+    const label = walker.nextNode() as Text;
+    const translated = document.createElement('font');
+    translated.textContent = 'मेरी संपत्ति खोजें';
+    label.replaceWith(translated);
+
+    expect(() => act(() => scrollTo(600))).not.toThrow();
+    expect(getByRole('button', { name: /find my property/i }).textContent).toBe(
+      ''
+    );
+    act(() => scrollTo(0));
+    expect(getByRole('button', { name: /find my property/i }).textContent).toBe(
+      'Find my property'
+    );
+  });
+
   it('keeps its label when not asked to shrink', () => {
     const { getByRole } = render(<LeadBot {...props} />);
     act(() => scrollTo(600));
