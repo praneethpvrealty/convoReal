@@ -339,7 +339,11 @@ function CreateAnnouncementSheet({
     <BottomSheet visible={visible} onClose={onClose} title="New announcement">
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ gap: spacing.md, paddingBottom: spacing.lg }}
+        contentContainerStyle={{
+          gap: spacing.md,
+          paddingHorizontal: spacing.lg,
+          paddingBottom: spacing.lg,
+        }}
       >
         <TextField
           label="Title"

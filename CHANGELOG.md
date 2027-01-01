@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Review invoice no longer runs edge to edge in the app.** The invoice
+  review sheet's labels and fields touched both sides of the screen while its
+  title sat inset. They now line up with the title, and the Buyer, Seller and
+  Both choices keep their label centred when selected. The same fix applies to
+  the New voice campaign and its property picker, New announcement, New, Edit
+  and Send greeting, Report to owner, Ask for property details and
+  confidential-listing access sheets. Mobile only; the web editor was not
+  affected.
 - **Helper Live now confirms a meeting, reminder or new record without
   leaving.** Asking Live to schedule a meeting, set a reminder, add a lead or
   a listing, or change a record used to close Live and open the Helper chat
@@ -97,6 +105,12 @@ than a written entry. Newest first.
   instead of making a second one. A card with no GST now says how to add it, one
   with GST reminds you to add your GSTIN when it is missing, and the Helper knows
   the Charge GST switch on a draft works on the phone too.
+- **A Stripe credit purchase cannot start until Stripe can confirm it.** Credits
+  bought through Stripe are added when Stripe's webhook reports the payment.
+  With a Stripe key set but no webhook secret, a buyer could pay and get
+  nothing. Checkout now answers that international payments are not yet
+  available until both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set.
+  Razorpay purchases are unchanged.
 
 #### 31 December 2026
 

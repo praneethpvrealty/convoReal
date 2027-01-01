@@ -10954,7 +10954,7 @@
         },
         {
           "id": "BIL-010",
-          "rule": "A paid credit top-up is credited once and, when its payment is saved (BIL-012), its order marked paid, whichever of the webhook, Verify Payments or the platform admin's manual grant confirms it, so the payment counts as revenue and leaves the pending list. What was bought, and for which workspace, is read from the order the server saved before the buyer could pay, never from the payment; checkout offers no payment when that order cannot be saved, and only the server writes these orders. A lookup, credit or save that fails answers 500, to Razorpay and to Stripe, so the payment is reported again. A payment for no order here, or for a workspace deleted since, is acknowledged and logged by its id so it can be refunded.",
+          "rule": "A paid credit top-up is credited once and, when its payment is saved (BIL-012), its order marked paid, whichever of the webhook, Verify Payments or the platform admin's manual grant confirms it, so the payment counts as revenue and leaves the pending list. What was bought, and for which workspace, is read from the order the server saved before the buyer could pay, never from the payment; checkout offers no payment when that order cannot be saved, or through Stripe while its key or webhook secret is missing, and only the server writes these orders. A lookup, credit or save that fails answers 500, to Razorpay and to Stripe, so the payment is reported again. A payment for no order here, or for a workspace deleted since, is acknowledged and logged by its id so it can be refunded.",
           "tests": [
             {
               "file": "src/app/api/billing/razorpay-webhook/topup.test.ts",
@@ -12502,6 +12502,16 @@
             {
               "file": "src/lib/mobile-parity.test.ts",
               "case": "[UIX-061]"
+            }
+          ]
+        },
+        {
+          "id": "UIX-062",
+          "rule": "A mobile bottom sheet's content never touches the screen edges. BottomSheet in mobile/components/sheet.tsx pads only its title row, so every sheet insets its own content by spacing.lg to line up with the title. The Review invoice, New voice campaign, Select property, New announcement, New, Edit and Send greeting, Report to owner, Ask for property details and confidential-listing access sheets name that inset on their scrolling content, and the owner report on its load error too; before, their labels and fields ran edge to edge under an inset title.",
+          "tests": [
+            {
+              "file": "mobile/lib/sheet-content-inset.test.ts",
+              "case": "[UIX-062]"
             }
           ]
         }
