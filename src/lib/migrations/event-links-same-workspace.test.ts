@@ -19,13 +19,13 @@ describe('event links stay in their workspace', () => {
       'account_id, contact_id, contact_ids, property_id, liaison_id',
     ],
     ['todos', 'account_id, contact_id, property_id'],
-  ])('[CPL-059] guards inserts and link changes on %s', (table, columns) => {
+  ])('[CPL-063] guards inserts and link changes on %s', (table, columns) => {
     expect(sql).toContain(
       `BEFORE INSERT OR UPDATE OF ${columns} ON public.${table}\n`
     );
   });
 
-  it('[CPL-059] sees rows RLS hides, and no client can call it', () => {
+  it('[CPL-063] sees rows RLS hides, and no client can call it', () => {
     expect(sql).toMatch(/SECURITY DEFINER\s+SET search_path = public/);
     expect(sql).toMatch(
       /REVOKE ALL ON FUNCTION public\.event_links_same_workspace\(\)\s+FROM PUBLIC, anon, authenticated;/

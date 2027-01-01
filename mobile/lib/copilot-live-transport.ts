@@ -16,11 +16,22 @@ import {
   LIVE_INVOICE_PATH,
   readLiveInvoiceReply,
 } from '@shared/lib/copilot/live/invoice';
+import {
+  LIVE_CALL_FAILED,
+  LIVE_CALL_NO_NUMBER,
+  readLiveCallContact,
+} from '@shared/lib/copilot/live/call';
+import {
+  LIVE_NOTE_FAILED,
+  LIVE_NOTE_PATH,
+  readLiveNoteReply,
+} from '@shared/lib/copilot/live/note';
 import type {
   LiveCommand,
   LiveEvent,
   LiveFollowUp,
   LiveInvoice,
+  LiveNote,
   LivePicked,
   LiveScreenGroup,
 } from '@shared/lib/copilot/live/protocol';
@@ -184,4 +195,40 @@ export async function confirmLiveCommand(
       error: err instanceof ApiError ? err.message : LIVE_COMMAND_FAILED,
     };
   }
+}
+
+/** Saves the note drafted on a Live card onto its contact. */
+export async function saveLiveNote(
+  note: LiveNote
+): Promise<{ navigateTo: string } | { error: string }> {
+  try {
+    return readLiveNoteReply(
+      true,
+      await apiFetch<unknown>(LIVE_NOTE_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note }),
+      })
+    );
+  } catch (err) {
+    return {
+      error: err instanceof ApiError ? err.message : LIVE_NOTE_FAILED,
+    };
+  }
+}
+
+/** Reads the number of the contact on a Live row, when the member taps
+ *  Call. Live itself never reads a phone number. */
+export async function readLiveCallNumber(
+  contactId: string
+): Promise<
+  { id: string; name: string | null; phone: string } | { error: string }
+> {
+  const { data, error } = await supabase
+    .from('contacts')
+    .select('id, name, phone')
+    .eq('id', contactId)
+    .maybeSingle();
+  if (error) return { error: LIVE_CALL_FAILED };
+  return readLiveCallContact(data) ?? { error: LIVE_CALL_NO_NUMBER };
 }

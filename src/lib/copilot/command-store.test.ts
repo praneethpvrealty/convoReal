@@ -535,7 +535,7 @@ describe('confirmCopilotCommand', () => {
     ['merged', { is_merged: true }],
     ['moved out of reach', { account_id: 'account-2' }],
   ])(
-    '[CPL-059] asks for another person when the contact was %s since',
+    '[CPL-063] asks for another person when the contact was %s since',
     async (_what, change) => {
       const request = await proposed();
       Object.assign(tables.contacts[0], change);

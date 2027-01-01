@@ -48,6 +48,7 @@ import {
   readLiveScreen,
 } from '@/lib/copilot/live/screen';
 import { LIVE_COMMAND_CARD } from '@/lib/copilot/live/command-card';
+import { LIVE_NOTE_CARD } from '@/lib/copilot/live/note';
 import { LIVE_INVOICE_READ_ONLY } from '@/lib/copilot/live/invoice';
 import { planLiveInvoice } from '@/lib/copilot/live/invoice-draft';
 import { saveLiveResult } from '@/lib/copilot/live/saved-results';
@@ -186,6 +187,7 @@ export async function POST(req: NextRequest) {
               ...(picked ? { picked } : {}),
               ...(onScreen ? { open: onScreen } : {}),
               commandCard: showsCommandCard,
+              noteCard: Array.isArray(cards) && cards.includes(LIVE_NOTE_CARD),
               ...(waitingDraft ? { draft: waitingDraft } : {}),
               chats: (contactIds) => findLiveChats(ctx, contactIds),
               languageName: languageLabel(ctx.activeUiLanguage),

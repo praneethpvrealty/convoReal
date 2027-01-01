@@ -37,7 +37,7 @@ it.each([
   ['own', 'own', 'agent'],
   ['foreign', null, 'owner'],
 ])(
-  '[CPL-059] an enquiry naming the %s listing links %s for %s',
+  '[CPL-063] an enquiry naming the %s listing links %s for %s',
   async (propertyId, linked, agent) => {
     const response = await POST(
       new Request('http://localhost/api/public/inquiry', {

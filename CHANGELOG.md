@@ -34,6 +34,14 @@ than a written entry. Newest first.
   before you confirm, the card now asks you to pick someone else. Merging contacts
   and showcase enquiries no longer touch another workspace's records.
   **Migration required:** `20270101110000_event_links_same_workspace.sql`.
+- **Review invoice no longer runs edge to edge in the app.** The invoice
+  review sheet's labels and fields touched both sides of the screen while its
+  title sat inset. They now line up with the title, and the Buyer, Seller and
+  Both choices keep their label centred when selected. The same fix applies to
+  the New voice campaign and its property picker, New announcement, New, Edit
+  and Send greeting, Report to owner, Ask for property details and
+  confidential-listing access sheets. Mobile only; the web editor was not
+  affected.
 - **Helper Live now confirms a meeting, reminder or new record without
   leaving.** Asking Live to schedule a meeting, set a reminder, add a lead or
   a listing, or change a record used to close Live and open the Helper chat
@@ -46,6 +54,33 @@ than a written entry. Newest first.
   number and joins your answer to the request, instead of asking for it all
   in one sentence. Several drafts at once and a question of which record still open the
   Helper chat.
+- **Ask Helper Live about your invoices.** "Which invoices are unpaid",
+  "invoices raised in December" and "show the invoice for Anand" now list the
+  invoices with number, customer, status, amount and date, on web and mobile.
+  Tap one to open it on its deal, where you send it or mark it paid. Live
+  shows invoices; it never sends one or changes its status.
+- **Call straight from a Helper Live list.** Every contact on a Live result
+  card now has a Call button, on web and mobile. Ask "who should I call
+  today" or "call Anand Rao", tap Call, and ConvoReal dials and then asks how
+  the call went, exactly as from the contact's own page, so the outcome is
+  logged. Live itself still never reads or speaks a phone number: the number
+  is read only when you tap.
+- **Helper Live understands a part of the city.** "Show commercial properties
+  in North Bangalore", "which buyers are looking in East Bengaluru" or "office
+  space on ORR" used to match only records that contained those exact words,
+  so Live found almost nothing and then listed everything instead. Live now
+  searches every locality the part covers (Hebbal, Yelahanka, Hennur and the
+  rest for the north), for listings and for contacts, on web and mobile.
+  A locality is read by the same stems as property matching, so "Indira
+  Nagar" counts as Indiranagar.
+  **Migrations required:** `20270101081804_copilot_live_area_search.sql`, then
+  `20270101090516_copilot_live_area_search_candidates.sql`.
+- **Add a note on a client by voice in Helper Live.** "Note that Anand Rao
+  wants possession by March" or "Add a note for Kiran: budget is now 2 crore"
+  drafts the note on the Live bar with the contact's name, on web and mobile.
+  Say a change to reword it, then tap Save note: it is saved as your own note
+  on that contact, and the card offers the contact. Nothing is written by
+  voice alone, and Live asks who you mean when it cannot tell.
 - **The Helper understands "Jan 4th 11:00 a.m." as a day and time.** After the
   Helper asked "When should I put this on the calendar?", answering "Schedule on
   Jan 4th 11:00 a.m." got "I have prepared the site visit… Please confirm the
@@ -96,6 +131,12 @@ than a written entry. Newest first.
   instead of making a second one. A card with no GST now says how to add it, one
   with GST reminds you to add your GSTIN when it is missing, and the Helper knows
   the Charge GST switch on a draft works on the phone too.
+- **A Stripe credit purchase cannot start until Stripe can confirm it.** Credits
+  bought through Stripe are added when Stripe's webhook reports the payment.
+  With a Stripe key set but no webhook secret, a buyer could pay and get
+  nothing. Checkout now answers that international payments are not yet
+  available until both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set.
+  Razorpay purchases are unchanged.
 
 #### 31 December 2026
 

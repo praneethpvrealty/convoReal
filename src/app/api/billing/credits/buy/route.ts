@@ -103,10 +103,11 @@ export async function POST(request: Request) {
     }
 
     // Stripe: hosted Checkout Session, redirect flow (no Stripe.js/Elements
-    // needed client-side).
-    if (!getStripeClient()) {
+    // needed client-side). Only the webhook adds the credits, so without its
+    // secret the buyer must not reach the payment.
+    if (!getStripeClient() || !process.env.STRIPE_WEBHOOK_SECRET) {
       console.error(
-        `[billing/credits/buy] Stripe gateway resolved for account ${ctx.accountId} but STRIPE_SECRET_KEY is not set`
+        `[billing/credits/buy] Stripe gateway resolved for account ${ctx.accountId} but STRIPE_SECRET_KEY or STRIPE_WEBHOOK_SECRET is not set`
       );
       return NextResponse.json(
         {

@@ -82,7 +82,7 @@ describe('POST /api/contacts/merge', () => {
     });
   });
 
-  it('[CPL-059] moves only its own workspace’s events, to-dos and notes', async () => {
+  it('[CPL-063] moves only its own workspace’s events, to-dos and notes', async () => {
     const linked = ['contact_notes', 'appointments', 'todos'];
     for (const table of linked) {
       tables[table] = ['account-1', 'account-2'].map((account_id) => ({

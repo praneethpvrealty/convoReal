@@ -244,7 +244,7 @@ describe('[CAL-029] schedule reply to a client', () => {
   });
 });
 
-describe('[CPL-059] the database refuses links to another workspace', () => {
+describe('[CPL-063] the database refuses links to another workspace', () => {
   const member = () => localClient(socketDir, AGENT);
   const cases: ['appointments' | 'todos', object, object][] = [
     [
