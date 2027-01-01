@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   burnCredits: vi.fn(),
@@ -69,6 +69,7 @@ const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
 
 const CLAIMED_AT = '2026-10-04T10:00:00.000+00:00';
 const TAKEN_OVER_AT = '2026-10-04T10:25:00.000+00:00';
+const MIDDAY_IST = '2026-10-04T12:00:00.000+05:30';
 
 function burnKeyOf(call: number): string {
   return h.burnCredits.mock.calls[call][3].retryKey;
@@ -103,7 +104,12 @@ function takeOver() {
   return { ...job, claimedAt: TAKEN_OVER_AT };
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(MIDDAY_IST) });
   vi.clearAllMocks();
   h.claimRow = {
     id: 'claim-1',

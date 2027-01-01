@@ -562,6 +562,26 @@ describe('getMatchingContacts', () => {
       expect(getMatchingContacts(halliProperty, [eastBuyer])).toHaveLength(0);
     });
 
+    it('[INB-003] does not read a HAL listing into a buyer who wrote about a -halli locality', () => {
+      const halProperty = createTestProperty({
+        type: 'Flat/ Apartment',
+        location: 'HAL',
+        sublocality: 'HAL',
+      });
+      const wrote = (requirements: string) =>
+        getMatchingContacts(halProperty, [
+          createTestContact({
+            pref_property_types: ['Flat/ Apartment'],
+            requirements,
+          }),
+        ])[0]?.details.location;
+
+      expect(wrote('Flat in HAL, ready to move')).toBe('match');
+      expect(wrote('Flat in Bommanahalli, ready to move')).toBe('unknown');
+      expect(wrote('Flat anywhere but not Halasuru')).toBe('unknown');
+      expect(wrote('Flat anywhere but not HAL')).toBeUndefined();
+    });
+
     it('recognizes a zone stated only in an unextracted requirement', () => {
       const southBuyer = createTestContact({
         pref_property_types: ['Flat/ Apartment'],

@@ -18,6 +18,7 @@ import {
 import {
   rowMatchesBengaluruZone,
   textNamesLocality,
+  textSpellsName,
 } from '@/lib/locality-match';
 import {
   canonicalBengaluruZone,
@@ -1412,12 +1413,15 @@ function matchContactsSingleProfile(
       ) ||
         propertyNamesArea(area));
 
+    const textNamesSublocality =
+      !!propSub && textSpellsName(combinedText, propSub);
+
     // A negated/excluded locality covering this property disqualifies the
     // contact — unless they explicitly named this project, which wins over
     // a coincidental excluded-area overlap.
     const negativeHit =
       excludedAreas.some(areaHitsProperty) ||
-      (propSub && isNegated(combinedText, propSub)) ||
+      (textNamesSublocality && isNegated(combinedText, propSub)) ||
       (propProject && isNegated(combinedText, propProject));
     if (negativeHit && !projectMatch) continue;
 
@@ -1496,10 +1500,7 @@ function matchContactsSingleProfile(
     // for the same reason as textZones above.
     if (locationVerdict !== 'match' && combinedText) {
       if (
-        (!hasStatedAreas &&
-          propSub &&
-          propSub.length > 2 &&
-          combinedText.includes(propSub)) ||
+        (!hasStatedAreas && textNamesSublocality && propSub.length > 2) ||
         (propProject &&
           propProject.length > 2 &&
           combinedText.includes(propProject)) ||

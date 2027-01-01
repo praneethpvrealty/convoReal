@@ -1,3 +1,4 @@
+import { textSpellsName } from '@/lib/locality-match';
 import type { Property } from '@/types';
 
 function normalized(value: string) {
@@ -59,7 +60,8 @@ export function matchesSelectedLocation(
   return selectedLocations.some((selected) => {
     const location = normalized(selected);
     return values.some(
-      (value) => value.includes(location) || location.includes(value)
+      (value) =>
+        textSpellsName(value, location) || textSpellsName(location, value)
     );
   });
 }

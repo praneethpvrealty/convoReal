@@ -66,4 +66,26 @@ describe('showcase location search', () => {
       matchesSelectedLocation(properties[2], ['Koramangala', 'Indiranagar'])
     ).toBe(false);
   });
+
+  it('[INB-003] does not show one locality under another whose name ends the same', () => {
+    const at = (sublocality: string) =>
+      ({ id: sublocality, sublocality }) as unknown as Property;
+
+    expect(
+      matchesSelectedLocation(at('Vijayanagar, Attiguppe'), ['Jayanagar'])
+    ).toBe(false);
+    expect(matchesSelectedLocation(at('Pattabhirama Nagara'), ['Agara'])).toBe(
+      false
+    );
+    expect(matchesSelectedLocation(at('Bommanahalli'), ['HAL'])).toBe(false);
+    expect(
+      matchesSelectedLocation(at('Jayanagar 4th Block'), ['Jayanagar'])
+    ).toBe(true);
+    expect(
+      matchesSelectedLocation(at('Jayanagar'), ['Jayanagar 4th Block'])
+    ).toBe(true);
+    expect(matchesSelectedLocation(at('Agara, HSR Layout'), ['Agara'])).toBe(
+      true
+    );
+  });
 });

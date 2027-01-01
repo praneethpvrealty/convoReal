@@ -266,7 +266,7 @@ function continuesWord(left: string | undefined, right: string | undefined) {
 
 /** Whether `name` is written in `text` from the start of a word, both
  *  lowercase. A short name has to end its word as well. */
-function textSpellsName(text: string, name: string): boolean {
+export function textSpellsName(text: string, name: string): boolean {
   const openEnded = name.length >= MIN_OPEN_ENDED_NAME_LENGTH;
   for (
     let at = text.indexOf(name);
