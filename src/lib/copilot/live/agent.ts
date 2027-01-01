@@ -95,6 +95,7 @@ import {
   readRupees,
   type LiveInvoicePlan,
 } from './invoice';
+import { splitBengaluruZones } from '../../bengaluru-zones';
 import type { LiveRecord, LiveRecordQuery, LiveRecordResult } from './records';
 import type {
   LiveEvent,
@@ -577,6 +578,14 @@ function interestRows(
   });
 }
 
+/** Whether the words name a part of Bengaluru, asked for or ruled out, for
+ *  a kind of record Live searches by part. No list screen reads one. */
+function namesPartOfCity(entity: LiveEntity, text: string): boolean {
+  if (entity.key !== 'contacts' && entity.key !== 'properties') return false;
+  const { zones, excluded } = splitBengaluruZones(text);
+  return zones.length + excluded.length > 0;
+}
+
 function seeAllLink(
   entity: LiveEntity,
   text: string,
@@ -731,7 +740,7 @@ async function runCall(
             text,
             filters,
             found.ignored,
-            !!found.zones?.length
+            !!found.zones?.length || namesPartOfCity(entity, text)
           ),
     };
   }

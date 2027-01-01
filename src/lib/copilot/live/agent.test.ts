@@ -759,6 +759,45 @@ describe('Helper Live agent', () => {
       /north|bangalore/i
     );
     expect(link?.navigateTo).toContain('search=villa');
+
+    const ruledOut = setup(
+      [
+        '{"task":"Listings","calls":[{"tool":"find_records","args":{"entity":"properties","text":"not in South Bangalore","filters":{"type":"villa"}}}]}',
+        '{"final":{"title":"Villas outside the south","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        message: 'Show villas not in South Bangalore',
+        records: vi.fn(async () => ({
+          ...foundListings(['Villa in Hebbal']),
+          total: 14,
+        })),
+      }
+    );
+    await runLiveTurn(ruledOut.input);
+    const other = resultOf(ruledOut.events).groups[0].seeAll;
+    expect(other?.label).toBe('Open Inventory (not every filter carries over)');
+    expect(decodeURIComponent(other?.navigateTo ?? '')).not.toMatch(
+      /south|bangalore/i
+    );
+
+    const locality = setup(
+      [
+        '{"task":"Listings","calls":[{"tool":"find_records","args":{"entity":"properties","text":"Hebbal"}}]}',
+        '{"final":{"title":"Listings in Hebbal","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        message: 'Show listings in Hebbal',
+        records: vi.fn(async () => ({
+          ...foundListings(['Villa in Hebbal']),
+          total: 14,
+        })),
+      }
+    );
+    await runLiveTurn(locality.input);
+    expect(resultOf(locality.events).groups[0].seeAll).toEqual({
+      navigateTo: '/inventory?search=Hebbal&list=all',
+      label: 'See all in Inventory',
+    });
   });
 
   it('[CPL-060] does not call a cut search of a part of the city the whole answer', async () => {
