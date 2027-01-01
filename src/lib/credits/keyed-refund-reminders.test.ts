@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   burnCredits: vi.fn(),
@@ -103,7 +103,10 @@ function takeOver() {
   return { ...job, claimedAt: TAKEN_OVER_AT };
 }
 
+afterEach(() => vi.useRealTimers());
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(TAKEN_OVER_AT) });
   vi.clearAllMocks();
   h.claimRow = {
     id: 'claim-1',
