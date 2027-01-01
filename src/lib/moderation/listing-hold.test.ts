@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { memorySupabase, withFailingTable } from '@/test/memory-supabase';
 import {
   checkListingBeforeSend,
   isListingHidden,
   listingForBuyer,
   sendableListingIds,
+  sendableMatches,
 } from './listing-hold';
 
 const HELD_AT = '2026-12-30T05:00:00.000Z';
@@ -102,6 +103,55 @@ describe('[SAF-005] checking a listing right before a send', () => {
     expect([...(await sendableListingIds(db, 'a1', asked))]).toEqual(['p1']);
     expect((await sendableListingIds(db, 'a2', asked)).size).toBe(0);
     expect((await sendableListingIds(db, 'a1', [])).size).toBe(0);
+  });
+
+  it('keeps the matches that may still be sent in the order they were ranked', async () => {
+    const all = memorySupabase({
+      properties: ['m1', 'm2', 'm3', 'm4'].map((id) => ({
+        id,
+        account_id: id === 'm4' ? 'a2' : 'a1',
+        moderation_hold_at: id === 'm2' ? HELD_AT : null,
+      })),
+    }) as never;
+    const ranked = ['m3', 'm2', 'gone', 'm4', 'm1'].map((id, rank) => ({
+      property: { id },
+      rank,
+    }));
+    expect(await sendableMatches(all, 'a1', ranked)).toEqual([
+      { property: { id: 'm3' }, rank: 0 },
+      { property: { id: 'm1' }, rank: 4 },
+    ]);
+    expect(await sendableMatches(all, 'a1', [])).toEqual([]);
+    expect(
+      await sendableMatches(withFailingTable(all, 'properties'), 'a1', ranked)
+    ).toEqual([]);
+  });
+
+  it('asks about a long list in parts, and loses only the part that cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const ids = Array.from({ length: 250 }, (_, n) => `p-${n}`);
+    const asked: number[] = [];
+    let failing = -1;
+    const query = {
+      select: () => query,
+      eq: () => query,
+      in: async (_column: string, part: string[]) => {
+        asked.push(part.length);
+        return asked.length - 1 === failing
+          ? { data: null, error: { message: 'invented outage' } }
+          : { data: part.map((id) => ({ id })), error: null };
+      },
+    };
+    const parts = { from: () => query } as never;
+    expect([...(await sendableListingIds(parts, 'a1', ids))]).toEqual(ids);
+    expect(asked).toEqual([100, 100, 50]);
+
+    asked.length = 0;
+    failing = 1;
+    expect([...(await sendableListingIds(parts, 'a1', ids))]).toEqual([
+      ...ids.slice(0, 100),
+      ...ids.slice(200),
+    ]);
   });
 
   it('keeps none of them when the read fails', async () => {

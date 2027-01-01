@@ -211,6 +211,10 @@ function dbWith(rows: Record<string, Record<string, unknown> | null>) {
     from: (table: string) => ({
       select: () => ({
         eq: () => ({
+          in: async (_column: string, ids: string[]) => ({
+            data: ids.map((id) => ({ id })),
+            error: null,
+          }),
           eq: () => ({
             maybeSingle: async () => ({ data: rows[table] ?? null }),
           }),

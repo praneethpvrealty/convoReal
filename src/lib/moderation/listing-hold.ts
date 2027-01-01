@@ -73,13 +73,13 @@ export async function checkListingBeforeSend(
   return isListingHidden(data) ? 'hidden' : 'ok';
 }
 
-/** Which of these listings may still be sent. A failed read allows none. */
-export async function sendableListingIds(
+const HOLD_CHECK_BATCH = 100;
+
+async function sendableInBatch(
   db: SupabaseClient,
   accountId: string,
   propertyIds: string[]
-): Promise<Set<string>> {
-  if (propertyIds.length === 0) return new Set();
+): Promise<string[]> {
   const { data, error } = await db
     .from('properties')
     .select('id, moderation_hold_at')
@@ -87,11 +87,44 @@ export async function sendableListingIds(
     .in('id', propertyIds);
   if (error) {
     console.error('[listing-hold] hold check failed:', error.message);
-    return new Set();
+    return [];
   }
-  return new Set(
-    ((data ?? []) as { id: string }[])
-      .filter((row) => !isListingHidden(row))
-      .map((row) => row.id)
+  return ((data ?? []) as { id: string }[])
+    .filter((row) => !isListingHidden(row))
+    .map((row) => row.id);
+}
+
+/** Which of these listings may still be sent. A failed read allows none
+ *  of the listings it covered. */
+export async function sendableListingIds(
+  db: SupabaseClient,
+  accountId: string,
+  propertyIds: string[]
+): Promise<Set<string>> {
+  const batches: Promise<string[]>[] = [];
+  for (let at = 0; at < propertyIds.length; at += HOLD_CHECK_BATCH) {
+    batches.push(
+      sendableInBatch(
+        db,
+        accountId,
+        propertyIds.slice(at, at + HOLD_CHECK_BATCH)
+      )
+    );
+  }
+  return new Set((await Promise.all(batches)).flat());
+}
+
+/** The matches that may still be sent, in the order they were ranked.
+ *  Asked right before a reply lists them. */
+export async function sendableMatches<T extends { property: { id: string } }>(
+  db: SupabaseClient,
+  accountId: string,
+  matches: T[]
+): Promise<T[]> {
+  const sendable = await sendableListingIds(
+    db,
+    accountId,
+    matches.map((match) => match.property.id)
   );
+  return matches.filter((match) => sendable.has(match.property.id));
 }

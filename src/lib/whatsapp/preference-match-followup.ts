@@ -17,7 +17,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   rankPropertiesForContact,
   generateMatchEventForContact,
+  type RankedPropertyMatch,
 } from '@/lib/radar/engine';
+import { sendableMatches } from '@/lib/moderation/listing-hold';
 import {
   buildMatchesReply,
   MAX_MATCHES_SENT,
@@ -46,21 +48,24 @@ async function sendBuyerConsentNudge(args: {
   userId: string;
   contact: Contact;
   conversationId: string;
-  matchCount: number;
+  matches: RankedPropertyMatch[];
 }): Promise<void> {
   if (!shouldAskBuyerConsent(args.contact)) return;
 
-  const { data: account } = await args.db
-    .from('accounts')
-    .select('name')
-    .eq('id', args.accountId)
-    .maybeSingle();
+  const [{ data: account }, sendable] = await Promise.all([
+    args.db
+      .from('accounts')
+      .select('name')
+      .eq('id', args.accountId)
+      .maybeSingle(),
+    sendableMatches(args.db, args.accountId, args.matches),
+  ]);
   const body = await claimBuyerConsentAsk(
     args.db,
     args.accountId,
     args.contact,
     (account?.name as string | null) ?? null,
-    args.matchCount
+    sendable.length
   );
   if (!body) return;
 
@@ -131,10 +136,14 @@ export async function sendPreferenceMatchFollowUp(args: {
     // 5km. Radar suggests to an agent who filters before sending; this
     // goes straight to a buyer who just named their area, so the loose
     // radius would surface listings they did not ask about.
-    const matches = await rankPropertiesForContact(db, accountId, contactId, {
-      strictArea: true,
-      excludeAlreadySent: true,
-    });
+    const matches = await sendableMatches(
+      db,
+      accountId,
+      await rankPropertiesForContact(db, accountId, contactId, {
+        strictArea: true,
+        excludeAlreadySent: true,
+      })
+    );
 
     const contactName = (contact?.name as string | null) ?? null;
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
@@ -165,7 +174,7 @@ export async function sendPreferenceMatchFollowUp(args: {
           userId,
           contact: contact as Contact,
           conversationId,
-          matchCount: 0,
+          matches: [],
         });
         return { matchCount: 0, replySent: true };
       }
@@ -243,7 +252,7 @@ export async function sendPreferenceMatchFollowUp(args: {
         userId,
         contact: contact as Contact,
         conversationId,
-        matchCount: matches.length,
+        matches,
       });
     }
 

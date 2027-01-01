@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
   unreadChecks: 0,
   unreadLists: 0,
   ranked: [] as unknown[],
+  afterRank: null as null | (() => void),
+  afterList: null as null | ((rows: unknown[]) => void),
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => h.db }));
@@ -45,8 +47,20 @@ vi.mock('@/lib/whatsapp/meta-flow-service', () => ({
   sendPreferenceFlowToContact: async () => ({ success: false }),
 }));
 vi.mock('@/lib/radar/engine', () => ({
-  rankPropertiesForContact: async () => h.ranked,
+  rankPropertiesForContact: async () => {
+    const ranked = structuredClone(h.ranked);
+    h.afterRank?.();
+    return ranked;
+  },
   generateMatchEventForContact: async () => null,
+}));
+vi.mock('@/lib/conversations/outbound-lease', () => ({
+  withContactConversationLease: async (
+    _db: unknown,
+    _accountId: string,
+    _contactId: string,
+    run: () => Promise<unknown>
+  ) => ({ status: 'ran', value: await run() }),
 }));
 vi.mock('@/lib/journey/lead-interest', () => ({
   recordJourneyLeadInterest: async () => ({ itemId: null, error: null }),
@@ -68,6 +82,8 @@ import {
 import { handleClosingReply } from '@/lib/journey/closing-nudges';
 import { handleViewNudgeReply } from '@/lib/showcase/view-nudge-reply';
 import { viewNudgeReplyId } from '@/lib/showcase/view-nudge-template';
+import { sendPendingFollowUp } from '@/lib/outreach/dispatcher';
+import { buyerMatchesCommand } from '@/lib/whatsapp/inbound/chain/steps/buyer-matches-command';
 import { handleEnquiryCardReply } from '@/lib/whatsapp/inbound/enquiry-card-reply';
 import {
   handlePropertyShareYesReply,
@@ -144,11 +160,11 @@ function asPostgrest(client: Client): SupabaseClient {
             resolve({ data: null, error: { message: 'invented outage' } })
           );
         }
-        return then(
-          (value) =>
-            resolve({ ...value, data: value.data?.map(keep) ?? value.data }),
-          reject
-        );
+        return then((value) => {
+          const data = value.data?.map(keep) ?? value.data;
+          if (table === 'properties') h.afterList?.(data ?? []);
+          return resolve({ ...value, data });
+        }, reject);
       }) as unknown as typeof then;
       return query;
     },
@@ -231,6 +247,8 @@ beforeEach(() => {
   h.unreadChecks = 0;
   h.unreadLists = 0;
   h.ranked = [];
+  h.afterRank = null;
+  h.afterList = null;
 });
 
 const contact = { id: BUYER, name: 'Asha Rao', phone: '+919811111111' };
@@ -1019,6 +1037,210 @@ describe('[SAF-005] a listing hidden between a shortlist and its one-tap list', 
       replySent: true,
       formOffered: false,
     });
+  });
+});
+
+describe('[SAF-005] a listing hidden or deleted while a reply that lists matches is written', () => {
+  const brief = {
+    id: BUYER,
+    account_id: ACCOUNT,
+    name: 'Asha Rao',
+    phone: '+919811111111',
+    status: 'active',
+    classification: 'Buyer',
+    created_at: '2026-12-01T05:00:00.000Z',
+    property_interests: ['Villa'],
+    areas_of_interest: ['Koramangala'],
+    max_budget: 50000000,
+    buyer_alerts_consent: 'granted',
+    contact_notes: [],
+  };
+  const followUp = {
+    id: 'follow-1',
+    account_id: ACCOUNT,
+    contact_id: BUYER,
+    action: 'matches',
+    disposition: 'interested',
+    status: 'pending',
+    context: null,
+    scheduled_for: null,
+  };
+  const replies: [string, (db: SupabaseClient) => Promise<unknown>, RegExp][] =
+    [
+      [
+        'saved preferences',
+        (db) =>
+          sendPreferenceMatchFollowUp({
+            db,
+            accountId: ACCOUNT,
+            userId: USER,
+            contactId: BUYER,
+            conversationId: THREAD,
+            acknowledgement: 'Preferences saved.',
+            reviewNoMatch: false,
+          }),
+        /I found (\d) live options/,
+      ],
+      [
+        'an "elsewhere in the city" tap',
+        (db) =>
+          handlePreferenceNextStepReply({
+            db,
+            ...handled,
+            replyId: `ns_widen_${LISTING}`,
+          }),
+        /the (\d) closest fits/,
+      ],
+      [
+        'an "update preferences" tap',
+        (db) =>
+          sendPreferenceTapReply({
+            db,
+            accountId: ACCOUNT,
+            userId: USER,
+            contactId: BUYER,
+            conversationId: THREAD,
+          }),
+        /here are (\d) live options/,
+      ],
+      [
+        'the tap after a call',
+        (db) => sendPendingFollowUp(db, followUp as never, USER),
+        /here are (\d) that fit/,
+      ],
+      [
+        'the word MATCHES',
+        () =>
+          buyerMatchesCommand({
+            accountId: ACCOUNT,
+            message: {},
+            configOwnerUserId: USER,
+            contentText: 'MATCHES',
+            contactRecord: contact,
+            conversation: { id: THREAD },
+          } as never),
+        /(\d) new listings match/,
+      ],
+    ];
+  const start = () => {
+    const rows = [similar(1), similar(2), similar(3)];
+    h.ranked = rows.map((property) => ({ property, score: 90, details: {} }));
+    return seed(false, {
+      contacts: [{ ...brief }],
+      properties: rows,
+      outreach_followups: [{ ...followUp }],
+    });
+  };
+  /** Runs once, as soon as the matches have been read and ranked. */
+  const onceRanked = (act: () => void) => {
+    const once = () => {
+      h.afterRank = null;
+      h.afterList = null;
+      act();
+    };
+    h.afterRank = once;
+    h.afterList = (rows) => {
+      if (rows.length === 3) once();
+    };
+  };
+  const message = () => String(h.sends[0].text);
+  const named = (text: string) => [1, 2, 3].filter((n) => naming(n).test(text));
+  const shared = (store: Record<string, Row[]>) =>
+    (store.property_shares ?? []).map((row) => row.property_id).sort();
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  it.each(replies)(
+    'answers %s with all three when nothing changes',
+    async (_what, run, count) => {
+      const { db, store } = start();
+      await run(db);
+      expect(named(message())).toEqual([1, 2, 3]);
+      expect(message().match(count)?.[1]).toBe('3');
+      expect(shared(store)).toEqual([1, 2, 3].map(idOf));
+    }
+  );
+
+  it.each(
+    replies.flatMap(([what, run, count]) =>
+      (['hidden', 'deleted'] as const).map(
+        (how) => [what, how, run, count] as const
+      )
+    )
+  )(
+    'answers %s without the one %s, counting and recording only the others',
+    async (_what, how, run, count) => {
+      const { db, store } = start();
+      onceRanked(() => change[how](store, 2));
+      await run(db);
+      expect(named(message())).toEqual([1, 3]);
+      expect(message().match(count)?.[1]).toBe('2');
+      expect(shared(store)).toEqual([1, 3].map(idOf));
+    }
+  );
+
+  it.each(replies)(
+    'names none in the answer to %s when none is left or the check fails',
+    async (_what, run) => {
+      const first = start();
+      onceRanked(() => [1, 2, 3].forEach((n) => change.hidden(first.store, n)));
+      await run(first.db);
+      expect(h.sends).not.toHaveLength(0);
+      expect(named(JSON.stringify(h.sends))).toEqual([]);
+      expect(shared(first.store)).toEqual([]);
+
+      h.sends = [];
+      const second = start();
+      onceRanked(() => {
+        h.unreadLists = 9;
+      });
+      await run(second.db);
+      expect(h.sends).not.toHaveLength(0);
+      expect(named(JSON.stringify(h.sends))).toEqual([]);
+      expect(shared(second.store)).toEqual([]);
+    }
+  );
+
+  it('asks about alerts with the count that is left once the list has gone out', async () => {
+    const ask = async (act?: (store: Record<string, Row[]>) => void) => {
+      h.sends = [];
+      const { db, store } = start();
+      Object.assign(store.contacts[0], { buyer_alerts_consent: 'pending' });
+      afterMessage(1, () => act?.(store));
+      await replies[0][1](db);
+      expect(named(message())).toEqual([1, 2, 3]);
+      return String(h.sends.at(-1)!.interactiveBody);
+    };
+    expect(await ask()).toContain('Acme Homes has 3 listings that match');
+    expect(await ask((store) => change.hidden(store, 2))).toContain(
+      'Acme Homes has 2 listings that match'
+    );
+    expect(
+      await ask((store) => [1, 2, 3].forEach((n) => change.deleted(store, n)))
+    ).toContain('Acme Homes has saved your requirement.');
+  });
+
+  it('answers MATCHES without naming an enquired listing that is hidden', async () => {
+    const ask = async (over: Row) => {
+      h.sends = [];
+      const { db } = seed(false, {
+        contacts: [{ ...brief, last_inquired_property_id: LISTING }],
+        properties: [listing(false, over), similar(1)],
+      });
+      await replies[4][1](db);
+      expect(named(message())).toEqual([1]);
+      return message();
+    };
+    expect(await ask({ status: 'Sold' })).toContain(
+      `*${TITLE}* is no longer available`
+    );
+    const hidden = await ask({
+      is_published: false,
+      moderation_hold_at: '2026-12-30T05:00:00.000Z',
+    });
+    expect(hidden).not.toMatch(/Lotus Court|PROP-77|no longer available/);
   });
 });
 

@@ -12,6 +12,10 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Contact, Property } from '@/types';
+import {
+  isListingHidden,
+  sendableMatches,
+} from '@/lib/moderation/listing-hold';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { accountPropertiesShowcaseUrl } from '@/lib/showcase/account-showcase-url';
 import {
@@ -205,7 +209,7 @@ export async function buildBuyerMatchReplyWithListings(args: {
         .eq('id', contact.last_inquired_property_id)
         .eq('account_id', args.accountId)
         .maybeSingle();
-      if (enquired) {
+      if (enquired && !isListingHidden(enquired)) {
         if (enquired.status === 'Available' && enquired.is_published === true) {
           availableEnquiry = enquired as Property;
         } else {
@@ -228,9 +232,6 @@ export async function buildBuyerMatchReplyWithListings(args: {
           limit: MAX_DIGEST_MATCHES,
         })
       : [];
-    const matches = availableEnquiry
-      ? pinEnquiredProperty(rankedMatches, availableEnquiry)
-      : rankedMatches;
     const unavailableTitle =
       unavailableEnquiryTitle &&
       !(await threadAlreadySaidUnavailable(
@@ -240,6 +241,13 @@ export async function buildBuyerMatchReplyWithListings(args: {
       ))
         ? unavailableEnquiryTitle
         : null;
+    const matches = await sendableMatches(
+      db,
+      args.accountId,
+      availableEnquiry
+        ? pinEnquiredProperty(rankedMatches, availableEnquiry)
+        : rankedMatches
+    );
     if (matches.length === 0) {
       const [followUp, showcaseUrl] = await Promise.all([
         hasBrief

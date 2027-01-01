@@ -17,7 +17,10 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Property } from '@/types';
-import { isListingHidden } from '@/lib/moderation/listing-hold';
+import {
+  isListingHidden,
+  sendableMatches,
+} from '@/lib/moderation/listing-hold';
 import type { InteractiveListSection } from '@/lib/whatsapp/meta-api';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import {
@@ -285,19 +288,15 @@ export async function handlePreferenceNextStepReply(args: {
       : null;
 
     if (parsed.step === 'widen') {
-      const matches = await rankPropertiesForContact(
-        db,
-        accountId,
-        contact.id,
-        {
-          anyLocation: true,
-          excludeAlreadySent: true,
-        }
-      );
+      const ranked = await rankPropertiesForContact(db, accountId, contact.id, {
+        anyLocation: true,
+        excludeAlreadySent: true,
+      });
       const [baseUrl, showcaseUrl] = await Promise.all([
         accountShowcaseOrigin(db, accountId),
         accountShowcaseBrowseUrl(db, accountId, contact.id),
       ]);
+      const matches = await sendableMatches(db, accountId, ranked);
       const result = await send(
         buildWidenReply({
           listings: buildListingLines(

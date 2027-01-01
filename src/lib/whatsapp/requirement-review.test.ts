@@ -288,14 +288,25 @@ describe('sendRequirementReview', () => {
       } as unknown as Property,
     });
     const send = async (
-      standingMatches: { property: Property; score: number }[]
+      standingMatches: { property: Property; score: number }[],
+      sendable: (ids: string[]) => string[] | null = (ids) => ids
     ) => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        in: async (_column: string, ids: string[]) => {
+          const left = sendable(ids);
+          return left
+            ? { data: left.map((id) => ({ id })), error: null }
+            : { data: null, error: { message: 'invented outage' } };
+        },
+      };
       accountPropertyShowcaseUrl.mockImplementation(
         async (_db, _account, property: Property, contactId: string) =>
           `https://aryavarta.convoreal.com/?property_id=${property.property_code}&v=${contactId}`
       );
       await sendRequirementReview({
-        db: {} as never,
+        db: { from: () => query } as never,
         accountId: 'acct-1',
         userId: 'u1',
         contactId: 'c1',
@@ -338,6 +349,27 @@ describe('sendRequirementReview', () => {
       const body = await send([shared('P1', 40)]);
       expect(body).toContain('nothing live fits this yet');
       expect(body).not.toContain('already shared');
+    });
+
+    it('[SAF-005] leaves out one hidden or deleted since, and the next takes its place', async () => {
+      const body = await send(
+        [shared('P1'), shared('P2'), shared('P3')],
+        () => ['P2', 'P3']
+      );
+      expect(body).toContain('the 2 I already shared still fit');
+      expect(body).not.toContain('P1');
+      expect(body).toContain('property_id=P2');
+      expect(body).toContain('property_id=P3');
+    });
+
+    it.each([
+      ['none of them is left', () => []],
+      ['they cannot be checked', () => null],
+    ])('[SAF-005] names no listing when %s', async (_why, sendable) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const body = await send([shared('P1'), shared('P2')], sendable);
+      expect(body).toContain('nothing live fits this yet');
+      expect(body).not.toMatch(/P1|P2|already shared/);
     });
   });
 

@@ -72,6 +72,10 @@ function fakeDb(
     for (const method of ['select', 'eq', 'ilike', 'gte', 'limit']) {
       builder[method] = () => builder;
     }
+    builder.in = async (_column: string, ids: string[]) => ({
+      data: ids.map((id) => ({ id })),
+      error: null,
+    });
     builder.maybeSingle = async () => ({ data: rows[table] ?? null });
     builder.then = (
       resolve: (value: { data: Record<string, unknown>[]; error: null }) => void

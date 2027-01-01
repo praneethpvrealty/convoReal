@@ -30,7 +30,10 @@ import {
   rankPropertiesForContact,
   generateMatchEventForContact,
 } from '@/lib/radar/engine';
-import { isListingHidden } from '@/lib/moderation/listing-hold';
+import {
+  isListingHidden,
+  sendableMatches,
+} from '@/lib/moderation/listing-hold';
 import { logListingsSent } from '@/lib/whatsapp/share-property-send';
 import {
   MAX_MATCHES_SENT,
@@ -237,7 +240,7 @@ export async function sendPreferenceTapReply(args: {
       contactId,
       { strictArea: true, excludeAlreadySent: true }
     );
-    const matches =
+    const ranked =
       strictMatches.length > 0
         ? strictMatches
         : await rankPropertiesForContact(db, accountId, contactId, {
@@ -252,19 +255,23 @@ export async function sendPreferenceTapReply(args: {
     const missing = nextQualifierForContact(row, {
       defaultBuying: defaultedBuying,
     });
-    const held =
-      matches.length === 0
-        ? await heldListingIds(db, accountId, contactId, property)
-        : [];
-    const [baseUrl, showcaseUrl, nearMiss] = await Promise.all([
+    const [baseUrl, showcaseUrl] = await Promise.all([
       accountShowcaseOrigin(db, accountId),
       accountShowcaseBrowseUrl(db, accountId, contactId),
+    ]);
+    const matches = await sendableMatches(db, accountId, ranked);
+    const nearMiss =
       matches.length === 0
-        ? areaNearMissLine({
+        ? await areaNearMissLine({
             db,
             accountId,
             contactId,
-            excludePropertyIds: held,
+            excludePropertyIds: await heldListingIds(
+              db,
+              accountId,
+              contactId,
+              property
+            ),
             brief: {
               areas: [
                 ...(row.areas_of_interest ?? []),
@@ -280,8 +287,7 @@ export async function sendPreferenceTapReply(args: {
               budgetMax: row.pref_budget_max ?? row.max_budget ?? null,
             },
           })
-        : Promise.resolve(null),
-    ]);
+        : null;
     const contactName = row.name ?? null;
 
     const areas = [...(row.areas_of_interest ?? []), ...(row.pref_areas ?? [])];

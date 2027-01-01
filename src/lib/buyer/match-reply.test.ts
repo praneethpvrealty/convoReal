@@ -121,6 +121,12 @@ function dbForAvailableEnquiry(withBrief = true) {
           filters[column] = value;
           return query;
         },
+        in: async (column: string, values: unknown[]) => ({
+          data: rows[table].filter((row) =>
+            values.includes((row as Record<string, unknown>)[column])
+          ),
+          error: null,
+        }),
         order: () => query,
         limit: () => query,
         maybeSingle: async () => ({

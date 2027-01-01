@@ -42,6 +42,7 @@ import {
 } from '@/lib/ai/buyer-qualification';
 import { logListingsSent } from '@/lib/whatsapp/share-property-send';
 import { isPitchQuiet } from '@/lib/journey/pitch-quiet';
+import { sendableMatches } from '@/lib/moderation/listing-hold';
 import { rankPropertiesForContact } from '@/lib/radar/engine';
 import { accountShowcaseOrigin } from '@/lib/showcase/account-showcase-url';
 import { resolveAssignedAgent } from '@/lib/voice/assigned-agent';
@@ -178,15 +179,17 @@ async function sendMatchesPack(args: {
     .maybeSingle();
   if (isPitchQuiet(quietRow ?? {})) return false;
 
-  const matches = await rankPropertiesForContact(admin, accountId, contact.id, {
+  const ranked = await rankPropertiesForContact(admin, accountId, contact.id, {
     strictArea: true,
     excludeAlreadySent: true,
   });
+  const baseUrl = await accountShowcaseOrigin(admin, accountId);
+  const matches = await sendableMatches(admin, accountId, ranked);
   const text = matches.length
     ? buildMatchesReply(
         contact.name,
         matches,
-        await accountShowcaseOrigin(admin, accountId),
+        baseUrl,
         contact.id,
         null,
         nearbyMatchesOpening(

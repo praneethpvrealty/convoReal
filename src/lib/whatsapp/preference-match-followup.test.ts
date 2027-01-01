@@ -60,12 +60,18 @@ vi.mock('@/lib/whatsapp/requirement-review', () => ({
 const { sendPreferenceMatchFollowUp, buildNoLiveMatchReply } =
   await import('./preference-match-followup');
 
-/** Minimal stand-in for the one contact-name lookup the module makes. */
+const allSendable = async (_column: string, ids: string[]) => ({
+  data: ids.map((id) => ({ id })),
+  error: null,
+});
+
+/** Minimal stand-in for the contact-name lookup and the listing check. */
 function dbWithContactName(name: string | null) {
   return {
     from: () => ({
       select: () => ({
         eq: () => ({
+          in: allSendable,
           eq: () => ({
             maybeSingle: async () => ({
               data: name === null ? null : { name },
@@ -311,6 +317,7 @@ describe('sendPreferenceMatchFollowUp', () => {
           : {
               select: () => ({
                 eq: () => ({
+                  in: allSendable,
                   maybeSingle: async () => ({ data: { name: 'PV Realty' } }),
                 }),
               }),

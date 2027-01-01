@@ -20,6 +20,8 @@ let updates: { table: string; payload: Record<string, unknown> }[] = [];
 let rpcCalls: { fn: string; args: Record<string, unknown> }[] = [];
 let finishResults: string[][] = [];
 let filterCalls: { table: string; method: string; args: unknown[] }[] = [];
+let holdChecks: string[][] = [];
+let sendableIds: (ids: string[], check: number) => string[] | null;
 
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
@@ -32,7 +34,7 @@ vi.mock('@/lib/supabase/admin', () => ({
     },
     from: (table: string) => {
       const chain: Record<string, unknown> = {};
-      for (const m of ['select', 'eq', 'gt', 'limit', 'delete']) {
+      for (const m of ['select', 'eq', 'is', 'gt', 'limit', 'delete']) {
         chain[m] = () => chain;
       }
       for (const m of ['or', 'order']) {
@@ -44,6 +46,13 @@ vi.mock('@/lib/supabase/admin', () => ({
       chain.update = (payload: Record<string, unknown>) => {
         updates.push({ table, payload });
         return chain;
+      };
+      chain.in = async (_column: string, ids: string[]) => {
+        holdChecks.push(ids);
+        const left = sendableIds(ids, holdChecks.length);
+        return left
+          ? { data: left.map((id) => ({ id })), error: null }
+          : { data: null, error: { message: 'invented outage' } };
       };
       chain.maybeSingle = async () => ({
         data: (queues[table] ?? []).shift() ?? null,
@@ -155,6 +164,8 @@ beforeEach(() => {
   updates = [];
   rpcCalls = [];
   filterCalls = [];
+  holdChecks = [];
+  sendableIds = (ids) => ids;
   finishResults = [];
   sendTextMessage.mockResolvedValue({ messageId: 'wamid.1' });
   generateMatchEventForContact.mockResolvedValue(undefined);
@@ -1615,5 +1626,138 @@ describe('processBuyerQualificationMessage, a hidden listing', () => {
     const hidden = await replies('2026-12-30T05:00:00.000Z');
     expect(hidden).not.toContain('Indiranagar');
     expect(hidden).not.toContain('Lotus Court');
+  });
+});
+
+describe('[SAF-005] a reply that lists matches, and one is hidden or deleted after they were ranked', () => {
+  const NAMES = ['Amber Gate', 'Birch Gate', 'Coral Gate', 'Dune Gate'];
+  const idOf = (name: string) => `p-${name[0].toLowerCase()}`;
+  const ranked = (names: string[]) =>
+    names.map((title) => ({
+      property: {
+        id: idOf(title),
+        title: `${title} Commercial Land`,
+        type: 'Commercial Land',
+        price: 18_000_000,
+        location: 'Koramangala',
+        city: 'Bangalore',
+      },
+      score: 90,
+      details: {},
+    }));
+  const sent = (at: number) => String(sendTextMessage.mock.calls[at][0].text);
+  const named = (text: string) => NAMES.filter((name) => text.includes(name));
+  const without = (name: string) => (ids: string[]) =>
+    ids.filter((id) => id !== idOf(name));
+  const askForMore = () => {
+    queues.messages = [
+      [
+        { sender_type: 'customer', content_text: 'More site' },
+        { sender_type: 'bot', content_text: 'Here are 3 that fit' },
+      ],
+    ];
+    return processBuyerQualificationMessage(
+      'More site',
+      { id: 'c1', phone: '919000000000', name: 'Aryan' },
+      { id: 'conv-1' },
+      'acct-1',
+      'token',
+      'phone-id',
+      'owner-1'
+    );
+  };
+  const replies: [string, () => Promise<unknown>, RegExp][] = [
+    ['an updated brief', () => run('owner-1'), /Nothing in our live inventory/],
+    ['"More site"', askForMore, /That's everything that fits right now/],
+  ];
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    rankPropertiesForContact.mockResolvedValue(ranked(NAMES));
+  });
+
+  it.each(replies)('answers %s with the top three', async (_what, answer) => {
+    await answer();
+    expect(named(sent(0))).toEqual(NAMES.slice(0, 3));
+    expect(holdChecks[0]).toEqual(NAMES.map(idOf));
+  });
+
+  it.each(replies)(
+    'answers %s without that one, and the next takes its place',
+    async (_what, answer) => {
+      sendableIds = without('Birch Gate');
+      await answer();
+      expect(named(sent(0))).toEqual(['Amber Gate', 'Coral Gate', 'Dune Gate']);
+      expect(sent(0)).toContain('*2. Coral Gate');
+      expect(sent(0)).not.toContain('p-b');
+    }
+  );
+
+  it.each(replies)(
+    'answers %s with a count of what is left',
+    async (_what, answer) => {
+      rankPropertiesForContact.mockResolvedValue(ranked(NAMES.slice(0, 2)));
+      sendableIds = without('Amber Gate');
+      await answer();
+      expect(named(sent(0))).toEqual(['Birch Gate']);
+      expect(sent(0)).toMatch(/one/);
+      expect(sent(0)).not.toMatch(/\b2\b/);
+    }
+  );
+
+  it.each(
+    replies.flatMap(([what, answer, none]) =>
+      (
+        [
+          ['none is left', () => []],
+          ['the check fails', () => null],
+        ] as const
+      ).map(([why, left]) => [what, why, answer, none, left] as const)
+    )
+  )(
+    'names none in the answer to %s when %s',
+    async (_what, _why, answer, none, left) => {
+      sendableIds = () => left() as string[] | null;
+      await answer();
+      expect(sendTextMessage).toHaveBeenCalledTimes(1);
+      expect(named(sent(0))).toEqual([]);
+      expect(sent(0)).toMatch(none);
+    }
+  );
+
+  it('asks about alerts with the count that is still there after the list went out', async () => {
+    const ask = async (left: typeof sendableIds) => {
+      sendTextMessage.mockClear();
+      holdChecks = [];
+      sendableIds = left;
+      queues = {
+        whatsapp_config: [{ auto_qualify_leads: true }],
+        contacts: [
+          contactRow({ pref_areas: ['Koramangala'] }),
+          null,
+          [{ id: 'c1' }],
+        ],
+        messages: [[{ sender_type: 'bot' }]],
+        properties: [[]],
+      };
+      await run('owner-1');
+      expect(named(sent(0))).toEqual(NAMES.slice(0, 3));
+      expect(sendTextMessage).toHaveBeenCalledTimes(2);
+      return sent(1);
+    };
+    const afterTheList =
+      (left: typeof sendableIds): typeof sendableIds =>
+      (ids, check) =>
+        check === 1 ? ids : left(ids, check);
+
+    expect(await ask((ids) => ids)).toContain('We have 3 listings');
+    expect(await ask(afterTheList(without('Birch Gate')))).toContain(
+      'We have 2 listings'
+    );
+    for (const left of [() => [], () => null]) {
+      const text = await ask(afterTheList(left));
+      expect(text).toContain('We have saved your requirement');
+      expect(text).not.toMatch(/listings? that match/);
+    }
   });
 });

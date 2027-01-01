@@ -20,6 +20,7 @@ import {
 } from '@/lib/showcase/account-showcase-url';
 import { buildPropertyAlertParams } from '@/lib/whatsapp/property-alert-template';
 import { MATCH_FEED_FLOOR, statedTypeSignature } from '@/lib/matching';
+import { sendableMatches } from '@/lib/moderation/listing-hold';
 import { resolveRequirementSource } from '@/lib/requirements/profiles';
 import { areaNearMissLine } from '@/lib/buyer/area-near-misses';
 import type { Contact, Property } from '@/types';
@@ -188,8 +189,15 @@ export async function sendRequirementReview(args: {
   if (!summary) return false;
 
   try {
-    const standing = (args.standingMatches ?? [])
-      .filter((match) => match.score >= MATCH_FEED_FLOOR)
+    const standing = (
+      await sendableMatches(
+        args.db,
+        args.accountId,
+        (args.standingMatches ?? []).filter(
+          (match) => match.score >= MATCH_FEED_FLOOR
+        )
+      )
+    )
       .slice(0, MAX_STANDING_LISTINGS)
       .map((match) => match.property);
     if (standing.length > 0) {
