@@ -39,6 +39,16 @@ than a written entry. Newest first.
   number and joins your answer to the request, instead of asking for it all
   in one sentence. Several drafts at once and a question of which record still open the
   Helper chat.
+- **Helper Live understands a part of the city.** "Show commercial properties
+  in North Bangalore", "which buyers are looking in East Bengaluru" or "office
+  space on ORR" used to match only records that contained those exact words,
+  so Live found almost nothing and then listed everything instead. Live now
+  searches every locality the part covers (Hebbal, Yelahanka, Hennur and the
+  rest for the north), for listings and for contacts, on web and mobile.
+  A locality is read by the same stems as property matching, so "Indira
+  Nagar" counts as Indiranagar.
+  **Migrations required:** `20270101081804_copilot_live_area_search.sql`, then
+  `20270101090516_copilot_live_area_search_candidates.sql`.
 - **Add a note on a client by voice in Helper Live.** "Note that Anand Rao
   wants possession by March" or "Add a note for Kiran: budget is now 2 crore"
   drafts the note on the Live bar with the contact's name, on web and mobile.

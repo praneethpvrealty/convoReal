@@ -1,4 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  BENGALURU_ZONES,
+  bengaluruZonePhrases,
+  bengaluruZonesWithin,
+  splitBengaluruZones,
+} from '../../bengaluru-zones';
+import { localityStems } from '../../locality-match';
 import { splitUnitNumber, unitNumberFilter } from '../../inventory/unit-number';
 import {
   liveEntity,
@@ -9,6 +16,8 @@ import {
 
 export const LIVE_RECORD_LIMIT = 25;
 const TEXT_MATCH_LIMIT = 100;
+/** Rows the area search may return for the matching engine to confirm. */
+const AREA_CANDIDATE_LIMIT = 300;
 export const LIVE_ID_LIMIT = 100;
 const MAX_TERMS = 6;
 const NUMBERED_LIMIT = 300;
@@ -42,6 +51,8 @@ export interface LiveRecordResult {
   partial: boolean;
   /** No listing carries the site or unit number that was asked for. */
   missingUnit?: string;
+  /** The parts of the city the words named, searched by their localities. */
+  zones?: string[];
 }
 
 interface RecordContext {
@@ -51,6 +62,158 @@ interface RecordContext {
 
 const STOP_WORDS =
   /^(?:the|a|an|of|in|at|on|for|to|and|or|with|from|by|all|any|my|our|is|are)$/i;
+
+const ZONED_ENTITIES = new Set(['contacts', 'properties']);
+
+/** One way a row can name a part of the city: the part itself or a road,
+ *  as whole words (`phrase`, never inside one of the `longer` names), or any
+ *  other locality, as the matching engine's stems. */
+interface ZonePlace {
+  phrase: string;
+  stems: string[];
+  longer: string[];
+}
+
+export interface LiveSearchZones {
+  /** The parts searched, as told to the model: "South Bengaluru without
+   *  South-East Bengaluru" when a part inside one was ruled out. */
+  zones: string[];
+  /** What names the part: each locality it covers, and the part itself. */
+  named: ZonePlace[];
+  /** `named` as "phrase|stems|longer names", to narrow the read. */
+  places: string[];
+  rest: string;
+}
+
+function plain(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/** Locality text as spaced lower-case words, the way it is searched: "Rd"
+ *  is "road", "Main Road" is "road", "M G Road" is "mg road" and "North-East"
+ *  is "northeast". The area search in the database puts its text the same
+ *  way. */
+export function liveAreaText(value: string): string {
+  return ` ${plain(value)} `
+    .replace(/\brd\b/g, 'road')
+    .replace(/ main road /g, ' road ')
+    .replace(/\b([a-z]) (?=[a-z]\b)/g, '$1')
+    .replace(/\b(north|south) (east|west)\b/g, '$1$2');
+}
+
+const ROADS = [
+  ...new Set(
+    Object.values(BENGALURU_ZONES)
+      .flat()
+      .map(liveAreaText)
+      .filter((name) => name.endsWith(' road '))
+  ),
+];
+
+/** A road is named only with the word "road": "Brigade" alone is a builder
+ *  and "Kanakapura" a town. "Old Airport Road" is not Airport Road. */
+function zonePlace(locality: string): ZonePlace {
+  const name = liveAreaText(locality);
+  if (name.endsWith(' road ')) {
+    return {
+      phrase: name.trim(),
+      stems: [],
+      longer: ROADS.filter(
+        (other) => other !== name && other.endsWith(name)
+      ).map((other) => other.trim()),
+    };
+  }
+  const stems = localityStems(name);
+  return stems.length
+    ? { phrase: '', stems, longer: [] }
+    : { phrase: name.trim(), stems: [], longer: [] };
+}
+
+/** A part of the city named in a search ("North Bangalore", "ORR"), as the
+ *  localities it covers, with the rest of the words. Contacts and listings
+ *  name a locality, rarely the part, so the words as said match nothing. */
+export function liveSearchZones(
+  entityKey: string,
+  value: unknown
+): LiveSearchZones | null {
+  if (typeof value !== 'string' || !ZONED_ENTITIES.has(entityKey)) return null;
+  const { zones, excluded, rest } = splitBengaluruZones(value);
+  const barred = new Set(excluded.flatMap(bengaluruZonesWithin));
+  const searched = [...new Set(zones.flatMap(bengaluruZonesWithin))].filter(
+    (zone) => !barred.has(zone)
+  );
+  if (!searched.length) return null;
+  const places = new Map<string, ZonePlace>();
+  for (const place of [
+    ...searched.flatMap((zone) => BENGALURU_ZONES[zone]).map(zonePlace),
+    ...searched
+      .flatMap(bengaluruZonePhrases)
+      .map((phrase) => ({ phrase, stems: [], longer: [] })),
+  ]) {
+    places.set(
+      `${place.phrase}|${place.stems.join(' ')}|${place.longer.join(';')}`,
+      place
+    );
+  }
+  return {
+    zones: zones
+      .filter((zone) => !barred.has(zone))
+      .map((zone) => {
+        const without = bengaluruZonesWithin(zone).filter((each) =>
+          barred.has(each)
+        );
+        return without.length
+          ? `${zone} without ${without.join(' and ')}`
+          : zone;
+      }),
+    named: [...places.values()],
+    places: [...places.keys()],
+    rest,
+  };
+}
+
+/** The words of a search that names no part of the city to look in, with a
+ *  part that was only ruled out ("not in South Bangalore") taken out. */
+function withoutRuledOutZones(entityKey: string, value: unknown): unknown {
+  return typeof value === 'string' && ZONED_ENTITIES.has(entityKey)
+    ? splitBengaluruZones(value).rest
+    : value;
+}
+
+/** Whether a text names the place. A phrase has to stand as whole words,
+ *  outside any longer name. Stems are the matching engine's ("Indira Nagar"
+ *  is Indiranagar, "Electronics City Phase 1" is Electronic City), and each
+ *  has to be a whole stem of the text: the engine also takes the bare name
+ *  anywhere inside the text, which reads HAL into every "-halli" and is left
+ *  out here. */
+function textNamesPlace(text: string, place: ZonePlace): boolean {
+  if (place.phrase) {
+    const spoken = place.longer.reduce(
+      (left, longer) => left.split(` ${longer} `).join(' | '),
+      text
+    );
+    return spoken.includes(` ${place.phrase} `);
+  }
+  const have = new Set(localityStems(text));
+  return place.stems.every((stem) => have.has(stem));
+}
+
+/** Whether a row the area search returned is inside the part of the city.
+ *  `texts` is the row's locality text: a listing's locality fields, or every
+ *  area a contact wants. One of them has to name a locality of the part, or
+ *  the part itself. */
+export function liveZoneRowMatches(
+  zoned: Pick<LiveSearchZones, 'named'>,
+  texts: string[]
+): boolean {
+  const spoken = texts.filter(Boolean).map(liveAreaText);
+  return zoned.named.some((place) =>
+    spoken.some((text) => textNamesPlace(text, place))
+  );
+}
 
 export function liveSearchTerms(value: unknown): string[] {
   if (typeof value !== 'string') return [];
@@ -253,30 +416,55 @@ async function readRecords(
     Math.max(Math.trunc(toNumber(input.limit) ?? ceiling), 1),
     ceiling
   );
-  const terms = liveSearchTerms(input.text);
+  const zoned = liveSearchZones(entity.key, input.text);
+  const terms = liveSearchTerms(
+    zoned ? zoned.rest : withoutRuledOutZones(entity.key, input.text)
+  );
   const filterEntries = Object.entries(input.filters ?? {}).filter(
     ([, value]) => value != null && value !== ''
   );
 
   const matchedById = new Map<string, string[]>();
   let textTotal: number | null = null;
-  if (terms.length) {
-    const { data, error } = await ctx.supabase.rpc('copilot_live_text_search', {
-      p_account_id: ctx.accountId,
-      p_entity: entity.key,
-      p_terms: terms,
-      p_limit: TEXT_MATCH_LIMIT,
-    });
+  let areaCut = false;
+  if (terms.length || zoned) {
+    const { data, error } = zoned
+      ? await ctx.supabase.rpc('copilot_live_area_search', {
+          p_account_id: ctx.accountId,
+          p_entity: entity.key,
+          p_places: zoned.places,
+          p_terms: terms,
+          p_limit: AREA_CANDIDATE_LIMIT,
+        })
+      : await ctx.supabase.rpc('copilot_live_text_search', {
+          p_account_id: ctx.accountId,
+          p_entity: entity.key,
+          p_terms: terms,
+          p_limit: TEXT_MATCH_LIMIT,
+        });
     if (error) throw new Error(error.message);
-    const rows = (data ?? []) as Array<{
+    const found = (data ?? []) as Array<{
       id: string;
       matched: string[] | null;
       total: number | string | null;
     }>;
-    for (const row of rows) matchedById.set(row.id, row.matched ?? []);
-    textTotal = Number(rows[0]?.total ?? 0);
+    const rows = zoned
+      ? found.filter((row) => liveZoneRowMatches(zoned, row.matched ?? []))
+      : found;
+    for (const row of rows.slice(0, TEXT_MATCH_LIMIT)) {
+      matchedById.set(row.id, zoned ? ['area'] : (row.matched ?? []));
+    }
+    textTotal = zoned ? rows.length : Number(rows[0]?.total ?? 0);
+    areaCut = !!zoned && Number(found[0]?.total ?? 0) > found.length;
     if (!rows.length) {
-      return { entity, records: [], total: 0, ignored: [], partial: false };
+      return {
+        entity,
+        records: [],
+        total: 0,
+        ignored: [],
+        partial: areaCut,
+        ...(zoned ? { zones: zoned.zones } : {}),
+      };
     }
   }
 
@@ -340,8 +528,15 @@ async function readRecords(
       ? Math.max((textTotal ?? 0) - scopedOut, records.length)
       : (count ?? records.length);
   const partial =
-    capped && (filtered || !!sortColumn || !!ids || scopedOut > 0);
-  return { entity, records, total, ignored, partial };
+    areaCut || (capped && (filtered || !!sortColumn || !!ids || scopedOut > 0));
+  return {
+    entity,
+    records,
+    total,
+    ignored,
+    partial,
+    ...(zoned ? { zones: zoned.zones } : {}),
+  };
 }
 
 export async function findLiveChats(

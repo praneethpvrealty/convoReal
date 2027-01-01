@@ -409,6 +409,7 @@ export function buildLiveSystemPrompt(input: {
     '',
     'TOOLS',
     '- find_records {"entity": kind, "text"?: words to match across that record\'s names, areas, projects, tags and notes, "filters"?: {name: value}, "sort"?: name, "limit"?: 1-25, "within"?: "s1"}. Number filters accept a value or {"min","max"}; date filters accept {"from","to"} as YYYY-MM-DD. Use text for a project or locality name. Use few, distinctive words: "meridian park", not "buyers of the project meridian park".',
+    '- A part of Bengaluru ("North Bangalore", "East Bengaluru", "South-East Bangalore", "ORR", "CBD") goes in text exactly as said, for contacts and listings: the app searches every locality it covers, so never list the localities yourself and never repeat the search without it. Put the kind of property in filters or as one more word: text "North Bangalore" with filters {"type": "commercial"}.',
     '- who_engaged {"listing"?: listing or project name, "contact"?: person name, "row"?: "s1.1", "signal"?: any | enquired | viewed | shortlisted | visited | liked | interested, "days"?: number}. People who enquired about, viewed, visited or are in a deal journey for a listing; or with "contact", the listings that person engaged with. "row" names one exact listing or contact from a list instead of a name. With none of them, activity across all listings in the last "days".',
     '- who_was_sent {"text": listing or project name}. Everyone a past WhatsApp broadcast mentioning those words went to, and whether it arrived. Call it before you say that people were or were not sent, told or messaged about something; without it, say nothing about that.',
     '',
@@ -699,6 +700,11 @@ async function runCall(
             : '',
           found.missingUnit
             ? `no listing is saved with the number ${found.missingUnit}`
+            : '',
+          found.zones?.length
+            ? found.partial
+              ? `${found.zones.join(' and ')} was searched by the localities it covers, but more rows were found than could be checked, so this is not the whole answer for that part of the city: say so`
+              : `${found.zones.join(' and ')} was searched by every locality it covers, so this is the whole answer for that part of the city: do not search it again by other words`
             : '',
         ]
           .filter(Boolean)

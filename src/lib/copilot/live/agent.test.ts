@@ -682,6 +682,59 @@ describe('Helper Live agent', () => {
     expect(result?.type === 'result' && result.result.groups[0].total).toBe(40);
   });
 
+  it('[CPL-060] tells the model a part of the city was searched by its localities', async () => {
+    const { input, model } = setup(
+      [
+        '{"task":"Listings","calls":[{"tool":"find_records","args":{"entity":"properties","text":"North Bangalore","filters":{"type":"commercial"}}}]}',
+        '{"final":{"title":"1 commercial listing in North Bangalore","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        message: 'Show commercial properties in North Bangalore',
+        records: vi.fn(async () => ({
+          ...foundListings(['Shop in Hebbal']),
+          zones: ['North Bengaluru'],
+        })),
+      }
+    );
+    await runLiveTurn(input);
+    expect(input.records).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(model.mock.calls[1])).toContain(
+      'North Bengaluru was searched by every locality it covers'
+    );
+    expect(
+      buildLiveSystemPrompt({
+        pathname: '/inventory',
+        languageName: 'English',
+        now: new Date('2027-01-01T06:00:00Z'),
+      })
+    ).toContain('the app searches every locality it covers');
+  });
+
+  it('[CPL-060] does not call a cut search of a part of the city the whole answer', async () => {
+    const { events, input, model } = setup(
+      [
+        '{"task":"Buyers","calls":[{"tool":"find_records","args":{"entity":"contacts","text":"North Bangalore"}}]}',
+        '{"final":{"title":"2 buyers in North Bangalore","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        message: 'Which buyers are looking in North Bangalore',
+        records: vi.fn(async () => ({
+          ...found(['Asha', 'Bala']),
+          zones: ['North Bengaluru'],
+          partial: true,
+        })),
+      }
+    );
+    await runLiveTurn(input);
+    const told = JSON.stringify(model.mock.calls[1]);
+    expect(told).toContain('this is not the whole answer for that part');
+    expect(told).not.toContain('searched by every locality it covers');
+    const result = events.find((event) => event.type === 'result');
+    expect(result?.type === 'result' && result.result.notes).toEqual([
+      LIVE_PARTIAL_NOTE,
+    ]);
+  });
+
   it('[CPL-020] adds its own caveat when a list came from a capped set', async () => {
     const { events, input } = setup(
       [
