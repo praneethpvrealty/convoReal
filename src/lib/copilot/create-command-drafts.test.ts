@@ -5,6 +5,8 @@ import {
   contactCreateDraft,
   listingCreateDraft,
   readCreateCommandPayload,
+  missingFieldsReply,
+  readMissingFieldsLead,
 } from './create-command-drafts';
 
 const listing = (overrides: Partial<ParsedPropertyDraft> = {}) =>
@@ -106,5 +108,21 @@ describe('create command drafts', () => {
       transcript: 'Add Ramesh',
     });
     expect(readCreateCommandPayload({ entity: 'deal', body: {} })).toBeNull();
+  });
+});
+
+describe('the missing-details reply', () => {
+  it('[CPL-058] gives its opening to a surface that takes the rest as a follow-up', () => {
+    expect(
+      readMissingFieldsLead(missingFieldsReply('contact', ['Phone number']))
+    ).toBe('To add this contact I still need: Phone number.');
+    expect(
+      readMissingFieldsLead(
+        missingFieldsReply('property', ['price or rent', 'location'])
+      )
+    ).toBe('To add this listing I still need: price or rent, location.');
+    expect(
+      readMissingFieldsLead('To add a contact, open Contacts.')
+    ).toBeNull();
   });
 });

@@ -14,7 +14,14 @@ import {
   runLiveTurn,
   type LiveAgentInput,
 } from './agent';
-import { LIVE_CHOICE_RECENT } from './agent';
+import { LIVE_CHOICE_RECENT, pendingCommandSaid } from './agent';
+import {
+  LIVE_COMMAND_DROP,
+  LIVE_COMMAND_NOTE,
+  LIVE_COMMAND_TAP,
+  liveCommandCard,
+  liveHistoryText,
+} from './command-card';
 import { liveEntity } from './catalog';
 import { LIVE_INVOICE_WHO, type LiveInvoicePlan } from './invoice';
 import { SCHEDULE_TIME_ASK, SCHEDULE_TIME_REPLY } from '../commands';
@@ -1637,5 +1644,278 @@ describe('greeting cards', () => {
     });
     expect(prompt).toContain('"greeting": {"occasion": "new_year"');
     expect(prompt).toContain('makar_sankranti');
+  });
+});
+
+describe('a change waiting to be confirmed in Helper Live', () => {
+  const meeting = {
+    id: 'a1',
+    type: 'create_event' as const,
+    title: 'Meeting with Anand Rao',
+    description: '',
+    confirmLabel: 'Add to calendar',
+    fields: [
+      { label: 'When', value: 'Mon 4 Jan, 11:00 am' },
+      { label: 'Place', value: 'Lake Road', previous: 'Hill Road' },
+    ],
+  };
+  const drafted = (remaining = 19) => ({
+    reply: 'Check the details and confirm.',
+    actions: [meeting],
+    commandMeter: { used: 20 - remaining, limit: 20, remaining, resetsOn: '' },
+  });
+  const ASK = 'Schedule a meeting with Anand Rao about his Lake Road land';
+  const waiting = [
+    { role: 'user' as const, text: ASK },
+    {
+      role: 'assistant' as const,
+      text: liveHistoryText(
+        liveCommandCard(meeting, 'Check and confirm.', { said: ASK })
+      ),
+    },
+  ];
+
+  it('[CPL-058] shows one drafted change as a card and keeps Live open', async () => {
+    const { events, input, model } = setup([], {
+      message: `${ASK} on 4 January at 11 am.`,
+      commandCard: true,
+      helper: vi.fn(async () => drafted()),
+    });
+    await runLiveTurn(input);
+    expect(model).not.toHaveBeenCalled();
+    expect(events.some((event) => event.type === 'answer')).toBe(false);
+    const result = resultOf(events);
+    expect(result).toMatchObject({
+      title: 'Meeting with Anand Rao',
+      summary: 'Check the details and confirm.',
+      command: {
+        id: 'a1',
+        type: 'create_event',
+        confirmLabel: 'Add to calendar',
+        said: `${ASK} on 4 January at 11 am`,
+      },
+      notes: [LIVE_COMMAND_NOTE],
+    });
+    expect(result.groups[0].items).toEqual([
+      { label: 'When', subtitle: 'Mon 4 Jan, 11:00 am' },
+      { label: 'Place', subtitle: 'Lake Road (was Hill Road)' },
+    ]);
+  });
+
+  it('[CPL-058] keeps the answer to "when?" with the instruction it completes', async () => {
+    const { events, input } = setup([], {
+      message: 'tomorrow at 5 pm',
+      commandCard: true,
+      history: [
+        { role: 'user', text: 'Schedule a site visit with Ramesh' },
+        { role: 'assistant', text: SCHEDULE_TIME_ASK },
+      ],
+      helper: vi.fn(async () => drafted()),
+    });
+    await runLiveTurn(input);
+    expect(resultOf(events).command?.said).toBe(
+      'Schedule a site visit with Ramesh tomorrow at 5 pm'
+    );
+  });
+
+  it('[CPL-058] hands the card to the Helper panel for an app that cannot confirm it', async () => {
+    const { events, input } = setup([], {
+      message: `${ASK} tomorrow at 11 am`,
+      helper: vi.fn(async () => drafted()),
+    });
+    await runLiveTurn(input);
+    expect(events.map((event) => event.type)).toEqual(['answer', 'done']);
+  });
+
+  it('[CPL-058] says so on the card when few Helper commands are left', async () => {
+    const { events, input } = setup([], {
+      message: `${ASK} tomorrow at 11 am`,
+      commandCard: true,
+      helper: vi.fn(async () => drafted(3)),
+    });
+    await runLiveTurn(input);
+    expect(resultOf(events).notes).toEqual([
+      LIVE_COMMAND_NOTE,
+      '3 of 20 Helper commands left this month.',
+    ]);
+  });
+
+  it('[CPL-058] hands over several cards, a question of which record, and takes no corrections to a change of one', async () => {
+    for (const answer of [
+      { ...drafted(), actions: [meeting, { ...meeting, id: 'a2' }] },
+      {
+        ...drafted(),
+        choices: [{ kind: 'contact', id: 'c1', label: 'Anand' }],
+      },
+    ]) {
+      const { events, input } = setup([], {
+        message: `${ASK} tomorrow at 11 am`,
+        commandCard: true,
+        helper: vi.fn(async () => answer as never),
+      });
+      await runLiveTurn(input);
+      expect(events.map((event) => event.type)).toEqual(['answer', 'done']);
+    }
+    const { events, input } = setup([], {
+      message: `${ASK} tomorrow at 11 am`,
+      commandCard: true,
+      helper: vi.fn(async () => ({
+        ...drafted(),
+        actions: [{ ...meeting, type: 'update_contact' as const }],
+      })),
+    });
+    await runLiveTurn(input);
+    const card = resultOf(events);
+    expect(card.command).toEqual({
+      id: 'a1',
+      type: 'update_contact',
+      confirmLabel: 'Add to calendar',
+    });
+    expect(
+      pendingCommandSaid([
+        { role: 'user', text: ASK },
+        { role: 'assistant', text: liveHistoryText(card) },
+      ])
+    ).toBeNull();
+  });
+
+  it('[CPL-058] redrafts the waiting card from everything said when the member corrects it', async () => {
+    const { events, input, model } = setup(
+      ['{"helper": true, "revise": true}'],
+      {
+        message: 'Schedule on Jan 4th 11:00 a.m.',
+        commandCard: true,
+        draft: 'a0',
+        history: waiting,
+        helper: vi.fn(async () => drafted()),
+      }
+    );
+    await runLiveTurn(input);
+    expect(model).toHaveBeenCalledTimes(1);
+    const revised = `${ASK}. Correction: Schedule on Jan 4th 11:00 a.m`;
+    expect(input.helper).toHaveBeenCalledWith({
+      message: revised,
+      entities: [],
+      replaces: 'a0',
+    });
+    expect(resultOf(events).command).toMatchObject({
+      id: 'a1',
+      said: revised,
+    });
+  });
+
+  it('[CPL-058] keeps the record the model found in what the draft was asked', async () => {
+    const find =
+      '{"task": "Call Asha", "calls": [{"tool": "find_records", "args": {"entity": "contacts", "text": "Asha"}}]}';
+    const { events, input } = setup(
+      [find, '{"helper": true, "about": ["r1.1"]}'],
+      {
+        message: 'Asha asked for a callback on Friday, please take care of it',
+        commandCard: true,
+        draft: 'a0',
+        records: vi.fn(async () => found(['Asha'])),
+        helper: vi.fn(async () => drafted()),
+      }
+    );
+    await runLiveTurn(input);
+    expect(input.helper).toHaveBeenCalledWith({
+      message:
+        'Asha asked for a callback on Friday, please take care of it (Asha)',
+      entities: [{ kind: 'contact', id: 'c1', label: 'Asha' }],
+    });
+    expect(resultOf(events).command?.said).toBe(
+      'Asha asked for a callback on Friday, please take care of it (Asha)'
+    );
+  });
+
+  it('[CPL-058] waits for a missing detail instead of asking for it all again', async () => {
+    const LEAD = 'Add lead name Prajwal Kumar';
+    const reply =
+      'To add this contact I still need: Phone number. Say it all in one go, for example "Add contact Ramesh Kumar, 98450 12345, buyer". This did not use a command.';
+    const first = setup([], {
+      message: LEAD,
+      commandCard: true,
+      helper: vi.fn(async () => ({ reply })),
+    });
+    await runLiveTurn(first.input);
+    const card = resultOf(first.events);
+    expect(card).toEqual({
+      title: 'Here is the answer',
+      text: 'To add this contact I still need: Phone number. Say it now and I will add it to what you asked.',
+      groups: [],
+      notes: [],
+      pending: LEAD,
+    });
+
+    const next = setup(['{"helper": true, "revise": true}'], {
+      message: 'His number is 98450 12345',
+      commandCard: true,
+      history: [
+        { role: 'user', text: LEAD },
+        { role: 'assistant', text: liveHistoryText(card) },
+      ],
+      helper: vi.fn(async () => drafted()),
+    });
+    await runLiveTurn(next.input);
+    expect(next.input.helper).toHaveBeenCalledWith({
+      message: `${LEAD}. Correction: His number is 98450 12345`,
+      entities: [],
+    });
+    expect(resultOf(next.events).command?.id).toBe('a1');
+
+    const old = setup([], {
+      message: LEAD,
+      helper: vi.fn(async () => ({ reply })),
+    });
+    await runLiveTurn(old.input);
+    expect(resultOf(old.events).text).toBe(reply);
+    expect(resultOf(old.events).pending).toBeUndefined();
+  });
+
+  it('[CPL-058] never saves by voice: "confirm" and "cancel" are answered in words', async () => {
+    for (const [reply, message] of [
+      ['{"helper": true, "confirm": true}', LIVE_COMMAND_TAP],
+      ['{"helper": true, "cancel": true}', LIVE_COMMAND_DROP],
+    ]) {
+      const { events, input } = setup([reply], {
+        message: 'Yes, go ahead',
+        commandCard: true,
+        history: waiting,
+      });
+      await runLiveTurn(input);
+      expect(input.helper).not.toHaveBeenCalled();
+      expect(events).toEqual([{ type: 'error', message }, { type: 'done' }]);
+    }
+  });
+
+  it('[CPL-058] treats a new request as new while a card waits', async () => {
+    const { events, input } = setup(['{"helper": true}'], {
+      message: 'Schedule a site visit with Kiran tomorrow at 4 pm',
+      commandCard: true,
+      draft: 'a0',
+      history: waiting,
+      helper: vi.fn(async () => drafted()),
+    });
+    await runLiveTurn(input);
+    expect(input.helper).toHaveBeenCalledWith(undefined);
+    expect(resultOf(events).command?.said).toBe(
+      'Schedule a site visit with Kiran tomorrow at 4 pm'
+    );
+  });
+
+  it('[CPL-058] finds the waiting card past words that got no card, and not past another result', () => {
+    expect(pendingCommandSaid([])).toBeNull();
+    expect(pendingCommandSaid(waiting.slice(0, 1))).toBeNull();
+    expect(pendingCommandSaid(waiting)).toBe(ASK);
+    expect(
+      pendingCommandSaid([...waiting, { role: 'user', text: 'Confirm it' }])
+    ).toBe(ASK);
+    expect(
+      pendingCommandSaid([
+        ...waiting,
+        { role: 'user', text: 'List my buyers' },
+        { role: 'assistant', text: '3 buyers' },
+      ])
+    ).toBeNull();
   });
 });

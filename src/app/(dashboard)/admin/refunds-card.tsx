@@ -75,9 +75,9 @@ export function RefundsCard({ refunds }: RefundsCardProps) {
       <div className="border-b border-slate-800 p-4">
         <h3 className="text-sm font-bold text-white">Refunds</h3>
         <p className="mt-1 text-xs text-slate-500">
-          Refunds are made in Razorpay and listed here. A refund does not end
-          the plan. If the customer is leaving, cancel the subscription in
-          Razorpay, then set the workspace to Starter in Organizations.
+          Refunds are made in Razorpay or Stripe and listed here. A refund does
+          not end the plan. If the customer is leaving, cancel the subscription
+          in Razorpay, then set the workspace to Starter in Organizations.
         </p>
       </div>
       {refunds.length === 0 ? (

@@ -1725,6 +1725,69 @@ export type Database = {
           },
         ];
       };
+      billing_payments: {
+        Row: {
+          account_id: string;
+          amount: number | null;
+          created_at: string;
+          currency: string | null;
+          gateway: string;
+          id: string;
+          invoice_id: string | null;
+          kind: string;
+          order_id: string | null;
+          paid_at: string | null;
+          payment_id: string;
+          subscription_id: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          account_id: string;
+          amount?: number | null;
+          created_at?: string;
+          currency?: string | null;
+          gateway: string;
+          id?: string;
+          invoice_id?: string | null;
+          kind: string;
+          order_id?: string | null;
+          paid_at?: string | null;
+          payment_id: string;
+          subscription_id?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          account_id?: string;
+          amount?: number | null;
+          created_at?: string;
+          currency?: string | null;
+          gateway?: string;
+          id?: string;
+          invoice_id?: string | null;
+          kind?: string;
+          order_id?: string | null;
+          paid_at?: string | null;
+          payment_id?: string;
+          subscription_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'billing_payments_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'account_plan_limits';
+            referencedColumns: ['account_id'];
+          },
+          {
+            foreignKeyName: 'billing_payments_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       broadcast_recipients: {
         Row: {
           broadcast_id: string;
@@ -8786,6 +8849,7 @@ export type Database = {
           credits_removed_at: string | null;
           credits_removed_by: string | null;
           currency: string;
+          gateway: string;
           id: string;
           kind: string;
           payment_amount: number | null;
@@ -8805,6 +8869,7 @@ export type Database = {
           credits_removed_at?: string | null;
           credits_removed_by?: string | null;
           currency?: string;
+          gateway?: string;
           id?: string;
           kind: string;
           payment_amount?: number | null;
@@ -8824,6 +8889,7 @@ export type Database = {
           credits_removed_at?: string | null;
           credits_removed_by?: string | null;
           currency?: string;
+          gateway?: string;
           id?: string;
           kind?: string;
           payment_amount?: number | null;
@@ -15308,6 +15374,21 @@ export type Database = {
       rotate_beta_invite: {
         Args: { p_code: string; p_id: string; p_token_hash: string };
         Returns: Json;
+      };
+      save_billing_payment: {
+        Args: {
+          p_account_id: string;
+          p_amount?: number;
+          p_currency?: string;
+          p_gateway: string;
+          p_invoice_id?: string;
+          p_kind: string;
+          p_order_id?: string;
+          p_paid_at?: string;
+          p_payment_id: string;
+          p_subscription_id?: string;
+        };
+        Returns: string[];
       };
       search_guidance_value_rates: {
         Args: {

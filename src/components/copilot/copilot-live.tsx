@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Check,
   FileText,
   History,
   Keyboard,
@@ -62,6 +63,15 @@ import {
   type LiveShareLinks,
 } from '@/lib/copilot/live/share-text';
 import { shareOrCopyText } from '@/lib/inventory/share-or-copy';
+import { COPILOT_COMMAND_SAVED_EVENT } from '@/lib/copilot/actions';
+import {
+  LIVE_COMMAND_FAILED,
+  LIVE_COMMAND_SAVING,
+  liveCommandConfirm,
+  liveCommandSaved,
+  liveHistoryText,
+  readLiveCommandReply,
+} from '@/lib/copilot/live/command-card';
 import {
   LIVE_IDLE_LABEL,
   LIVE_NEXT_LABEL,
@@ -183,6 +193,8 @@ export function CopilotLive() {
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [invoicing, setInvoicing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const draftRef = useRef<string | null>(null);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
   const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
@@ -317,12 +329,10 @@ export function CopilotLive() {
         } else {
           setShown(0);
         }
+        draftRef.current = event.result.command?.id ?? null;
         historyRef.current.push({
           role: 'assistant',
-          text: (event.result.text ?? liveResultToText(event.result)).slice(
-            0,
-            LIVE_MAX_MESSAGE_CHARS
-          ),
+          text: liveHistoryText(event.result),
         });
       } else if (event.type === 'answer') {
         handAnswer({ message, answer: event.answer as AnswerResult });
@@ -410,6 +420,7 @@ export function CopilotLive() {
           ...(screen.length ? { screen } : {}),
           ...(picked ? { picked } : {}),
           ...(open ? { open } : {}),
+          ...(draftRef.current ? { draft: draftRef.current } : {}),
         },
         onEvent
       ).catch(() => {
@@ -759,6 +770,46 @@ export function CopilotLive() {
     }
     setShown(null);
     router.push('/broadcasts/new');
+  };
+  const confirmCommand = async () => {
+    const command = result?.command;
+    if (!result || !command || saving) return;
+    stopListening();
+    setError(null);
+    setSaving(true);
+    try {
+      const response = await fetch('/api/copilot/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(liveCommandConfirm(command, 'web')),
+      });
+      const made = readLiveCommandReply(
+        response.ok,
+        await response.json().catch(() => null)
+      );
+      if ('error' in made) {
+        setError(made.error);
+        return;
+      }
+      const saved = liveCommandSaved(result, made.navigateTo);
+      const waiting = liveHistoryText(result);
+      historyRef.current = historyRef.current.map((turn) =>
+        turn.role === 'assistant' && turn.text === waiting
+          ? { ...turn, text: liveHistoryText(saved) }
+          : turn
+      );
+      if (draftRef.current === command.id) draftRef.current = null;
+      editLiveResult((kept) =>
+        kept.command?.id === command.id
+          ? liveCommandSaved(kept, made.navigateTo)
+          : kept
+      );
+      window.dispatchEvent(new CustomEvent(COPILOT_COMMAND_SAVED_EVENT));
+    } catch {
+      setError(LIVE_COMMAND_FAILED);
+    } finally {
+      setSaving(false);
+    }
   };
   const createInvoice = async () => {
     if (!result?.invoice || invoicing) return;
@@ -1171,6 +1222,19 @@ export function CopilotLive() {
                     >
                       <FileText className="h-3.5 w-3.5" />
                       {invoicing ? LIVE_INVOICE_CREATING : LIVE_INVOICE_CREATE}
+                    </button>
+                  )}
+                  {result.command && (
+                    <button
+                      type="button"
+                      onClick={() => void confirmCommand()}
+                      disabled={saving}
+                      className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-60"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      {saving
+                        ? LIVE_COMMAND_SAVING
+                        : result.command.confirmLabel}
                     </button>
                   )}
                   {result.broadcast && (

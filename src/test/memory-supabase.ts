@@ -1,3 +1,5 @@
+import { saveBillingPayment } from './billing-payments';
+
 type Row = Record<string, unknown>;
 type Filter = (row: Row) => boolean;
 
@@ -267,8 +269,12 @@ export function memorySupabase(
     };
     return builder;
   };
+  const builtIn: Record<string, RpcHandler> = {
+    save_billing_payment: (args) =>
+      saveBillingPayment((tables.billing_payments ??= []), args),
+  };
   const rpc = async (name: string, args: Record<string, unknown> = {}) => {
-    const handler = rpcs[name];
+    const handler = { ...builtIn, ...rpcs }[name];
     if (!handler) return { data: null, error: { message: `no rpc ${name}` } };
     return { data: await handler(args), error: null };
   };

@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import {
+  settleTopupOrder,
+  toRazorpayPayment,
+} from '@/lib/billing/received-payments';
 import { creditPurchase } from '@/lib/credits/grant';
 
 interface RazorpayPayment {
@@ -21,7 +25,8 @@ interface RazorpayPaymentsResponse {
 // failed to process. The order (account, package, currency) is resolved
 // server-side from razorpay_orders and the payment is verified as
 // captured against Razorpay before any credit is granted — nothing from
-// the request body is trusted beyond the order id.
+// the request body is trusted beyond the order id. Running it again for an
+// order already credited adds no credits, and saves its payment if that failed.
 export async function POST(request: Request) {
   let auth: { userId: string };
   try {
@@ -104,23 +109,29 @@ export async function POST(request: Request) {
       currency: order.currency,
     });
 
-    await admin
-      .from('razorpay_orders')
-      .update({ status: 'paid', payment_id: capturedPayment.id })
-      .eq('id', order.id);
-
-    if (result.credited) {
-      return NextResponse.json({
-        success: true,
-        message: `Successfully granted ${result.credits} credits`,
-        credits: result.credits,
-      });
+    let paymentSaved = false;
+    let nextStep =
+      'The payment is already saved with different details, so the order stays open: correct that record, then run this again. No credits are added twice.';
+    try {
+      paymentSaved = await settleTopupOrder(
+        admin,
+        { accountId: order.account_id, orderId },
+        toRazorpayPayment(capturedPayment)
+      );
+    } catch (err) {
+      nextStep =
+        'The payment was not saved: run this again for the same order to save it. No credits are added twice.';
+      console.error('[admin/credits/manual-grant] payment not saved:', err);
     }
 
+    const message = result.credited
+      ? `Successfully granted ${result.credits} credits`
+      : 'Credits were not granted (may have already been processed)';
     return NextResponse.json({
-      success: false,
-      message: 'Credits were not granted (may have already been processed)',
-      credits: 0,
+      success: result.credited,
+      message: paymentSaved ? message : `${message}. ${nextStep}`,
+      credits: result.credited ? result.credits : 0,
+      paymentSaved,
     });
   } catch (err) {
     console.error('[admin/credits/manual-grant] Error:', err);
