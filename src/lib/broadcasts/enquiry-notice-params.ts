@@ -19,6 +19,7 @@ import {
   enquiryNoticeParamCount,
 } from '@/lib/whatsapp/enquiry-notice-template';
 import { extractEnquiredPropertyFromNote } from '@/lib/contacts/enquiry-note';
+import { checkListingBeforeSend } from '@/lib/moderation/listing-hold';
 
 export interface EnquiryNoticeContext {
   /** Enquired property per contact id. */
@@ -36,7 +37,8 @@ export interface EnquiryNoticeContext {
   templateName?: string;
 }
 
-export type EnquiryNoticeFailure = 'no_enquired_property';
+export type EnquiryNoticeFailure =
+  'no_enquired_property' | 'listing_hidden' | 'listing_unread';
 
 /** Load the enquired property for a batch of contacts — one query
  *  regardless of batch size. */
@@ -109,6 +111,21 @@ export async function loadEnquiryNoticeContext(
   return { enquired, enquiryText, brandName, templateName };
 }
 
+export async function enquiredListingFailure(
+  db: SupabaseClient,
+  accountId: string,
+  contact: Pick<Contact, 'last_inquired_property_id'>
+): Promise<EnquiryNoticeFailure | null> {
+  if (!contact.last_inquired_property_id) return null;
+  const check = await checkListingBeforeSend(
+    db,
+    accountId,
+    contact.last_inquired_property_id
+  );
+  if (check === 'hidden') return 'listing_hidden';
+  return check === 'unread' ? 'listing_unread' : null;
+}
+
 /**
  * The body params for this contact, or the reason they cannot be
  * built. Pure given a loaded context, so the routing rule is testable
@@ -143,4 +160,8 @@ export const ENQUIRY_NOTICE_FAILURE_REASONS: Record<
 > = {
   no_enquired_property:
     'No enquired property or requirement text on this lead — import a property or requirement column, or send the general enquiry status template instead.',
+  listing_hidden:
+    'ConvoReal has hidden the listing this lead enquired about. Contact support to ask for a review.',
+  listing_unread:
+    'The listing this lead enquired about could not be checked, so the notice was not sent. Use Retry failed.',
 };

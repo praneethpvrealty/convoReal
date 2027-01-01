@@ -133,7 +133,7 @@ describe('resolveEnquiryNoticeParams', () => {
 
   it('the failure names the fix, not just the fault', () => {
     for (const reason of Object.values(ENQUIRY_NOTICE_FAILURE_REASONS)) {
-      expect(reason).toMatch(/instead|import/i);
+      expect(reason).toMatch(/instead|import|contact support|retry failed/i);
     }
   });
 

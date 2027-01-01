@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { isListingHidden, listingForBuyer } from './listing-hold';
+import { memorySupabase, withFailingTable } from '@/test/memory-supabase';
+import {
+  checkListingBeforeSend,
+  isListingHidden,
+  listingForBuyer,
+} from './listing-hold';
 
 const HELD_AT = '2026-12-30T05:00:00.000Z';
 
@@ -65,5 +71,28 @@ describe('[SAF-005] a read that decides whether a listing may be sent asks for t
         /from\('properties'\)\s*\.select\(\s*'[^']*moderation_hold_at/g
       )
     ).toHaveLength(reads);
+  });
+});
+
+describe('[SAF-005] checking a listing right before a send', () => {
+  const db = memorySupabase({
+    properties: [
+      { id: 'p1', account_id: 'a1', moderation_hold_at: null },
+      { id: 'p2', account_id: 'a1', moderation_hold_at: HELD_AT },
+    ],
+  }) as unknown as SupabaseClient;
+
+  it.each([
+    ['a listing with no hold', 'a1', 'p1', 'ok'],
+    ['a hidden listing', 'a1', 'p2', 'hidden'],
+    ['a deleted listing', 'a1', 'p3', 'gone'],
+    ["another workspace's listing", 'a2', 'p1', 'gone'],
+  ])('answers for %s', async (_, account, listing, expected) => {
+    expect(await checkListingBeforeSend(db, account, listing)).toBe(expected);
+  });
+
+  it('does not take a failed read for a listing with no hold', async () => {
+    const failing = withFailingTable(db, 'properties');
+    expect(await checkListingBeforeSend(failing, 'a1', 'p1')).toBe('unread');
   });
 });

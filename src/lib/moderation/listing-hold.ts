@@ -1,3 +1,5 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
 export const HIDDEN_LISTING_SEND_MESSAGE =
   'ConvoReal has hidden this listing after a report, so it cannot be sent. Contact support to ask for a review.';
 export const LISTING_HIDDEN_CODE = 'LISTING_HIDDEN';
@@ -35,4 +37,34 @@ export function isListingHidden(listing: object | null | undefined): boolean {
  *  hidden reads as not actively listed, with nothing that names it. */
 export function listingForBuyer<T extends object>(listing: T): T {
   return isListingHidden(listing) ? { ...listing, ...WITHHELD } : listing;
+}
+
+export type ListingSendCheck = 'ok' | 'hidden' | 'gone' | 'unread';
+
+export const LISTING_SEND_REFUSALS: Record<
+  Exclude<ListingSendCheck, 'ok'>,
+  string
+> = {
+  hidden: HIDDEN_LISTING_SEND_MESSAGE,
+  gone: 'This listing has been deleted, so it was not sent.',
+  unread: 'This listing could not be checked, so it was not sent. Try again.',
+};
+
+export async function checkListingBeforeSend(
+  db: SupabaseClient,
+  accountId: string,
+  propertyId: string
+): Promise<ListingSendCheck> {
+  const { data, error } = await db
+    .from('properties')
+    .select('moderation_hold_at')
+    .eq('id', propertyId)
+    .eq('account_id', accountId)
+    .maybeSingle();
+  if (error) {
+    console.error('[listing-hold] hold check failed:', error.message);
+    return 'unread';
+  }
+  if (!data) return 'gone';
+  return isListingHidden(data) ? 'hidden' : 'ok';
 }

@@ -15,6 +15,7 @@ import { DEFAULT_COUNTRY_CODE } from '@/lib/whatsapp/phone-utils';
 import { contactFullName } from '@/lib/contacts/full-name';
 import { MAX_SEND_LIST, type SendList } from './send-list';
 import {
+  enquiredListingFailure,
   loadEnquiryNoticeContext,
   resolveEnquiryNoticeParams,
   ENQUIRY_NOTICE_FAILURE_REASONS,
@@ -859,10 +860,14 @@ async function dispatchClaimedRecipients(
       // hole in it.
       let bodyParams: string[];
       if (enquiryNoticeContext) {
-        const resolved = resolveEnquiryNoticeParams(
-          recipient.contact,
-          enquiryNoticeContext
+        const failure = await enquiredListingFailure(
+          supabase,
+          accountId,
+          recipient.contact
         );
+        const resolved = failure
+          ? { failure }
+          : resolveEnquiryNoticeParams(recipient.contact, enquiryNoticeContext);
         if ('failure' in resolved) {
           await supabase
             .from('broadcast_recipients')
