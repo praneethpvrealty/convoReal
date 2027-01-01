@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LiveEvent } from '@/lib/copilot/live/protocol';
 
-const state = vi.hoisted(() => ({ save: vi.fn() }));
+const state = vi.hoisted(() => ({ save: vi.fn(), turn: vi.fn() }));
 const result = { title: 'Buyers', groups: [], notes: [] };
 
 vi.mock('@/lib/auth/account', () => ({
@@ -26,7 +26,9 @@ vi.mock('@/lib/copilot/entity-search', () => ({
 }));
 vi.mock('@/lib/copilot/live/agent', () => ({
   isLiveDelegated: () => false,
-  runLiveTurn: async ({ emit }: { emit: (event: LiveEvent) => void }) => {
+  runLiveTurn: async (input: { emit: (event: LiveEvent) => void }) => {
+    state.turn(input);
+    const { emit } = input;
     emit({ type: 'result', result });
     emit({ type: 'done' });
   },
@@ -37,16 +39,21 @@ vi.mock('@/lib/copilot/live/saved-results', () => ({
 
 import { POST } from './route';
 
-const ask = () =>
+const ask = (extra: Record<string, unknown> = {}) =>
   POST(
     new NextRequest('https://app.test/api/copilot/live', {
       method: 'POST',
-      body: JSON.stringify({ message: 'Show my buyers', pathname: '/' }),
+      body: JSON.stringify({
+        message: 'Show my buyers',
+        pathname: '/',
+        ...extra,
+      }),
     })
   );
 
 beforeEach(() => {
   state.save.mockReset().mockResolvedValue(undefined);
+  state.turn.mockReset();
 });
 
 describe('/api/copilot/live', () => {
@@ -79,6 +86,29 @@ describe('/api/copilot/live', () => {
     expect(lines.map((line) => JSON.parse(line).type)).toEqual([
       'result',
       'done',
+    ]);
+  });
+
+  it('[CPL-058] shows a drafted change in Live only to an app that says it can', async () => {
+    await (await ask()).text();
+    await (await ask({ cards: ['command'] })).text();
+    await (await ask({ cards: 'command' })).text();
+    expect(state.turn.mock.calls.map(([input]) => input.commandCard)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it('[CPL-058] passes on the waiting draft only when it is an id', async () => {
+    const id = '33333333-3333-4333-8333-333333333333';
+    await (await ask({ draft: id })).text();
+    await (await ask({ draft: 'a1; drop' })).text();
+    await (await ask({ draft: { id } })).text();
+    expect(state.turn.mock.calls.map(([input]) => input.draft)).toEqual([
+      id,
+      undefined,
+      undefined,
     ]);
   });
 });

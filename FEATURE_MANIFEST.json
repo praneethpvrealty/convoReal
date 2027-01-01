@@ -8144,24 +8144,6 @@
           "guards": ["src/lib/copilot/command-drafts.ts"]
         },
         {
-          "id": "CPL-058",
-          "rule": "A meeting or to-do is linked only to contacts of its own workspace. Confirming a calendar card checks its contact again and, when that contact was merged, deleted or is no longer visible to the member, saves nothing and asks for another person; the card stays changeable. The database refuses any write, service role included, that adds a contact of another workspace to an appointment or to-do, while a row that already holds such a link can still be changed.",
-          "tests": [
-            {
-              "file": "src/lib/copilot/command-store.test.ts",
-              "case": "[CPL-058]"
-            },
-            {
-              "file": "src/lib/migrations/event-contacts-same-workspace.test.ts",
-              "case": "[CPL-058]"
-            }
-          ],
-          "guards": [
-            "src/lib/copilot/command-store.ts",
-            "supabase/migrations/20270101110000_event_contacts_same_workspace.sql"
-          ]
-        },
-        {
           "id": "CPL-057",
           "rule": "The title, date, time, person and place on an unsaved calendar card change by tapping them on web and mobile. PATCH /api/copilot/actions stores the change on the member's own proposal and writes no calendar record; it refuses another member's card, one that is saved, cancelled or expired, and a contact that is merged or in another workspace. A new start keeps the event's length. Confirm waits while a change is open, a stored change clears the message of an earlier failed save, and a change that lands while a confirm is starting makes that confirm fail rather than save the older card.",
           "tests": [
@@ -8190,6 +8172,24 @@
           "guards": [
             "src/lib/copilot/command-store.ts",
             "src/app/api/copilot/actions/route.ts"
+          ]
+        },
+        {
+          "id": "CPL-059",
+          "rule": "A meeting or to-do is linked only to contacts of its own workspace. Confirming a calendar card checks its contact again and, when that contact was merged, deleted or is no longer visible to the member, saves nothing and asks for another person; the card stays changeable. The database refuses any write, service role included, that adds a contact of another workspace to an appointment or to-do, while a row that already holds such a link can still be changed.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/command-store.test.ts",
+              "case": "[CPL-059]"
+            },
+            {
+              "file": "src/lib/migrations/event-contacts-same-workspace.test.ts",
+              "case": "[CPL-059]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/command-store.ts",
+            "supabase/migrations/20270101110000_event_contacts_same_workspace.sql"
           ]
         },
         {
@@ -8530,7 +8530,7 @@
         },
         {
           "id": "CPL-021",
-          "rule": "Helper Live never changes a record itself. An instruction to schedule, create, update or complete, and any question about how to do something, is handed to the existing Helper with its answer already computed. Sharing a listing opens the app's Share screen instead (CPL-034), and goes to the Helper's share card only when the model cannot answer. When that answer is a confirm card, a guide, a tour, a metered command or a mobile coverage notice, Live closes and the Helper opens showing exactly what the chat would have shown, so every write still needs the member's tap and the monthly command meter applies unchanged. A reply the model gives that cannot be read is handed over the same way.",
+          "rule": "Helper Live never changes a record itself. An instruction to schedule, create, update or complete, and any question about how to do something, is handed to the existing Helper with its answer already computed. Sharing a listing opens the app's Share screen instead (CPL-034), and goes to the Helper's share card only when the model cannot answer. One confirm card is shown in the Live card itself (CPL-058). When that answer is several confirm cards, a question of which record, a guide, a tour or a mobile coverage notice, Live closes and the Helper opens showing exactly what the chat would have shown. Either way every write still needs the member's tap and the monthly command meter applies unchanged. A reply the model gives that cannot be read is handed over the same way.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -9512,6 +9512,54 @@
             "src/app/(dashboard)/broadcasts/greetings-content.tsx",
             "mobile/app/(app)/greetings.tsx",
             "mobile/lib/copilot.ts"
+          ]
+        },
+        {
+          "id": "CPL-058",
+          "rule": "A spoken or typed instruction in Helper Live that drafts one calendar event, to-do, new listing, new contact or change to one record is shown as a card on the Live bar, on web and mobile, and Live stays open. The card lists what the Helper understood, says nothing is saved until the member confirms, and its button saves through the Helper's own confirm endpoint (CPL-009), so the stored draft, the member check and the monthly allowance apply unchanged. Saying a correction while an event, to-do or new record waits (\"make it 11 am\", \"no, it is with Mr Reddy\") redrafts the card from everything said so far, with the record it was about still named. The server cancels the draft it replaces and gives that draft's command back, so a chain of corrections costs one command and can still be made with the last command of the month; when the correction produces no new draft, or the member saves the waiting one while the correction is being read, the waiting one stays counted. The oldest corrections are dropped before the request itself when there are very many. When the Helper still needs a detail to add a contact or listing (\"Add lead name Prajwal Kumar\" with no phone number), the card asks for it and the next words are joined to the request, instead of asking for all of it again. Saying \"confirm\" or \"cancel\" never saves or removes anything: the member is told to use the button. A saved card loses its button and offers the record. An app that does not say it can show the card, several cards at once and a question of which record are handed to the Helper panel as before, and a change to one existing record takes no spoken corrections.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/lib/copilot/live/command-card.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/app/api/copilot/live/route.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/lib/copilot/create-command-drafts.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/lib/copilot/command-store.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "mobile/lib/copilot-command-queries.test.ts",
+              "case": "[CPL-058]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/live/command-card.ts",
+            "src/lib/copilot/command-store.ts",
+            "src/lib/copilot/live/client.ts",
+            "src/app/api/copilot/live/route.ts",
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-live.tsx",
+            "mobile/lib/copilot-live-transport.ts"
           ]
         }
       ]
@@ -10923,10 +10971,14 @@
         },
         {
           "id": "BIL-009",
-          "rule": "Every Razorpay refund event is recorded once per refund in payment_refunds, against the workspace whose plan charge, credit top-up or add-on it pays back, or as unmatched when no workspace here is known for the payment. A refund still in progress never replaces a result, and of two results the one Razorpay reported last stands, so repeated or late events change nothing. A database failure answers 500 so Razorpay sends the event again. The platform admins are told once of each result, on WhatsApp too when a refund failed. A refund never changes the plan, the subscription or the credits by itself: it may be for a payment made twice. Admin → Billing lists the refunds, takes processed ones off the month's revenue when the payment was counted in it, and lets a platform admin take back the credits that payment bought and the workspace has not used. The database works out that number when asked, counting the oldest credits as used first, so credits from a later payment, an upgrade or an admin grant, a duplicate payment, or Starter's free monthly refill are never taken, however the workspace came to be on Starter, and nothing is taken twice. A workspace's refunds are deleted with it; one Razorpay reports later is kept without a workspace, and /privacy says what that record holds.",
+          "rule": "Every Razorpay or Stripe refund event is recorded once per refund in payment_refunds, against the workspace whose plan charge, credit top-up or add-on it pays back, or as unmatched when no workspace here is known for the payment. A refund still in progress never replaces a result, and of two results the one reported last stands, so repeated or late events change nothing. A database failure answers 500 so the event is sent again. The platform admins are told once of each result, on WhatsApp too when a refund failed. A refund never changes the plan, the subscription or the credits by itself: it may be for a payment made twice. Admin → Billing lists the refunds, takes processed ones off the month's revenue when the payment was counted in it, and lets a platform admin take back the credits that payment bought and the workspace has not used. The database works out that number when asked, counting the oldest credits as used first, so credits from a later payment, an upgrade or an admin grant, a duplicate payment, or Starter's free monthly refill are never taken, however the workspace came to be on Starter, and nothing is taken twice. A workspace's refunds are deleted with it; one reported later is kept without a workspace, and /privacy says what that record holds.",
           "tests": [
             {
               "file": "src/app/api/billing/razorpay-webhook/refunds.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/api/billing/credits/topup-webhook-stripe/route.test.ts",
               "case": "[BIL-009]"
             },
             {
@@ -10952,8 +11004,10 @@
           ],
           "guards": [
             "supabase/migrations/20261228121500_payment_refunds.sql",
+            "supabase/migrations/20261230182600_refunded_credits_gateway.sql",
             "src/lib/billing/payment-refunds.ts",
             "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/billing/credits/topup-webhook-stripe/route.ts",
             "src/app/api/admin/refunds/[id]/remove-credits/route.ts",
             "src/app/api/admin/billing-analytics/route.ts",
             "src/app/(dashboard)/admin/refunds-card.tsx",
@@ -10962,7 +11016,7 @@
         },
         {
           "id": "BIL-010",
-          "rule": "A paid credit top-up is credited once and its order marked paid, whichever of the webhook, Verify Payments or the platform admin's manual grant confirms it, so the payment counts as revenue and leaves the pending list. What was bought, and for which workspace, is read from the order the server saved before the buyer could pay, never from the payment; checkout offers no payment when that order cannot be saved, and only the server writes these orders. A lookup, credit or save that fails answers 500, to Razorpay and to Stripe, so the payment is reported again. A payment for no order here, or for a workspace deleted since, is acknowledged and logged by its id so it can be refunded.",
+          "rule": "A paid credit top-up is credited once and, when its payment is saved (BIL-012), its order marked paid, whichever of the webhook, Verify Payments or the platform admin's manual grant confirms it, so the payment counts as revenue and leaves the pending list. What was bought, and for which workspace, is read from the order the server saved before the buyer could pay, never from the payment; checkout offers no payment when that order cannot be saved, and only the server writes these orders. A lookup, credit or save that fails answers 500, to Razorpay and to Stripe, so the payment is reported again. A payment for no order here, or for a workspace deleted since, is acknowledged and logged by its id so it can be refunded.",
           "tests": [
             {
               "file": "src/app/api/billing/razorpay-webhook/topup.test.ts",
@@ -10992,6 +11046,49 @@
             "src/app/api/billing/credits/verify-razorpay/route.ts",
             "src/app/api/billing/credits/topup-webhook-stripe/route.ts",
             "src/app/api/admin/credits/manual-grant/route.ts"
+          ]
+        },
+        {
+          "id": "BIL-012",
+          "rule": "Every payment a workspace makes to us is saved once in billing_payments, for a plan, a credit top-up or an add-on: its amount, currency, date and the gateway's payment, order, subscription and invoice ids. Each is only what Razorpay or Stripe reported; one it left out stays empty and is never worked out from our prices, and payments made before the table existed are not filled in. Several events can report one payment, so a later one fills gaps in the same row and never clears or changes a fact already saved, including an event the plan logic skips as already processed. The first report says which workspace and what kind of payment it is. One that names another workspace, kind or fact changes nothing, is acknowledged because sending it again would not help, and the platform admins are told what differed. The database decides this in one step, so reports arriving together cannot mix, and that step is the only way the server can write a row. Nothing is saved for an activation that charged nothing, a checkout whose money has not arrived, or a payment of no workspace here. Saving comes after the plan, credits or add-on are delivered, so a failure holds nothing back from the customer: a webhook answers 500 to be sent the event again and grants nothing twice. A top-up's order is marked paid only once its own payment is saved as reported, so one whose save failed stays in the pending list and Verify Payments, the webhook or the manual grant can each finish it without adding credits again; Verify Payments tells the platform admins which order that is, and the manual grant says so in its answer. The order stays open too when the payment is already saved with different details, for example for another workspace: the notice names the order, the manual grant never reports it as saved, and once the record is corrected any of the three finishes it. It does not change what Admin → Billing counts as revenue. Only the server can read or write the rows, they are deleted with the workspace, and /privacy says what they hold.",
+          "tests": [
+            {
+              "file": "src/app/api/billing/razorpay-webhook/payments.test.ts",
+              "case": "[BIL-012]"
+            },
+            {
+              "file": "src/app/api/billing/credits/topup-webhook-stripe/route.test.ts",
+              "case": "[BIL-012]"
+            },
+            {
+              "file": "src/app/api/billing/credits/verify-razorpay/route.test.ts",
+              "case": "[BIL-012]"
+            },
+            {
+              "file": "src/app/api/billing/credits/topup-payment-recovery.test.ts",
+              "case": "[BIL-012]"
+            },
+            {
+              "file": "src/app/api/admin/credits/manual-grant/route.test.ts",
+              "case": "[BIL-012]"
+            },
+            {
+              "file": "src/lib/migrations/billing-payments.test.ts",
+              "case": "[BIL-012]"
+            },
+            {
+              "file": "src/app/privacy/page.test.tsx",
+              "case": "[BIL-012]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261230182500_billing_payments.sql",
+            "src/lib/billing/received-payments.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/billing/credits/topup-webhook-stripe/route.ts",
+            "src/app/api/billing/credits/verify-razorpay/route.ts",
+            "src/app/api/admin/credits/manual-grant/route.ts",
+            "src/app/privacy/page.tsx"
           ]
         }
       ]

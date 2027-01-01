@@ -86,6 +86,17 @@ export interface LiveInvoice {
   share?: number;
 }
 
+/** A calendar event, to-do, new record or change drafted for review. It is
+ *  saved only when the member confirms, through the Helper's own endpoint. */
+export interface LiveCommand {
+  id: string;
+  type: string;
+  confirmLabel: string;
+  /** Everything the member said that the draft was made from, so the next
+   *  correction redrafts all of it. Left out, the draft takes no corrections. */
+  said?: string;
+}
+
 /** The record the member tapped when a result asked which one they meant. */
 export interface LivePicked {
   entity: string;
@@ -104,6 +115,10 @@ export interface LiveResult {
   /** Opens that screen at once; nothing is sent from the card. */
   share?: LiveShare;
   invoice?: LiveInvoice;
+  command?: LiveCommand;
+  /** An instruction that still needs a detail. The next words are joined to
+   *  it, so the member does not say it all again. */
+  pending?: string;
   /** The broadcast the card is about, so "send it from my WhatsApp" is a
    *  follow-up on it even when nobody on the card can be messaged. */
   about?: LivePicked;
@@ -183,6 +198,8 @@ export const LIVE_NEXT_LABEL = 'Tap the mic to continue';
  *  from it. */
 export function liveNextHint(result: LiveResult): string {
   if (result.invoice) return 'Ask for a change, like “add 18% GST”.';
+  if (result.command) return 'Say a change, like “make it 11 am”, or confirm.';
+  if (result.pending) return 'Say what is missing. It joins what you asked.';
   if (result.pick) return 'Name the one you mean, or tap it.';
   return 'Ask a follow-up or start the next task.';
 }

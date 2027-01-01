@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { memorySupabase } from '@/test/memory-supabase';
 
 type Row = Record<string, unknown>;
-type Step = 'lookup' | 'credits' | 'order';
+type Step = 'lookup' | 'credits' | 'payment' | 'order';
 
 const state = vi.hoisted(() => ({
   store: {} as Record<string, Record<string, unknown>[]>,
@@ -28,19 +28,24 @@ vi.mock('@/lib/supabase/admin', () => ({
     });
     return {
       rpc: async (name: string, args: Row) =>
-        state.down === 'credits' ? DOWN : db.rpc(name, args),
+        (state.down === 'credits' && name === 'purchase_credits_tx') ||
+        (state.down === 'payment' && name === 'save_billing_payment')
+          ? DOWN
+          : db.rpc(name, args),
       from(table: string) {
         const builder = db.from(table);
         if (table !== 'razorpay_orders') return builder;
-        const failed = { eq: () => failed, maybeSingle: async () => DOWN };
+        const failed = {
+          eq: () => failed,
+          select: async () => DOWN,
+          maybeSingle: async () => DOWN,
+        };
         return {
           ...builder,
           select: () =>
             state.down === 'lookup' ? failed : builder.select('*'),
           update: (row: Row) =>
-            state.down === 'order'
-              ? { eq: async () => DOWN }
-              : builder.update(row),
+            state.down === 'order' ? failed : builder.update(row),
         };
       },
     };
@@ -150,6 +155,7 @@ describe('[BIL-010] a paid credit top-up', () => {
   it.each<[Step, number]>([
     ['lookup', 0],
     ['credits', 0],
+    ['payment', 1],
     ['order', 1],
   ])(
     'answers 500 when the %s step fails, and finishes once on the retry',

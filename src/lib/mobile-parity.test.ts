@@ -6271,6 +6271,28 @@ describe('broadcast send list can be edited by name', () => {
     }
   });
 
+  it('[CPL-058] both apps save a drafted change from the Live card through the Helper endpoint', () => {
+    const web = webSource('components/copilot/copilot-live.tsx');
+    const mobile = mobileSource('components/copilot-live.tsx');
+    for (const live of [web, mobile]) {
+      expect(live).toContain('result.command.confirmLabel');
+      expect(live).toContain('LIVE_COMMAND_SAVING');
+      expect(live).toContain('liveCommandSaved(kept, made.navigateTo)');
+      expect(live).toContain('kept.command?.id === command.id');
+      expect(live).toContain('liveHistoryText(event.result)');
+      expect(live).toContain(
+        'draftRef.current = event.result.command?.id ?? null'
+      );
+      expect(live).toContain(
+        '...(draftRef.current ? { draft: draftRef.current } : {})'
+      );
+    }
+    expect(web).toContain("liveCommandConfirm(command, 'web')");
+    expect(mobileSource('lib/copilot-live-transport.ts')).toContain(
+      "liveCommandConfirm(command, 'mobile')"
+    );
+  });
+
   it('[CPL-038] both apps hold the Helper result card inside the Live bar', () => {
     const web = webSource('components/copilot/copilot-live.tsx');
     const mobile = mobileSource('components/copilot-live.tsx');

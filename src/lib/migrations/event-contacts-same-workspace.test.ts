@@ -16,13 +16,13 @@ describe('event contacts stay in their workspace', () => {
   it.each([
     ['appointments', 'contact_id, contact_ids'],
     ['todos', 'contact_id'],
-  ])('[CPL-058] guards inserts and contact changes on %s', (table, columns) => {
+  ])('[CPL-059] guards inserts and contact changes on %s', (table, columns) => {
     expect(sql).toContain(
       `BEFORE INSERT OR UPDATE OF ${columns} ON public.${table}\n`
     );
   });
 
-  it('[CPL-058] sees contacts RLS hides, and no client can call it', () => {
+  it('[CPL-059] sees contacts RLS hides, and no client can call it', () => {
     expect(sql).toMatch(/SECURITY DEFINER\s+SET search_path = public/);
     expect(sql).toMatch(
       /REVOKE ALL ON FUNCTION public\.event_contacts_same_workspace\(\)\s+FROM PUBLIC, anon, authenticated;/

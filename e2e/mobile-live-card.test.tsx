@@ -3,18 +3,22 @@ import type { ComponentType, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
-vi.mock('expo-audio', () => ({
-  RecordingPresets: { HIGH_QUALITY: {} },
-  requestRecordingPermissionsAsync: async () => ({ granted: false }),
-  setAudioModeAsync: async () => undefined,
-  useAudioRecorder: () => ({
+vi.mock('expo-audio', () => {
+  const recorder = {
     prepareToRecordAsync: async () => undefined,
     record: () => undefined,
     stop: async () => undefined,
     uri: null,
-  }),
-  useAudioRecorderState: () => ({ isRecording: false }),
-}));
+  };
+  const state = { isRecording: false };
+  return {
+    RecordingPresets: { HIGH_QUALITY: {} },
+    requestRecordingPermissionsAsync: async () => ({ granted: false }),
+    setAudioModeAsync: async () => undefined,
+    useAudioRecorder: () => recorder,
+    useAudioRecorderState: () => state,
+  };
+});
 vi.mock('expo-clipboard', () => ({ setStringAsync: async () => true }));
 vi.mock('expo-file-system', () => ({ File: class {} }));
 vi.mock('expo-router', () => ({
@@ -47,8 +51,12 @@ vi.mock('@/lib/copilot', () => ({
   appHrefForWebRoute: () => null,
   transcribeCopilotAudio: vi.fn(),
 }));
+const confirmLiveCommand = vi.fn();
+const invalidateQueries = vi.fn(async () => undefined);
+vi.mock('@/lib/query', () => ({ queryClient: { invalidateQueries } }));
 vi.mock('@/lib/copilot-live-transport', () => ({
   createLiveInvoice: vi.fn(),
+  confirmLiveCommand: (...args: unknown[]) => confirmLiveCommand(...args),
   fetchLiveShareLinks: vi.fn(),
   recordLiveShare: vi.fn(),
   runCopilotLiveTurn: vi.fn(),
@@ -60,7 +68,13 @@ vi.mock('@/lib/copilot-speech', () => ({
   stopSpeaking: async () => undefined,
 }));
 vi.mock('@/lib/errors', () => ({ friendlyError: (text: string) => text }));
-vi.mock('@/lib/haptics', () => ({ haptic: { tap: () => undefined } }));
+vi.mock('@/lib/haptics', () => ({
+  haptic: {
+    tap: () => undefined,
+    success: () => undefined,
+    warn: () => undefined,
+  },
+}));
 
 const invoiceCard = {
   task: 'Raise an invoice for Ravi at 1 percent',
@@ -81,7 +95,25 @@ const invoiceCard = {
   },
 };
 
-async function openLive(results: unknown[]) {
+const meetingCard = {
+  task: 'Schedule a meeting with Anand Rao on 4 January at 11 am',
+  result: {
+    title: 'Meeting with Anand Rao',
+    summary: 'Check the details and confirm.',
+    groups: [{ items: [{ label: 'When', subtitle: 'Mon 4 Jan, 11:00 am' }] }],
+    notes: ['Nothing is saved until you confirm.'],
+    command: {
+      id: 'a1',
+      type: 'create_event',
+      confirmLabel: 'Add to calendar',
+    },
+  },
+};
+
+async function openLive(
+  results: unknown[],
+  onEditResult: (edit: unknown) => void = () => undefined
+) {
   const componentPath = '../mobile/components/copilot-live.tsx';
   const { CopilotLive } = (await import(/* @vite-ignore */ componentPath)) as {
     CopilotLive: ComponentType<Record<string, unknown>>;
@@ -90,7 +122,7 @@ async function openLive(results: unknown[]) {
     <CopilotLive
       results={results}
       onResult={() => undefined}
-      onEditResult={() => undefined}
+      onEditResult={onEditResult}
       onClearResults={async () => undefined}
       onReloadResults={() => undefined}
       resultsState="ready"
@@ -135,5 +167,50 @@ describe('[CPL-038] the mobile Helper Live bar', () => {
     const shell = end.parentElement!.parentElement!;
     expect(shell.contains(notice)).toBe(true);
     expect(screen.getByText('Type a task')).toBeTruthy();
+  });
+});
+
+describe('[CPL-058] a drafted change on the mobile Helper Live card', () => {
+  it('saves it from the card and refreshes the calendar', async () => {
+    confirmLiveCommand.mockResolvedValue({ navigateTo: '/calendar' });
+    const edits: Array<(kept: unknown, index: number) => unknown> = [];
+    await openLive([meetingCard], (edit) => edits.push(edit as never));
+    fireEvent.click(screen.getByLabelText('Show earlier results'));
+    expect(
+      await screen.findByText('Say a change, like “make it 11 am”, or confirm.')
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Add to calendar'));
+    await vi.waitFor(() => expect(edits).toHaveLength(1));
+    expect(confirmLiveCommand).toHaveBeenCalledWith(meetingCard.result.command);
+    const other = { title: '3 buyers', groups: [], notes: [] };
+    expect(edits[0](other, 0)).toBe(other);
+    const saved = edits[0](meetingCard.result, 1) as {
+      summary: string;
+      command?: unknown;
+      notes: string[];
+    };
+    expect(saved.summary).toBe('Saved.');
+    expect(saved.command).toBeUndefined();
+    expect(saved.notes).toEqual([]);
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['appointments'],
+    });
+  });
+
+  it('keeps the card and says why when saving fails', async () => {
+    confirmLiveCommand.mockResolvedValue({
+      error: 'This card expired. Ask again to redo it.',
+    });
+    const edits: unknown[] = [];
+    await openLive([meetingCard], (edit) => edits.push(edit));
+    await screen.findByText(/Microphone access is off/);
+    fireEvent.click(screen.getByLabelText('Show earlier results'));
+    fireEvent.click(await screen.findByText('Add to calendar'));
+    expect(
+      await screen.findByText('This card expired. Ask again to redo it.')
+    ).toBeTruthy();
+    expect(edits).toEqual([]);
+    expect(screen.getByText('Add to calendar')).toBeTruthy();
   });
 });

@@ -364,9 +364,7 @@ describe('Helper Live on web and mobile', () => {
     '[CPL-031] %s shows and reads a written answer in the Live card',
     (surface) => {
       expect(live[surface]).toContain('{result.text}');
-      expect(live[surface]).toContain(
-        'event.result.text ?? liveResultToText(event.result)'
-      );
+      expect(live[surface]).toContain('liveHistoryText(event.result)');
       expect(live[surface]).toMatch(
         /event\.result\.text \|\|\s+event\.result\.summary \|\|\s+event\.result\.title/
       );
