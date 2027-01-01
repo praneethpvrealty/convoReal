@@ -31,6 +31,7 @@ vi.mock('@/lib/auth/account', async (original) => ({
   requireRole: async () => ({
     accountId: 'acc-1',
     userId: 'user-1',
+    role: 'owner',
     supabase: memorySupabase(h.tables),
   }),
 }));
@@ -97,6 +98,7 @@ function subscribe(overrides: Row = {}) {
       },
     ],
     subscription_events: [],
+    billing_details: [{ id: 'bd-1', account_id: 'acc-1' }],
   };
 }
 
@@ -853,4 +855,29 @@ describe('[BIL-005] says only what is known', () => {
       expect(events()).toEqual([]);
     }
   );
+});
+
+describe('[BIL-013] changing plan without billing details', () => {
+  beforeEach(() => {
+    h.tables.billing_details = [];
+  });
+
+  it('asks for them before an upgrade is charged, and lets it be tried again', async () => {
+    const res = await upgrade.POST(request('agency'));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      code: 'BILLING_DETAILS_REQUIRED',
+    });
+    expect(sent('PATCH')).toBe(0);
+    expect(row()).toMatchObject({ plan: 'team' });
+    expect(h.tables.subscription_events).toEqual([]);
+
+    h.tables.billing_details = [{ id: 'bd-1', account_id: 'acc-1' }];
+    expect((await upgrade.POST(request('agency'))).status).toBe(200);
+    expect(row()).toMatchObject({ plan: 'agency' });
+  });
+
+  it('never stands in the way of paying less', async () => {
+    expect((await downgrade.POST(request('solo_pro'))).status).toBe(200);
+  });
 });

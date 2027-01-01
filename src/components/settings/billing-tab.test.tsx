@@ -82,7 +82,9 @@ describe('[BIL-001] billing tab after a checkout', () => {
   it('does not check for an account already on a paid plan', () => {
     state.plan = 'team';
     renderTab();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/billing/details',
+    ]);
   });
 
   it('tells a Starter owner the plan starts after payment', async () => {
@@ -209,4 +211,74 @@ describe('[BIL-007] billing tab after a renewal payment failed', () => {
     expect(screen.queryByText(/did not go through/)).toBeNull();
     expect(screen.getByText(/^Renews/)).toBeTruthy();
   });
+});
+
+describe('[BIL-013] choosing a higher plan without billing details', () => {
+  const details = {
+    billing_name: 'Acme Realty',
+    address_lines: ['12 MG Road'],
+    country: 'India',
+    state_code: '29',
+    gstin: null,
+  };
+  let saved: typeof details | null;
+
+  beforeEach(() => {
+    saved = null;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/billing/details') {
+        if (init?.method === 'PUT') saved = JSON.parse(String(init.body));
+        return Response.json({ data: saved });
+      }
+      if (url === '/api/billing/confirm-subscription') {
+        return Response.json({ plan: null });
+      }
+      return saved
+        ? Response.json({ success: true })
+        : Response.json(
+            {
+              error: 'Add your billing details',
+              code: 'BILLING_DETAILS_REQUIRED',
+            },
+            { status: 409 }
+          );
+    });
+  });
+
+  const payments = (url: string) =>
+    fetchMock.mock.calls.filter(([called]) => called === url).length;
+
+  it.each([
+    ['starter', '/api/billing/create-subscription'],
+    ['solo_pro', '/api/billing/upgrade'],
+  ])(
+    'from %s, asks for them and pays only when the owner presses Upgrade again',
+    async (plan, url) => {
+      state.plan = plan;
+      renderTab();
+      fireEvent.click(screen.getByRole('button', { name: 'Upgrade to Team' }));
+      fireEvent.click(
+        await screen.findByRole('button', { name: /^Upgrade —/ })
+      );
+
+      fireEvent.change(await screen.findByLabelText('Billing name'), {
+        target: { value: 'Acme Realty' },
+      });
+      fireEvent.change(screen.getByLabelText(/^Address/), {
+        target: { value: '12 MG Road' },
+      });
+      fireEvent.change(screen.getByLabelText('State'), {
+        target: { value: '29' },
+      });
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Save and continue' })
+      );
+
+      const again = await screen.findByRole('button', { name: /^Upgrade —/ });
+      expect(saved).toEqual(details);
+      expect(payments(url)).toBe(1);
+      fireEvent.click(again);
+      await waitFor(() => expect(payments(url)).toBe(2));
+    }
+  );
 });

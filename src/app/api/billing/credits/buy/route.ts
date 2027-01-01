@@ -6,6 +6,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { billingDetailsRequired } from '@/lib/billing/billing-details-gate';
 import { getOrDetectBillingGateway } from '@/lib/credits/currency';
 import { getPackagePrice } from '@/lib/credits/grant';
 import { createRazorpayOrder } from '@/lib/marketplace/razorpay';
@@ -59,6 +60,9 @@ export async function POST(request: Request) {
     const { pkg, price } = found;
 
     if (gateway === 'razorpay') {
+      const missingDetails = await billingDetailsRequired(ctx);
+      if (missingDetails) return missingDetails;
+
       const order = await createRazorpayOrder({
         amountCents: price.amount_minor,
         currency,
@@ -117,6 +121,9 @@ export async function POST(request: Request) {
         { status: 503 }
       );
     }
+
+    const missingDetails = await billingDetailsRequired(ctx);
+    if (missingDetails) return missingDetails;
 
     const baseUrl = getBaseUrl();
     const session = await createStripeCheckoutSession({

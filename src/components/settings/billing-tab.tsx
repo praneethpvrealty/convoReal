@@ -14,6 +14,8 @@ import {
   ExternalLink,
   ChevronUp,
 } from 'lucide-react';
+import { BillingDetailsCard } from '@/components/settings/billing-details-card';
+import { BillingDetailsForm } from '@/components/settings/billing-details-form';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -33,6 +35,7 @@ import {
 } from '@/components/ui/dialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { usePlan } from '@/hooks/usePlan';
+import { BILLING_DETAILS_REQUIRED } from '@/lib/invoices/billing-details';
 import {
   PLAN_CONFIG,
   PLAN_ORDER,
@@ -254,6 +257,7 @@ export function BillingTab() {
   const { plan, limits, usage, subscription, isLoading, refresh } = usePlan();
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
+  const [needsDetails, setNeedsDetails] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showInvoices, setShowInvoices] = useState(false);
@@ -301,8 +305,10 @@ export function BillingTab() {
       )
     : null;
 
-  async function handlePlanSelect(target: Plan) {
+  function choosePlan(target: Plan | null) {
     setSelectedPlan(target);
+    setNeedsDetails(false);
+    setError(null);
   }
 
   async function confirmPlanChange() {
@@ -320,6 +326,10 @@ export function BillingTab() {
             body: JSON.stringify({ plan: selectedPlan, cycle }),
           });
           const data = await res.json();
+          if (data.code === BILLING_DETAILS_REQUIRED) {
+            setNeedsDetails(true);
+            return;
+          }
           if (!res.ok)
             throw new Error(data.error || 'Failed to create subscription');
           if (data.checkoutUrl) {
@@ -334,6 +344,10 @@ export function BillingTab() {
             body: JSON.stringify({ plan: selectedPlan }),
           });
           const data = await res.json();
+          if (data.code === BILLING_DETAILS_REQUIRED) {
+            setNeedsDetails(true);
+            return;
+          }
           if (!res.ok) throw new Error(data.error || 'Upgrade failed');
         }
       } else if (isDowngrade(plan, selectedPlan)) {
@@ -347,7 +361,7 @@ export function BillingTab() {
       }
 
       await refresh();
-      setSelectedPlan(null);
+      choosePlan(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
       void refresh();
@@ -517,6 +531,8 @@ export function BillingTab() {
         </CardContent>
       </Card>
 
+      <BillingDetailsCard />
+
       {/* Billing cycle toggle */}
       <div className="bg-muted flex w-fit items-center gap-1 rounded-lg p-1">
         <button
@@ -565,7 +581,7 @@ export function BillingTab() {
             plan={p}
             currentPlan={plan}
             cycle={cycle}
-            onSelect={handlePlanSelect}
+            onSelect={choosePlan}
           />
         ))}
       </div>
@@ -630,8 +646,28 @@ export function BillingTab() {
 
       {/* Plan change confirmation dialog */}
       <Dialog
-        open={!!selectedPlan}
-        onOpenChange={(open) => !open && setSelectedPlan(null)}
+        open={!!selectedPlan && needsDetails}
+        onOpenChange={(open) => !open && choosePlan(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add your billing details</DialogTitle>
+            <DialogDescription>
+              We need these before you pay. You can change them later in
+              Billing.
+            </DialogDescription>
+          </DialogHeader>
+          <BillingDetailsForm
+            submitLabel="Save and continue"
+            onSaved={() => setNeedsDetails(false)}
+            onCancel={() => choosePlan(null)}
+          />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!selectedPlan && !needsDetails}
+        onOpenChange={(open) => !open && choosePlan(null)}
       >
         <DialogContent>
           <DialogHeader>
@@ -708,7 +744,7 @@ export function BillingTab() {
           <DialogFooter>
             <Button
               variant="outline"
-              onClick={() => setSelectedPlan(null)}
+              onClick={() => choosePlan(null)}
               disabled={isProcessing}
             >
               Cancel

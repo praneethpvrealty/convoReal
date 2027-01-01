@@ -162,6 +162,35 @@ describe('[BIL-012] what the privacy page says about payments to us', () => {
   });
 });
 
+describe('[BIL-013] what the privacy page says about billing details', () => {
+  it('names every detail a workspace is billed under, and when it goes', () => {
+    expect(html).toContain(
+      'we store the billing details you enter for paying us: a billing name, address, State or country, and a GSTIN if you give one. They are deleted with the workspace.'
+    );
+    const sql = read('supabase/migrations/20270101103807_billing_details.sql');
+    const table = sql.slice(
+      sql.indexOf('CREATE TABLE'),
+      sql.indexOf('ALTER TABLE')
+    );
+    expect(
+      [...table.matchAll(/^ {2}([a-z_]+) (?:UUID|TEXT|TIMESTAMPTZ)/gm)]
+        .map((match) => match[1])
+        .sort()
+    ).toEqual([
+      'account_id',
+      'address_lines',
+      'billing_name',
+      'country',
+      'created_at',
+      'gstin',
+      'id',
+      'state_code',
+      'updated_at',
+    ]);
+    expect(table).toContain('REFERENCES public.accounts(id) ON DELETE CASCADE');
+  });
+});
+
 describe('[ACC-045] what the privacy page says about invoices', () => {
   it('names the customer details an invoice stores', () => {
     expect(html).toContain(

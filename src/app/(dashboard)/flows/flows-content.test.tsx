@@ -9,6 +9,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { toast, type Action } from 'sonner';
 import { openRazorpayCheckout } from '@/lib/marketplace/checkout';
 import FlowsPage, { formatItemPrice, goLiveConsequence } from './flows-content';
 
@@ -231,6 +232,42 @@ describe('FlowsPage', () => {
 
     await screen.findByText('Bought flow', {}, { timeout: 4000 });
     expect(push).toHaveBeenCalledWith('/flows/f7');
+  });
+
+  it('[BIL-013] sends an owner without billing details to add them, and opens no payment', async () => {
+    vi.mocked(openRazorpayCheckout).mockClear();
+    renderFlows((url, init) => {
+      if (url === '/api/marketplace/items') {
+        return ok({
+          items: [item({ price_cents: 49900, account_status: 'provisioned' })],
+        });
+      }
+      if (init?.method === 'POST') {
+        return {
+          ok: false,
+          json: async () => ({
+            error: 'Add your billing details',
+            code: 'BILLING_DETAILS_REQUIRED',
+          }),
+        };
+      }
+      return ok({ flows: [], templates: [] });
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Buy/ }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Add your billing details',
+        expect.objectContaining({
+          action: expect.objectContaining({ label: 'Add billing details' }),
+        })
+      )
+    );
+    const action = vi.mocked(toast.error).mock.lastCall?.[1]?.action as Action;
+    action.onClick({} as Parameters<Action['onClick']>[0]);
+    expect(push).toHaveBeenCalledWith('/settings?tab=billing');
+    expect(openRazorpayCheckout).not.toHaveBeenCalled();
   });
 
   it('creates only one blank flow on a double Enter', async () => {

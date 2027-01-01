@@ -85,6 +85,11 @@ export default function PrivacyPage() {
                   we store the file with your invoice settings, along with the
                   firm name, address, GSTIN and PAN read from it.
                 </li>
+                <li>
+                  If you own a workspace, we store the billing details you enter
+                  for paying us: a billing name, address, State or country, and
+                  a GSTIN if you give one. They are deleted with the workspace.
+                </li>
               </ul>
             </section>
 

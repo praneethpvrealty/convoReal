@@ -11002,6 +11002,77 @@
             "src/app/api/admin/credits/manual-grant/route.ts",
             "src/app/privacy/page.tsx"
           ]
+        },
+        {
+          "id": "BIL-013",
+          "rule": "A workspace has to say who it is billed as before it pays us. Its owner enters a billing name, an address and a State, or a country outside India, and a GSTIN if there is one; a GSTIN has to be valid and of the State chosen. Nothing is filled in or guessed from the workspace name, a profile or the invoice letterhead it uses for its own clients. Only the owner can see or change these details, on web and mobile, through one route, and both use one set of rules. Starting a plan, moving to a higher one, buying credits and buying an add-on each refuse to begin without them, before Razorpay or Stripe hears anything: the owner is asked for them there and then, and still has to press pay again, and anyone else is told to ask the owner. When it cannot be checked no payment starts. Renewals, downgrades and cancelling never ask, nor does an install with no Razorpay keys, which takes no plan payment. No invoice is issued from them yet, and they are not sent to Razorpay or Stripe. They are deleted with the workspace, and /privacy says what is held.",
+          "tests": [
+            {
+              "file": "src/lib/invoices/billing-details.test.ts",
+              "case": "[BIL-013]"
+            },
+            {
+              "file": "src/lib/billing/billing-details-gate.test.ts",
+              "case": "[BIL-013]"
+            },
+            {
+              "file": "src/app/api/billing/details/route.test.ts",
+              "case": "[BIL-013]"
+            },
+            {
+              "file": "src/app/api/billing/create-subscription/route.test.ts",
+              "case": "[BIL-013]"
+            },
+            {
+              "file": "src/app/api/billing/downgrade/route.test.ts",
+              "case": "[BIL-013]"
+            },
+            {
+              "file": "src/app/api/billing/credits/buy/route.test.ts",
+              "case": "[BIL-013]"
+            },
+            {
+              "file": "src/app/api/marketplace/items/[id]/checkout/route.test.ts",
+              "case": "[BIL-013]"
+            },
+            {
+              "file": "src/components/settings/billing-details.test.tsx",
+              "case": "[BIL-013]"
+            },
+            {
+              "file": "src/components/settings/billing-tab.test.tsx",
+              "case": "[BIL-013]"
+            },
+            {
+              "file": "src/app/(dashboard)/flows/flows-content.test.tsx",
+              "case": "[BIL-013]"
+            },
+            {
+              "file": "src/lib/migrations/billing-details.test.ts",
+              "case": "[BIL-013]"
+            },
+            {
+              "file": "src/app/privacy/page.test.tsx",
+              "case": "[BIL-013]"
+            },
+            {
+              "file": "mobile/lib/billing-details-api.test.ts",
+              "case": "[BIL-013]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20270101103807_billing_details.sql",
+            "src/lib/invoices/billing-details.ts",
+            "src/lib/billing/billing-details-gate.ts",
+            "src/app/api/billing/details/route.ts",
+            "src/app/api/billing/create-subscription/route.ts",
+            "src/app/api/billing/upgrade/route.ts",
+            "src/app/api/billing/credits/buy/route.ts",
+            "src/app/api/marketplace/items/[id]/checkout/route.ts",
+            "src/components/settings/billing-details-form.tsx",
+            "mobile/app/(app)/billing-details.tsx",
+            "src/app/privacy/page.tsx"
+          ]
         }
       ]
     },
