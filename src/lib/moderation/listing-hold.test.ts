@@ -7,6 +7,7 @@ import {
   checkListingBeforeSend,
   isListingHidden,
   listingForBuyer,
+  sendableListingIds,
 } from './listing-hold';
 
 const HELD_AT = '2026-12-30T05:00:00.000Z';
@@ -94,5 +95,17 @@ describe('[SAF-005] checking a listing right before a send', () => {
   it('does not take a failed read for a listing with no hold', async () => {
     const failing = withFailingTable(db, 'properties');
     expect(await checkListingBeforeSend(failing, 'a1', 'p1')).toBe('unread');
+  });
+
+  it('keeps only the listings of this workspace that are there and not hidden', async () => {
+    const asked = ['p1', 'p2', 'p3'];
+    expect([...(await sendableListingIds(db, 'a1', asked))]).toEqual(['p1']);
+    expect((await sendableListingIds(db, 'a2', asked)).size).toBe(0);
+    expect((await sendableListingIds(db, 'a1', [])).size).toBe(0);
+  });
+
+  it('keeps none of them when the read fails', async () => {
+    const failing = withFailingTable(db, 'properties');
+    expect((await sendableListingIds(failing, 'a1', ['p1'])).size).toBe(0);
   });
 });

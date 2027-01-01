@@ -23,6 +23,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Contact, Property } from '@/types';
 import { isAgentContact } from '@/lib/inventory/showcase-audience';
 import { buyerAlertHold, runClock } from '@/lib/notifications/quiet-hours';
+import { sendableListingIds } from '@/lib/moderation/listing-hold';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { collapseToParties, loadContactParties } from '@/lib/contacts/parties';
 // The session-first / template-fallback ladder is persona-neutral —
@@ -319,7 +320,7 @@ async function runAccount(
         isAlertWorthyMatch(match.details)
       );
       const sentIds = sentIdsByBuyer.get(buyer.id) ?? new Set<string>();
-      const matches = selectUnsentMatches(ranked, sentIds);
+      const unsent = selectUnsentMatches(ranked, sentIds);
 
       const sessionOpen = sessionOpenByBuyer.get(buyer.id) ?? false;
 
@@ -344,7 +345,7 @@ async function runAccount(
           accountId,
           contactId: buyer.id,
           contactName: buyer.name,
-          matchCount: matches.length,
+          matchCount: unsent.length,
           agencyName,
         });
         if (!asked) {
@@ -362,6 +363,12 @@ async function runAccount(
         continue;
       }
 
+      const sendable = await sendableListingIds(
+        db,
+        accountId,
+        unsent.map((m) => m.property.id)
+      );
+      const matches = unsent.filter((m) => sendable.has(m.property.id));
       if (matches.length === 0) {
         summary.skippedNoMatches++;
         continue;

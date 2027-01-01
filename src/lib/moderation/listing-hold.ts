@@ -72,3 +72,26 @@ export async function checkListingBeforeSend(
   if (!data) return 'gone';
   return isListingHidden(data) ? 'hidden' : 'ok';
 }
+
+/** Which of these listings may still be sent. A failed read allows none. */
+export async function sendableListingIds(
+  db: SupabaseClient,
+  accountId: string,
+  propertyIds: string[]
+): Promise<Set<string>> {
+  if (propertyIds.length === 0) return new Set();
+  const { data, error } = await db
+    .from('properties')
+    .select('id, moderation_hold_at')
+    .eq('account_id', accountId)
+    .in('id', propertyIds);
+  if (error) {
+    console.error('[listing-hold] hold check failed:', error.message);
+    return new Set();
+  }
+  return new Set(
+    ((data ?? []) as { id: string }[])
+      .filter((row) => !isListingHidden(row))
+      .map((row) => row.id)
+  );
+}

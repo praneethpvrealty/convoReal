@@ -328,6 +328,10 @@ describe('handleShowMoreProperties', () => {
       mediaCaption: 'G+2 Residential House on 60x45 Plot',
     });
     expect(state.sends[3].text).toContain('*Price:*');
+    expect(state.sends[4].interactiveButtons).toContainEqual({
+      id: `show_more_properties:${PROPERTY_ID}`,
+      title: 'Show More',
+    });
   });
 });
 

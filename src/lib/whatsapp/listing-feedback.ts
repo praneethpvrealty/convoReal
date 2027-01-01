@@ -17,6 +17,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   isListingHidden,
   listingForBuyer,
+  sendableListingIds,
 } from '@/lib/moderation/listing-hold';
 import { replyListingUnavailableOnce } from '@/lib/whatsapp/inbound/unavailable-listing-reply';
 import { truncate } from '@/lib/format/text';
@@ -73,7 +74,10 @@ const REASON_QUESTION: Record<RejectReason, string> = {
  * message.
  */
 export function buildListingFeedbackSections(
-  matches: Array<{ property: Pick<Property, 'id' | 'title'> }>,
+  matches: Array<{
+    property: Pick<Property, 'id' | 'title'>;
+    position?: number;
+  }>,
   opts: {
     includeFormRow?: boolean;
     includeExploreRows?: boolean;
@@ -84,7 +88,7 @@ export function buildListingFeedbackSections(
   const ids = shown.map((m) => m.property.id);
   const rows = shown.map((m, i) => ({
     id: `lfb_y_${m.property.id}`,
-    title: `Interested in ${i + 1}`,
+    title: `Interested in ${m.position ?? i + 1}`,
     description: truncate(m.property.title || '', 72),
   }));
   rows.push({
@@ -119,6 +123,8 @@ export function buildListingFeedbackSections(
 /**
  * Sends the feedback list after a shortlist went out. Never throws —
  * the listings message already landed, and this must not undo that.
+ * A listing hidden or deleted since that message is left out, and the
+ * others keep the numbers they had in it.
  */
 export async function sendListingFeedbackPrompt(args: {
   db: SupabaseClient;
@@ -133,6 +139,16 @@ export async function sendListingFeedbackPrompt(args: {
 }): Promise<boolean> {
   if (args.matches.length === 0) return false;
   try {
+    const shown = args.matches.slice(0, 3);
+    const sendable = await sendableListingIds(
+      args.db,
+      args.accountId,
+      shown.map((m) => m.property.id)
+    );
+    const matches = shown
+      .map((m, i) => ({ property: m.property, position: i + 1 }))
+      .filter((m) => sendable.has(m.property.id));
+    if (matches.length === 0) return false;
     const result = await sendWhatsAppMessageAndPersist({
       accountId: args.accountId,
       userId: args.userId,
@@ -142,11 +158,11 @@ export async function sendListingFeedbackPrompt(args: {
       senderType: 'bot',
       interactiveType: 'list',
       interactiveBody:
-        args.matches.length === 1
+        matches.length === 1
           ? 'Quick check — does this one work for you? One tap trains your matches.'
           : 'Quick check — do any of these work for you? One tap trains your matches.',
       interactiveButtonLabel: 'Pick one',
-      interactiveSections: buildListingFeedbackSections(args.matches, {
+      interactiveSections: buildListingFeedbackSections(matches, {
         includeFormRow: args.includeFormRow,
         includeExploreRows: args.includeExploreRows,
         sourcePropertyId: args.sourcePropertyId,

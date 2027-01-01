@@ -574,13 +574,20 @@ export async function handleShowMoreProperties(
       conversationId,
       toPhone,
       kind: 'text',
-      text: `Here are ${similarProperties.length} similar properties you might like:`,
+      text: 'Here are similar properties you might like:',
       senderType: 'bot',
     });
 
     // Send each property
+    const shownIds: string[] = [];
     for (const prop of similarProperties) {
       const typedProp = prop as PropertyRow;
+      const sendable = async () =>
+        (await checkListingBeforeSend(
+          supabaseAdmin(),
+          accountId,
+          typedProp.id
+        )) === 'ok';
 
       const amount = Number(typedProp.price);
       let formattedPrice = '';
@@ -632,6 +639,7 @@ export async function handleShowMoreProperties(
         ) + linkText;
       detailsText += linkText;
 
+      if (!(await sendable())) continue;
       const card = await sendWhatsAppMessageAndPersist({
         accountId,
         userId: configOwnerUserId,
@@ -645,9 +653,13 @@ export async function handleShowMoreProperties(
         interactiveButtons: similarPropertyButtons(typedProp.id),
         senderType: 'bot',
       });
-      if (card.success || card.reachedMeta) continue;
+      if (card.success || card.reachedMeta) {
+        shownIds.push(typedProp.id);
+        continue;
+      }
 
       if (firstImage) {
+        if (!(await sendable())) continue;
         await sendWhatsAppMessageAndPersist({
           accountId,
           userId: configOwnerUserId,
@@ -662,6 +674,7 @@ export async function handleShowMoreProperties(
         });
       }
 
+      if (!(await sendable())) continue;
       await sendWhatsAppMessageAndPersist({
         accountId,
         userId: configOwnerUserId,
@@ -672,6 +685,18 @@ export async function handleShowMoreProperties(
         text: detailsText,
         senderType: 'bot',
       });
+      shownIds.push(typedProp.id);
+    }
+
+    if (shownIds.length === 0) {
+      await handleBrowseAllProperties(
+        accountId,
+        configOwnerUserId,
+        contactId,
+        conversationId,
+        toPhone
+      );
+      return;
     }
 
     // Final follow-up with options
@@ -686,7 +711,7 @@ export async function handleShowMoreProperties(
       interactiveBody: `Would you like to see more properties or get in touch?`,
       interactiveButtons: [
         {
-          id: `show_more_properties:${similarProperties[similarProperties.length - 1].id}`,
+          id: `show_more_properties:${shownIds[shownIds.length - 1]}`,
           title: 'Show More',
         },
         { id: 'browse_all_properties', title: 'Browse All' },
@@ -695,7 +720,7 @@ export async function handleShowMoreProperties(
     });
 
     console.log(
-      `[webhook] Sent ${similarProperties.length} similar properties to contact ${contactId}`
+      `[webhook] Sent ${shownIds.length} similar properties to contact ${contactId}`
     );
   } catch (err) {
     console.error('[webhook] Failed in handleShowMoreProperties:', err);

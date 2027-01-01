@@ -14,6 +14,8 @@ const h = vi.hoisted(() => ({
   windowClosed: false,
   afterSend: null as null | ((count: number) => void),
   unreadChecks: 0,
+  unreadLists: 0,
+  ranked: [] as unknown[],
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => h.db }));
@@ -43,7 +45,7 @@ vi.mock('@/lib/whatsapp/meta-flow-service', () => ({
   sendPreferenceFlowToContact: async () => ({ success: false }),
 }));
 vi.mock('@/lib/radar/engine', () => ({
-  rankPropertiesForContact: async () => [],
+  rankPropertiesForContact: async () => h.ranked,
   generateMatchEventForContact: async () => null,
 }));
 vi.mock('@/lib/journey/lead-interest', () => ({
@@ -70,9 +72,11 @@ import { handleEnquiryCardReply } from '@/lib/whatsapp/inbound/enquiry-card-repl
 import {
   handlePropertyShareYesReply,
   handleShortlistPropertyReply,
+  handleShowMoreProperties,
   handleSoldPriceReply,
 } from '@/lib/whatsapp/inbound/property-share-replies';
 import { handleListingFeedbackReply } from '@/lib/whatsapp/listing-feedback';
+import { sendPreferenceMatchFollowUp } from '@/lib/whatsapp/preference-match-followup';
 import { handlePreferenceNextStepReply } from '@/lib/whatsapp/preference-next-steps';
 import { sendPreferenceTapReply } from '@/lib/whatsapp/preference-tap-reply';
 import { sendPropertyInterestFollowUp } from '@/lib/whatsapp/property-interest-followup';
@@ -133,12 +137,19 @@ function asPostgrest(client: Client): SupabaseClient {
       query.then = ((
         resolve: (value: unknown) => unknown,
         reject?: (reason: unknown) => unknown
-      ) =>
-        then(
+      ) => {
+        if (table === 'properties' && h.unreadLists > 0) {
+          h.unreadLists -= 1;
+          return Promise.resolve(
+            resolve({ data: null, error: { message: 'invented outage' } })
+          );
+        }
+        return then(
           (value) =>
             resolve({ ...value, data: value.data?.map(keep) ?? value.data }),
           reject
-        )) as unknown as typeof then;
+        );
+      }) as unknown as typeof then;
       return query;
     },
   } as unknown as SupabaseClient;
@@ -218,6 +229,8 @@ beforeEach(() => {
   h.windowClosed = false;
   h.afterSend = null;
   h.unreadChecks = 0;
+  h.unreadLists = 0;
+  h.ranked = [];
 });
 
 const contact = { id: BUYER, name: 'Asha Rao', phone: '+919811111111' };
@@ -773,6 +786,239 @@ describe('[SAF-005] a listing hidden while its details are being sent', () => {
     ).toEqual([
       `⚠️ The details for *${TITLE}* could not all be sent to Asha Rao. Check the thread in the inbox.`,
     ]);
+  });
+});
+
+const similar = (n: number): Row =>
+  listing(false, {
+    id: `0000000${n}-2222-4333-8444-555555555555`,
+    title: `Cedar Row ${n}`,
+    property_code: `CEDAR-${n}`,
+    images: [`https://img.example/cedar-${n}.jpg`],
+    created_at: `2026-12-0${9 - n}T05:00:00.000Z`,
+  });
+const idOf = (n: number) => similar(n).id as string;
+const change = {
+  hidden: (store: Record<string, Row[]>, n: number) => {
+    const row = store.properties.find((p) => p.id === idOf(n))!;
+    Object.assign(row, {
+      is_published: false,
+      moderation_hold_at: '2026-12-30T05:00:00.000Z',
+    });
+  },
+  deleted: (store: Record<string, Row[]>, n: number) => {
+    store.properties = store.properties.filter((p) => p.id !== idOf(n));
+  },
+};
+const afterMessage = (count: number, act: () => void) => {
+  h.afterSend = (sent) => {
+    if (sent === count) act();
+  };
+};
+const naming = (n: number) =>
+  new RegExp(`Cedar Row ${n}|CEDAR-${n}|cedar-${n}`);
+
+describe('[SAF-005] a listing hidden while "Show more properties" is answered', () => {
+  const start = () =>
+    seed(false, {
+      properties: [listing(false), similar(1), similar(2), similar(3)],
+    }).store;
+  const showMore = () =>
+    handleShowMoreProperties(
+      LISTING,
+      ACCOUNT,
+      USER,
+      BUYER,
+      THREAD,
+      contact.phone
+    );
+  const cards = () =>
+    h.sends
+      .map((send) => JSON.stringify(send))
+      .flatMap((sent) => [1, 2, 3].filter((n) => naming(n).test(sent)));
+  const closing = () =>
+    (h.sends.at(-1)!.interactiveButtons as { id: string }[])[0].id;
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  it('sends every card and the closing buttons when nothing changes', async () => {
+    start();
+    await showMore();
+    expect(cards()).toEqual([1, 2, 3]);
+    expect(h.sends).toHaveLength(5);
+    expect(closing()).toBe(`show_more_properties:${idOf(3)}`);
+  });
+
+  it.each(['hidden', 'deleted'] as const)(
+    'leaves out the ones %s before their turn and carries on with the rest',
+    async (how) => {
+      const store = start();
+      afterMessage(1, () => change[how](store, 1));
+      await showMore();
+      expect(cards()).toEqual([2, 3]);
+
+      h.sends = [];
+      const later = start();
+      afterMessage(3, () => change[how](later, 3));
+      await showMore();
+      expect(cards()).toEqual([1, 2]);
+      expect(closing()).toBe(`show_more_properties:${idOf(2)}`);
+    }
+  );
+
+  it('skips only the one that cannot be checked', async () => {
+    start();
+    afterMessage(2, () => {
+      h.unreadChecks = 1;
+    });
+    await showMore();
+    expect(cards()).toEqual([1, 3]);
+  });
+
+  it.each([
+    ['the photo', 2, 0],
+    ['the details', 3, 1],
+  ])(
+    'is checked again before %s that stands in for a card that failed',
+    async (_what, count, expected) => {
+      const { store } = seed(false, {
+        properties: [listing(false), similar(1)],
+      });
+      h.sendFails = true;
+      afterMessage(count, () => change.hidden(store, 1));
+      await showMore();
+      const afterwards = h.sends.slice(2);
+      expect(afterwards.filter((send) => send.kind === 'media')).toHaveLength(
+        expected
+      );
+      expect(JSON.stringify(h.sends.slice(count))).not.toMatch(naming(1));
+    }
+  );
+
+  it('offers the full list instead when none of them can be shown', async () => {
+    const store = start();
+    afterMessage(1, () => [1, 2, 3].forEach((n) => change.hidden(store, n)));
+    await showMore();
+    expect(cards()).toEqual([]);
+    expect(h.sends).toHaveLength(2);
+    expect(h.sends[1].interactiveType).toBe('list');
+    expect(JSON.stringify(h.sends[1])).toContain(TITLE);
+  });
+});
+
+describe('[SAF-005] a listing hidden between a shortlist and its one-tap list', () => {
+  const shortlists: [string, (db: SupabaseClient) => Promise<unknown>][] = [
+    [
+      'saved preferences',
+      (db) =>
+        sendPreferenceMatchFollowUp({
+          db,
+          accountId: ACCOUNT,
+          userId: USER,
+          contactId: BUYER,
+          conversationId: THREAD,
+        }),
+    ],
+    [
+      'an "elsewhere in the city" tap',
+      (db) =>
+        handlePreferenceNextStepReply({
+          db,
+          ...handled,
+          replyId: `ns_widen_${LISTING}`,
+        }),
+    ],
+    [
+      'an "update preferences" tap',
+      (db) =>
+        sendPreferenceTapReply({
+          db,
+          accountId: ACCOUNT,
+          userId: USER,
+          contactId: BUYER,
+          conversationId: THREAD,
+        }),
+    ],
+  ];
+  const start = () => {
+    const rows = [similar(1), similar(2), similar(3)];
+    h.ranked = rows.map((property) => ({ property, score: 90, details: {} }));
+    return seed(false, { properties: [listing(false), ...rows] });
+  };
+  const lists = () =>
+    h.sends.filter((send) => send.interactiveButtonLabel === 'Pick one');
+  const rowsOf = (send: Record<string, unknown>) =>
+    (send.interactiveSections as { rows: { id: string; title: string }[] }[])[0]
+      .rows;
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  it.each(shortlists)(
+    'names all three after %s when nothing changes',
+    async (_what, run) => {
+      const { db } = start();
+      await run(db);
+      for (const n of [1, 2, 3]) {
+        expect(h.sends[0].text).toMatch(naming(n));
+        expect(JSON.stringify(lists())).toMatch(naming(n));
+      }
+    }
+  );
+
+  it.each(
+    shortlists.flatMap(([what, run]) =>
+      (['hidden', 'deleted'] as const).map((how) => [what, how, run] as const)
+    )
+  )(
+    'after %s, leaves out the one %s and keeps the numbers of the others',
+    async (_what, how, run) => {
+      const { db, store } = start();
+      afterMessage(1, () => change[how](store, 2));
+      await run(db);
+      expect(lists()).toHaveLength(1);
+      expect(JSON.stringify(lists())).not.toMatch(naming(2));
+      const rows = rowsOf(lists()[0]);
+      expect(rows.slice(0, 2).map((row) => row.title)).toEqual([
+        'Interested in 1',
+        'Interested in 3',
+      ]);
+      expect(rows[2].id).toBe(`lfb_n_${idOf(1)}.${idOf(3)}`);
+    }
+  );
+
+  it.each(shortlists)(
+    'sends no list after %s when none is left or the check fails',
+    async (_what, run) => {
+      const first = start();
+      afterMessage(1, () =>
+        [1, 2, 3].forEach((n) => change.hidden(first.store, n))
+      );
+      await run(first.db);
+      expect(h.sends).not.toHaveLength(0);
+      expect(lists()).toEqual([]);
+
+      h.sends = [];
+      const second = start();
+      afterMessage(1, () => {
+        h.unreadLists = 9;
+      });
+      await run(second.db);
+      expect(h.sends).not.toHaveLength(0);
+      expect(lists()).toEqual([]);
+    }
+  );
+
+  it('still has the preference form offered when the list was not sent', async () => {
+    const { db, store } = start();
+    afterMessage(1, () => [1, 2, 3].forEach((n) => change.hidden(store, n)));
+    await expect(shortlists[2][1](db)).resolves.toMatchObject({
+      replySent: true,
+      formOffered: false,
+    });
   });
 });
 

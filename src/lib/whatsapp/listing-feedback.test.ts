@@ -466,7 +466,7 @@ describe('sendListingFeedbackPrompt', () => {
   });
 
   it('sends the list as the bot inside the open window', async () => {
-    const { db } = stubDb({});
+    const { db } = stubDb({ properties: [[{ id: P1 }]] });
     const sent = await sendListingFeedbackPrompt({
       db,
       accountId: 'acct-1',
