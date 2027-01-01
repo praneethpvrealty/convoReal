@@ -44,7 +44,7 @@
         },
         {
           "id": "INB-003",
-          "rule": "Buyer locations accept Bengaluru real-estate market zones (CBD & Off-CBD, SBD, ORR and PBD East/South/North) plus directional zones, normalize Bangalore and Bengaluru spellings, and match inventory in member localities without leaking into unrelated zones. A locality's plain name is read only from the start of a word, and a name shorter than five letters has to end its word too: HAL is not read into Bommanahalli, Uttarahalli or any other \"-halli\", nor Jayanagar into Vijayanagar, while Sarjapur still names a listing stored as Sarjapura. The same reading applies wherever a listing is matched to a named locality (inventory search near a place, the showcase, a lead's own-area near misses, Match Radar). A listing whose text carries a locality's first word on into a longer locality the zones know is in that longer one: Vijaya Bank Layout (South Bengaluru) is not Vijayanagar (West Bengaluru), although both reduce to the stem \"vijaya\", while HSR Teachers Colony is still HSR Layout because no such longer locality is known. A landmark is not the \"-nagar\" locality that shares its name: \"Vijaya College\" is not Vijayanagar nor \"Ashoka Pillar\" Ashok Nagar, while \"Vijayanagar Hospital\" is in Vijayanagar and \"HSR Club\" in HSR Layout.",
+          "rule": "Buyer locations accept Bengaluru real-estate market zones (CBD & Off-CBD, SBD, ORR and PBD East/South/North) plus directional zones, normalize Bangalore and Bengaluru spellings, and match inventory in member localities without leaking into unrelated zones. A locality's plain name is read only from the start of a word, and a name shorter than five letters has to end its word too: HAL is not read into Bommanahalli, Uttarahalli or any other \"-halli\", nor Jayanagar into Vijayanagar, while Sarjapur still names a listing stored as Sarjapura. The same reading applies wherever a listing is matched to a named locality (inventory search near a place, the showcase and its location filter, a lead's own-area near misses, Match Radar), and to a listing's locality looked for in a buyer's own words: a listing in HAL is not matched to a buyer who wrote Bommanahalli, nor ruled out for one who wrote \"not Halasuru\". A listing whose text carries a locality's first word on into a longer locality the zones know is in that longer one: Vijaya Bank Layout (South Bengaluru) is not Vijayanagar (West Bengaluru), although both reduce to the stem \"vijaya\", while HSR Teachers Colony is still HSR Layout because no such longer locality is known. A landmark is not the \"-nagar\" locality that shares its name: \"Vijaya College\" is not Vijayanagar nor \"Ashoka Pillar\" Ashok Nagar, while \"Vijayanagar Hospital\" is in Vijayanagar and \"HSR Club\" in HSR Layout.",
           "tests": [
             {
               "file": "src/lib/locality-match.test.ts",
@@ -52,6 +52,10 @@
             },
             {
               "file": "src/lib/matching.test.ts",
+              "case": "[INB-003]"
+            },
+            {
+              "file": "src/lib/showcase/location-search.test.ts",
               "case": "[INB-003]"
             }
           ]

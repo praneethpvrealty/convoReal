@@ -264,10 +264,12 @@ function continuesWord(left: string | undefined, right: string | undefined) {
   );
 }
 
-/** Whether `name` is written in `text` from the start of a word, both
+/** Where `name` is written in `text` from the start of a word, both
  *  lowercase. A short name has to end its word as well. */
-function textSpellsName(text: string, name: string): boolean {
+export function spelledNamePositions(text: string, name: string): number[] {
   const openEnded = name.length >= MIN_OPEN_ENDED_NAME_LENGTH;
+  const positions: number[] = [];
+  if (!name) return positions;
   for (
     let at = text.indexOf(name);
     at !== -1;
@@ -278,10 +280,14 @@ function textSpellsName(text: string, name: string): boolean {
       openEnded ||
       !continuesWord(name[name.length - 1], text[at + name.length])
     ) {
-      return true;
+      positions.push(at);
     }
   }
-  return false;
+  return positions;
+}
+
+export function textSpellsName(text: string, name: string): boolean {
+  return spelledNamePositions(text, name).length > 0;
 }
 
 /**
