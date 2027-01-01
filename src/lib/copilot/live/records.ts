@@ -188,8 +188,8 @@ function withoutRuledOutZones(entityKey: string, value: unknown): unknown {
  *  outside any longer name. Stems are the matching engine's ("Indira Nagar"
  *  is Indiranagar, "Electronics City Phase 1" is Electronic City), and each
  *  has to be a whole stem of the text: the engine also takes the bare name
- *  anywhere inside the text, which reads HAL into every "-halli" and is left
- *  out here. */
+ *  written from the start of a word ("Sarjapur" in "Sarjapura"), which is
+ *  left out here. */
 function textNamesPlace(text: string, place: ZonePlace): boolean {
   if (place.phrase) {
     const spoken = place.longer.reduce(

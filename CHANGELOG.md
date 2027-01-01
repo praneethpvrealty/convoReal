@@ -19,6 +19,20 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **A listing in Bommanahalli is no longer matched to a buyer who asked for
+  East Bengaluru.** A buyer's part of the city is matched through the
+  localities it covers, and a locality's name was looked for anywhere inside
+  the listing's text. "HAL", a locality of East Bengaluru and the SBD, was
+  therefore found inside every "-halli" name (Bommanahalli, Devanahalli,
+  Kasavanahalli, Bilekahalli), so listings in the south and north were offered
+  as East Bengaluru or SBD matches; "Jayanagar" was found inside Vijayanagar
+  and "Agara" inside every "-nagara" the same way. A locality's name now has
+  to start a word, and a name shorter than five letters has to end one as
+  well. A longer name can still carry an ending, so "Sarjapur" keeps finding
+  a listing stored as "Sarjapura". This applies to property matching and Match
+  Radar, inventory search near a place, the showcase's nearby search and the
+  "other listings in your area" reply to a lead. Helper Live already read
+  localities this way.
 - **Service and location pages now look and behave like the showcase they
   belong to.** A showcase's service pages and "Property consultant in …"
   pages were white pages with no header, and on a `name.convoreal.com`

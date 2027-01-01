@@ -107,15 +107,52 @@ export function localityStems(text: string): string[] {
   return stems;
 }
 
+const WORD_CHARACTER = /[a-z0-9]/;
+
+/** Shortest name that may run on into an ending ("Sarjapur" in
+ *  "Sarjapura"). A shorter one is a different place with an ending on
+ *  it: BEL is not Bellandur, nor HAL Halasuru. */
+const MIN_OPEN_ENDED_NAME_LENGTH = 5;
+
+function continuesWord(left: string | undefined, right: string | undefined) {
+  return (
+    !!left && !!right && WORD_CHARACTER.test(left) && WORD_CHARACTER.test(right)
+  );
+}
+
+/** Whether `name` is written in `text` from the start of a word, both
+ *  lowercase. A short name has to end its word as well. */
+function textSpellsName(text: string, name: string): boolean {
+  const openEnded = name.length >= MIN_OPEN_ENDED_NAME_LENGTH;
+  for (
+    let at = text.indexOf(name);
+    at !== -1;
+    at = text.indexOf(name, at + 1)
+  ) {
+    if (continuesWord(text[at - 1], name[0])) continue;
+    if (
+      openEnded ||
+      !continuesWord(name[name.length - 1], text[at + name.length])
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * True when the search label refers to the locality named inside
- * `field` — plain substring first (previous behavior), then stem-token
- * containment so "Suryanagar" matches "Surya City Layout, Chandapura".
+ * `field` — the plain name first, then stem-token containment so
+ * "Suryanagar" matches "Surya City Layout, Chandapura". The plain name
+ * has to start a word: taken anywhere inside the text, "HAL" was every
+ * "-halli" (Bommanahalli, Uttarahalli), "Agara" every "-nagara" and
+ * "Jayanagar" Vijayanagar, which put south and north-west listings in
+ * East Bengaluru.
  */
 export function textContainsLocality(field: string, label: string): boolean {
   const needle = label.toLowerCase().trim();
   if (!needle) return false;
-  if (field.toLowerCase().includes(needle)) return true;
+  if (textSpellsName(field.toLowerCase(), needle)) return true;
 
   const needleStems = localityStems(label);
   if (needleStems.length === 0) return false;
