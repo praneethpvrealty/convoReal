@@ -6251,6 +6251,56 @@ describe('broadcast send list can be edited by name', () => {
     }
   });
 
+  it('[CPL-058] both apps save a drafted change from the Live card through the Helper endpoint', () => {
+    const web = webSource('components/copilot/copilot-live.tsx');
+    const mobile = mobileSource('components/copilot-live.tsx');
+    for (const live of [web, mobile]) {
+      expect(live).toContain('result.command.confirmLabel');
+      expect(live).toContain('LIVE_COMMAND_SAVING');
+      expect(live).toContain('liveCommandSaved(kept, made.navigateTo)');
+      expect(live).toContain('kept.command?.id === command.id');
+      expect(live).toContain('liveHistoryText(event.result)');
+      expect(live).toContain(
+        'draftRef.current = event.result.command?.id ?? null'
+      );
+      expect(live).toContain(
+        '...(draftRef.current ? { draft: draftRef.current } : {})'
+      );
+    }
+    expect(web).toContain("liveCommandConfirm(command, 'web')");
+    expect(mobileSource('lib/copilot-live-transport.ts')).toContain(
+      "liveCommandConfirm(command, 'mobile')"
+    );
+  });
+
+  it('[CPL-038] both apps hold the Helper result card inside the Live bar', () => {
+    const web = webSource('components/copilot/copilot-live.tsx');
+    const mobile = mobileSource('components/copilot-live.tsx');
+    for (const live of [web, mobile]) {
+      expect(live).toContain('liveNextHint(result)');
+      expect(live).toContain('? LIVE_NEXT_LABEL');
+      expect(live).toContain(': LIVE_IDLE_LABEL');
+      expect(live).not.toContain("'Tap the mic to speak'");
+    }
+    const inBar = (live: string, bar: string, card: string, end: string) => {
+      const at = [bar, card, end].map((mark) => live.indexOf(mark));
+      expect(at.every((index) => index >= 0)).toBe(true);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+    };
+    inBar(
+      web,
+      'data-tour="copilot-live-bar"',
+      'aria-label="Helper result"',
+      'aria-label="End Helper Live"'
+    );
+    inBar(
+      mobile,
+      'styles.shell,',
+      'testID="copilot-live-card"',
+      'accessibilityLabel="End Helper Live"'
+    );
+  });
+
   it('[CPL-051] both apps open the saved Helper results and never keep them on the device', () => {
     for (const [hook, live] of [
       [

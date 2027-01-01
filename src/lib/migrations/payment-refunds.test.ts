@@ -11,6 +11,10 @@ import {
 } from './scratch-postgres';
 
 const MIGRATION = '20261228121500_payment_refunds.sql';
+const STRIPE_REFUNDS = [
+  '20261230182500_billing_payments.sql',
+  '20261230182600_refunded_credits_gateway.sql',
+];
 
 const SCHEMA = `${AUTH_SCHEMA}
 CREATE ROLE service_role BYPASSRLS;
@@ -133,6 +137,7 @@ describe.skipIf(!canRunPostgres)('[BIL-009] payment refunds, in SQL', () => {
     start();
     sql('postgres', SCHEMA);
     sql('postgres', readMigration(MIGRATION));
+    for (const file of STRIPE_REFUNDS) sql('postgres', readMigration(file));
     sql('postgres', `INSERT INTO auth.users VALUES (${key(admin)});`);
     sql('postgres', 'CREATE DATABASE clean TEMPLATE postgres;');
   }, 60_000);
@@ -206,6 +211,28 @@ describe.skipIf(!canRunPostgres)('[BIL-009] payment refunds, in SQL', () => {
       ).toBe('400|t|t');
       expect(db.takeBack('pay_a')).toBe('0');
       expect(db.wallet('Acme').total).toBe(55);
+    });
+
+    it('names Stripe on the credits taken back after its refund', () => {
+      const db = fresh(
+        wallet('Acme', { purchased: 400 }) +
+          ledger('Acme', 'purchase', 'purchased', 1000, 3 * DAY, 'pi_a') +
+          refund('Acme', 'pi_a', 'credit_topup') +
+          `UPDATE payment_refunds SET gateway = 'stripe', currency = 'USD';`
+      );
+      expect(db.unused('pi_a')).toEqual({ purchased: 400 });
+      expect(db.takeBack('pi_a')).toBe('400');
+      expect(
+        db.run(
+          `SELECT payment_gateway, gateway_payment_id, amount
+           FROM credit_transactions WHERE amount < 0;`
+        )
+      ).toBe('stripe|pi_a|-400');
+      const { monthly, recent } = JSON.parse(
+        db.asService('SELECT admin_payment_refunds(12);')
+      );
+      expect(monthly).toEqual([]);
+      expect(recent).toHaveLength(1);
     });
 
     it('never takes credits a later top-up bought', () => {

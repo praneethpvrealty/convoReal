@@ -2751,6 +2751,39 @@
             "src/app/api/invoices/[id]/route.ts",
             "src/app/api/invoices/[id]/issue/route.ts"
           ]
+        },
+        {
+          "id": "INV-012",
+          "rule": "An owner or admin can store the agency's GST registration certificate with its invoice settings, on web and mobile. The file is a PDF or a JPEG, PNG or WebP photo of at most 4 MB, kept at one fixed name in the account's own folder of the private agency-documents bucket and reached only through a short-lived signed link from an admin-only route; a stored path outside that folder is neither linked nor deleted. Reading the certificate costs no credits, is limited to five reads an hour per account, and only proposes: the firm name, address, GSTIN, PAN and state it finds are saved as details of the certificate, and the letterhead fields invoices print change only when an admin saves them. A GSTIN is proposed only when its check character agrees, and the PAN and state are taken from that GSTIN, never from the model. The file is stored even when it cannot be read, is not a GST certificate, or the hourly reads are used up, and the reply says which.",
+          "tests": [
+            {
+              "file": "src/lib/invoices/gst-certificate.test.ts",
+              "case": "[INV-012]"
+            },
+            {
+              "file": "src/lib/invoices/gst-certificate-read.test.ts",
+              "case": "[INV-012]"
+            },
+            {
+              "file": "src/app/api/invoice-settings/gst-certificate/route.test.ts",
+              "case": "[INV-012]"
+            },
+            {
+              "file": "mobile/lib/gst-certificate.test.ts",
+              "case": "[INV-012]"
+            },
+            {
+              "file": "mobile/lib/gst-certificate-api.test.ts",
+              "case": "[INV-012]"
+            }
+          ],
+          "guards": [
+            "src/lib/invoices/gst-certificate.ts",
+            "src/lib/invoices/gst-certificate-read.ts",
+            "src/app/api/invoice-settings/gst-certificate/route.ts",
+            "mobile/lib/gst-certificate.ts",
+            "mobile/lib/gst-certificate-api.ts"
+          ]
         }
       ]
     },
@@ -8060,7 +8093,7 @@
         },
         {
           "id": "CPL-008",
-          "rule": "A spoken or typed instruction to schedule something (a visit, meeting, call or reminder) is recognised without a model call and answered with a confirm card on web and mobile that lists what the Helper understood; preparing the card writes no calendar record, a how-to question keeps its tour, a name that was not found is shown as not linked rather than guessed, and a client that does not send commands: true gets the Helper's earlier behaviour.",
+          "rule": "A spoken or typed instruction to schedule something (a visit, meeting, call or reminder) is recognised without a model call and answered with a confirm card on web and mobile that lists what the Helper understood; a date said month first (\"Jan 4th\"), with \"of\" (\"4th of January\") or with a dotted \"a.m.\" counts as a time, and so does an instruction that opens with \"Sir,\"; preparing the card writes no calendar record, a how-to question keeps its tour, a name that was not found is shown as not linked rather than guessed, and a client that does not send commands: true gets the Helper's earlier behaviour.",
           "tests": [
             {
               "file": "src/lib/copilot/commands.test.ts",
@@ -8422,7 +8455,7 @@
         },
         {
           "id": "CPL-021",
-          "rule": "Helper Live never changes a record itself. An instruction to schedule, create, update or complete, and any question about how to do something, is handed to the existing Helper with its answer already computed. Sharing a listing opens the app's Share screen instead (CPL-034), and goes to the Helper's share card only when the model cannot answer. When that answer is a confirm card, a guide, a tour, a metered command or a mobile coverage notice, Live closes and the Helper opens showing exactly what the chat would have shown, so every write still needs the member's tap and the monthly command meter applies unchanged. A reply the model gives that cannot be read is handed over the same way.",
+          "rule": "Helper Live never changes a record itself. An instruction to schedule, create, update or complete, and any question about how to do something, is handed to the existing Helper with its answer already computed. Sharing a listing opens the app's Share screen instead (CPL-034), and goes to the Helper's share card only when the model cannot answer. One confirm card is shown in the Live card itself (CPL-058). When that answer is several confirm cards, a question of which record, a guide, a tour or a mobile coverage notice, Live closes and the Helper opens showing exactly what the chat would have shown. Either way every write still needs the member's tap and the monthly command meter applies unchanged. A reply the model gives that cannot be read is handed over the same way.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -8464,7 +8497,7 @@
         },
         {
           "id": "CPL-023",
-          "rule": "A scheduling instruction that names what to schedule and for whom or what, but no day or time (\"Add a calendar event for following up with Varun Somani\", \"Schedule a follow-up with Ramesh\"), is never answered with a guide telling the member to retype it. The Helper asks when, on web and mobile and in Helper Live, with no model call and no command charged, and never guesses a date. A reply that gives a day or time straight after that question is joined to the instruction and becomes the usual confirm card. A bare ask with no detail (\"schedule a site visit\") keeps its guided tour, a how-to question keeps its answer, and a view-only member is told an agent must add it.",
+          "rule": "A scheduling instruction that names what to schedule and for whom or what, but no day or time (\"Add a calendar event for following up with Varun Somani\", \"Schedule a follow-up with Ramesh\"), is never answered with a guide telling the member to retype it. The Helper asks when, on web and mobile and in Helper Live, with no model call and no command charged, and never guesses a date. A reply that gives a day or time straight after that question is joined to the instruction and becomes the usual confirm card, however the date is said: \"tomorrow at 5 pm\", \"Jan 4th 11:00 a.m.\", \"January 4 at 11\" or \"the 4th of January\", with or without a leading \"Schedule on\". A bare ask with no detail (\"schedule a site visit\") keeps its guided tour, a how-to question keeps its answer, and a view-only member is told an agent must add it.",
           "tests": [
             {
               "file": "src/lib/copilot/commands.test.ts",
@@ -8472,6 +8505,10 @@
             },
             {
               "file": "src/lib/copilot/engine.commands.test.ts",
+              "case": "[CPL-023]"
+            },
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
               "case": "[CPL-023]"
             }
           ],
@@ -8774,7 +8811,7 @@
         },
         {
           "id": "CPL-035",
-          "rule": "The Helper's written answer never says it sent, shared, scheduled or changed something. That answer can only guide, so a reply that claims a finished action is replaced with a plain statement that nothing was sent or changed, and is not saved for reuse.",
+          "rule": "The Helper's written answer never says it sent, shared, scheduled or changed something, nor that it noted, saved, recorded or selected something, nor that it prepared something for the member to confirm on a card. That answer can only guide and never comes with a card, so a reply that claims a finished action is replaced with a plain statement that nothing was sent, saved or changed, and is not saved for reuse. An answer saved for reuse earlier that makes such a claim is not served; the question is answered afresh. A reply that says nothing was saved, or that tells the member how to do it, is left alone.",
           "tests": [
             {
               "file": "src/lib/copilot/honest-reply.test.ts",
@@ -8863,7 +8900,7 @@
         },
         {
           "id": "CPL-038",
-          "rule": "While Helper Live's microphone is open the bar shows it on web and mobile: a ring pulses on the mic and a wave scrolls with the level the microphone is really picking up, with a small ripple when nobody speaks. The panel opens when listening starts and closes when it ends, and is only as tall as its handle and the wave; a touch on the words or the handle closes or opens it without stopping the microphone. The text box wraps, scrolls and grows when touched, so a long transcript can be read whole before it is sent, and a touch on the words never replaces a text being written. While a task runs, a touch shows it in full. With reduced motion set on the device the ring and the ripple stay still. On mobile the bar sits above the tab bar on a tab screen and at the bottom edge on every other screen, so it never lies over the tabs, and a result card ends above the bar. On another screen it shrinks to a button (CPL-048).",
+          "rule": "While Helper Live's microphone is open the bar shows it on web and mobile: a ring pulses on the mic and a wave scrolls with the level the microphone is really picking up, with a small ripple when nobody speaks. The panel opens when listening starts and closes when it ends, and is only as tall as its handle and the wave; a touch on the words or the handle closes or opens it without stopping the microphone. The text box wraps, scrolls and grows when touched, so a long transcript can be read whole before it is sent, and a touch on the words never replaces a text being written. While a task runs, a touch shows it in full. With reduced motion set on the device the ring and the ripple stay still. On mobile the bar sits above the tab bar on a tab screen and at the bottom edge on every other screen, so it never lies over the tabs. On web and mobile a result card, or the history notice, is the top of the bar itself, one surface with the microphone under it, never a separate panel at the top of the screen; it is only as tall as the screen allows and a long result scrolls inside it. While a card is open and nothing is being said the bar reads Tap the mic to continue with a line on what to say next, such as asking for a change to an invoice. On another screen it shrinks to a button (CPL-048).",
           "tests": [
             {
               "file": "src/lib/copilot/live/voice-activity.test.ts",
@@ -8880,10 +8917,19 @@
             {
               "file": "mobile/lib/copilot-live.test.ts",
               "case": "[CPL-038]"
+            },
+            {
+              "file": "src/lib/copilot/live/protocol.test.ts",
+              "case": "[CPL-038]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CPL-038]"
             }
           ],
           "guards": [
             "src/lib/copilot/live/voice-activity.ts",
+            "src/lib/copilot/live/protocol.ts",
             "src/components/copilot/copilot-live.tsx",
             "src/components/copilot/live-voice-wave.tsx",
             "mobile/components/copilot-live.tsx",
@@ -9391,6 +9437,54 @@
             "src/app/(dashboard)/broadcasts/greetings-content.tsx",
             "mobile/app/(app)/greetings.tsx",
             "mobile/lib/copilot.ts"
+          ]
+        },
+        {
+          "id": "CPL-058",
+          "rule": "A spoken or typed instruction in Helper Live that drafts one calendar event, to-do, new listing, new contact or change to one record is shown as a card on the Live bar, on web and mobile, and Live stays open. The card lists what the Helper understood, says nothing is saved until the member confirms, and its button saves through the Helper's own confirm endpoint (CPL-009), so the stored draft, the member check and the monthly allowance apply unchanged. Saying a correction while an event, to-do or new record waits (\"make it 11 am\", \"no, it is with Mr Reddy\") redrafts the card from everything said so far, with the record it was about still named. The server cancels the draft it replaces and gives that draft's command back, so a chain of corrections costs one command and can still be made with the last command of the month; when the correction produces no new draft, or the member saves the waiting one while the correction is being read, the waiting one stays counted. The oldest corrections are dropped before the request itself when there are very many. When the Helper still needs a detail to add a contact or listing (\"Add lead name Prajwal Kumar\" with no phone number), the card asks for it and the next words are joined to the request, instead of asking for all of it again. Saying \"confirm\" or \"cancel\" never saves or removes anything: the member is told to use the button. A saved card loses its button and offers the record. An app that does not say it can show the card, several cards at once and a question of which record are handed to the Helper panel as before, and a change to one existing record takes no spoken corrections.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/lib/copilot/live/command-card.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/app/api/copilot/live/route.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/lib/copilot/create-command-drafts.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/lib/copilot/command-store.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "mobile/lib/copilot-command-queries.test.ts",
+              "case": "[CPL-058]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/live/command-card.ts",
+            "src/lib/copilot/command-store.ts",
+            "src/lib/copilot/live/client.ts",
+            "src/app/api/copilot/live/route.ts",
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-live.tsx",
+            "mobile/lib/copilot-live-transport.ts"
           ]
         }
       ]
@@ -10802,10 +10896,14 @@
         },
         {
           "id": "BIL-009",
-          "rule": "Every Razorpay refund event is recorded once per refund in payment_refunds, against the workspace whose plan charge, credit top-up or add-on it pays back, or as unmatched when no workspace here is known for the payment. A refund still in progress never replaces a result, and of two results the one Razorpay reported last stands, so repeated or late events change nothing. A database failure answers 500 so Razorpay sends the event again. The platform admins are told once of each result, on WhatsApp too when a refund failed. A refund never changes the plan, the subscription or the credits by itself: it may be for a payment made twice. Admin → Billing lists the refunds, takes processed ones off the month's revenue when the payment was counted in it, and lets a platform admin take back the credits that payment bought and the workspace has not used. The database works out that number when asked, counting the oldest credits as used first, so credits from a later payment, an upgrade or an admin grant, a duplicate payment, or Starter's free monthly refill are never taken, however the workspace came to be on Starter, and nothing is taken twice. A workspace's refunds are deleted with it; one Razorpay reports later is kept without a workspace, and /privacy says what that record holds.",
+          "rule": "Every Razorpay or Stripe refund event is recorded once per refund in payment_refunds, against the workspace whose plan charge, credit top-up or add-on it pays back, or as unmatched when no workspace here is known for the payment. A refund still in progress never replaces a result, and of two results the one reported last stands, so repeated or late events change nothing. A database failure answers 500 so the event is sent again. The platform admins are told once of each result, on WhatsApp too when a refund failed. A refund never changes the plan, the subscription or the credits by itself: it may be for a payment made twice. Admin → Billing lists the refunds, takes processed ones off the month's revenue when the payment was counted in it, and lets a platform admin take back the credits that payment bought and the workspace has not used. The database works out that number when asked, counting the oldest credits as used first, so credits from a later payment, an upgrade or an admin grant, a duplicate payment, or Starter's free monthly refill are never taken, however the workspace came to be on Starter, and nothing is taken twice. A workspace's refunds are deleted with it; one reported later is kept without a workspace, and /privacy says what that record holds.",
           "tests": [
             {
               "file": "src/app/api/billing/razorpay-webhook/refunds.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/api/billing/credits/topup-webhook-stripe/route.test.ts",
               "case": "[BIL-009]"
             },
             {
@@ -10831,8 +10929,10 @@
           ],
           "guards": [
             "supabase/migrations/20261228121500_payment_refunds.sql",
+            "supabase/migrations/20261230182600_refunded_credits_gateway.sql",
             "src/lib/billing/payment-refunds.ts",
             "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/billing/credits/topup-webhook-stripe/route.ts",
             "src/app/api/admin/refunds/[id]/remove-credits/route.ts",
             "src/app/api/admin/billing-analytics/route.ts",
             "src/app/(dashboard)/admin/refunds-card.tsx",
@@ -10841,7 +10941,7 @@
         },
         {
           "id": "BIL-010",
-          "rule": "A paid credit top-up is credited once and its order marked paid, whichever of the webhook, Verify Payments or the platform admin's manual grant confirms it, so the payment counts as revenue and leaves the pending list. What was bought, and for which workspace, is read from the order the server saved before the buyer could pay, never from the payment; checkout offers no payment when that order cannot be saved, and only the server writes these orders. A lookup, credit or save that fails answers 500, to Razorpay and to Stripe, so the payment is reported again. A payment for no order here, or for a workspace deleted since, is acknowledged and logged by its id so it can be refunded.",
+          "rule": "A paid credit top-up is credited once and, when its payment is saved (BIL-012), its order marked paid, whichever of the webhook, Verify Payments or the platform admin's manual grant confirms it, so the payment counts as revenue and leaves the pending list. What was bought, and for which workspace, is read from the order the server saved before the buyer could pay, never from the payment; checkout offers no payment when that order cannot be saved, and only the server writes these orders. A lookup, credit or save that fails answers 500, to Razorpay and to Stripe, so the payment is reported again. A payment for no order here, or for a workspace deleted since, is acknowledged and logged by its id so it can be refunded.",
           "tests": [
             {
               "file": "src/app/api/billing/razorpay-webhook/topup.test.ts",
@@ -10871,6 +10971,49 @@
             "src/app/api/billing/credits/verify-razorpay/route.ts",
             "src/app/api/billing/credits/topup-webhook-stripe/route.ts",
             "src/app/api/admin/credits/manual-grant/route.ts"
+          ]
+        },
+        {
+          "id": "BIL-012",
+          "rule": "Every payment a workspace makes to us is saved once in billing_payments, for a plan, a credit top-up or an add-on: its amount, currency, date and the gateway's payment, order, subscription and invoice ids. Each is only what Razorpay or Stripe reported; one it left out stays empty and is never worked out from our prices, and payments made before the table existed are not filled in. Several events can report one payment, so a later one fills gaps in the same row and never clears or changes a fact already saved, including an event the plan logic skips as already processed. The first report says which workspace and what kind of payment it is. One that names another workspace, kind or fact changes nothing, is acknowledged because sending it again would not help, and the platform admins are told what differed. The database decides this in one step, so reports arriving together cannot mix, and that step is the only way the server can write a row. Nothing is saved for an activation that charged nothing, a checkout whose money has not arrived, or a payment of no workspace here. Saving comes after the plan, credits or add-on are delivered, so a failure holds nothing back from the customer: a webhook answers 500 to be sent the event again and grants nothing twice. A top-up's order is marked paid only once its own payment is saved as reported, so one whose save failed stays in the pending list and Verify Payments, the webhook or the manual grant can each finish it without adding credits again; Verify Payments tells the platform admins which order that is, and the manual grant says so in its answer. The order stays open too when the payment is already saved with different details, for example for another workspace: the notice names the order, the manual grant never reports it as saved, and once the record is corrected any of the three finishes it. It does not change what Admin → Billing counts as revenue. Only the server can read or write the rows, they are deleted with the workspace, and /privacy says what they hold.",
+          "tests": [
+            {
+              "file": "src/app/api/billing/razorpay-webhook/payments.test.ts",
+              "case": "[BIL-012]"
+            },
+            {
+              "file": "src/app/api/billing/credits/topup-webhook-stripe/route.test.ts",
+              "case": "[BIL-012]"
+            },
+            {
+              "file": "src/app/api/billing/credits/verify-razorpay/route.test.ts",
+              "case": "[BIL-012]"
+            },
+            {
+              "file": "src/app/api/billing/credits/topup-payment-recovery.test.ts",
+              "case": "[BIL-012]"
+            },
+            {
+              "file": "src/app/api/admin/credits/manual-grant/route.test.ts",
+              "case": "[BIL-012]"
+            },
+            {
+              "file": "src/lib/migrations/billing-payments.test.ts",
+              "case": "[BIL-012]"
+            },
+            {
+              "file": "src/app/privacy/page.test.tsx",
+              "case": "[BIL-012]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261230182500_billing_payments.sql",
+            "src/lib/billing/received-payments.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/billing/credits/topup-webhook-stripe/route.ts",
+            "src/app/api/billing/credits/verify-razorpay/route.ts",
+            "src/app/api/admin/credits/manual-grant/route.ts",
+            "src/app/privacy/page.tsx"
           ]
         }
       ]
@@ -11140,7 +11283,7 @@
         },
         {
           "id": "RDR-005",
-          "rule": "Alerts we start to buyers go out from 7:30 AM and stop at 9:00 PM on the Indian clock (07:30 allowed, 21:00 held): the instant new-listing alert, the daily buyer digest and its alerts-consent ask, the \"did it match\" question after a share, the showcase check-in, the deal status notice and the scheduled post-call check-in. A stricter client quiet period set by the workspace still wins and a looser one does not open these hours, but a workspace that switches client quiet hours off holds nothing. A contact filed as Agent is never held on the new-listing alert or the digest. The clock is read at delivery, so a queued row or a retry cannot pass it, and a held item stays unsent and unclaimed, or keeps its place in the queue, with no attempt spent. Replies to a person who wrote in, by the bot, a flow, an automation or an enquiry auto-reply, never read quiet hours in the shared sender or the inbound chain, and neither does the answer to a call the lead just had. Agent and account-owner notifications keep their own period.",
+          "rule": "Alerts we start to buyers go out from 7:30 AM and stop at 9:00 PM on the Indian clock (07:30 allowed, 21:00 held): the instant new-listing alert, the daily buyer digest and its alerts-consent ask, the \"did it match\" question after a share, the showcase check-in, the deal status notice and the scheduled post-call check-in. A stricter client quiet period set by the workspace still wins and a looser one does not open these hours, but a workspace that switches client quiet hours off holds nothing. A contact filed as Agent is never held on any alert that reaches one: the new-listing alert, the digest, the deal status notice and the post-call check-in. The clock is read at delivery, so a queued row or a retry cannot pass it, and a held item stays unsent and unclaimed, or keeps its place in the queue, with no attempt spent. Replies to a person who wrote in, by the bot, a flow, an automation or an enquiry auto-reply, never read quiet hours in the shared sender or the inbound chain, and neither does the answer to a call the lead just had. Agent and account-owner notifications keep their own period.",
           "tests": [
             {
               "file": "src/lib/notifications/quiet-hours.test.ts",
@@ -11167,6 +11310,10 @@
               "case": "[RDR-005]"
             },
             {
+              "file": "src/lib/deals/status-notices.test.ts",
+              "case": "[RDR-005]"
+            },
+            {
               "file": "src/lib/whatsapp/inbound/held-replay.test.ts",
               "case": "[RDR-005]"
             }
@@ -11179,7 +11326,7 @@
         },
         {
           "id": "RDR-006",
-          "rule": "Deal Mode alerts, listing status updates and offer outcomes raised outside the buyer alert hours wait in held_buyer_alerts and go out, once, on the first 15-minute run after the hours open. The same news in one night is one row. Each is checked again before it goes: a listing that changed status, an offer that moved on, a Deal Mode switched down or a contact made inactive drops it, as does being more than a day late. A send that never reached Meta is retried hourly, three times in all; one Meta accepted, or one whose run died mid-send, is never repeated. A contact filed as Agent is not held on the Deal Mode alert or the status update.",
+          "rule": "Deal Mode alerts, listing status updates and offer outcomes raised outside the buyer alert hours wait in held_buyer_alerts and go out, once, on the first 15-minute run after the hours open. The same news in one night is one row. Each is checked again before it goes: a listing that changed status, an offer that moved on, a Deal Mode switched down or a contact made inactive drops it, as does being more than a day late. A send that never reached Meta is retried hourly, three times in all; one Meta accepted, or one whose run died mid-send, is never repeated. A contact filed as Agent is not held on any of the three.",
           "tests": [
             {
               "file": "src/lib/buyer/held-alerts.test.ts",
