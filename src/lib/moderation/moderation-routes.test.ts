@@ -21,17 +21,48 @@ const state = vi.hoisted(() => ({
   admin: true,
   limited: false,
   holdFails: false,
+  holds: 0,
+  files: null as Set<string> | null,
+  stuck: new Set<string>(),
+  beforeMove: null as null | ((move: number) => unknown),
+  moves: 0,
 }));
 
-const db = () =>
-  memorySupabase(state.tables, {
+const storage = () => ({
+  from: (bucket: string) => ({
+    move: async (
+      from: string,
+      to: string,
+      options: { destinationBucket: string }
+    ) => {
+      state.moves += 1;
+      await state.beforeMove?.(state.moves);
+      const source = `${bucket}/${from}`;
+      if (state.stuck.has(source)) {
+        return { error: { message: 'storage down', status: 500 } };
+      }
+      if (!state.files!.delete(source)) {
+        return { error: { message: 'Object not found', statusCode: '404' } };
+      }
+      state.files!.add(`${options.destinationBucket}/${to}`);
+      return { error: null };
+    },
+  }),
+});
+
+const db = () => ({
+  ...(state.files && { storage: storage() }),
+  ...memorySupabase(state.tables, {
+    listing_file_accounts: () => [],
     ...(!state.holdFails && {
       place_moderation_hold: ({ p_property_id, p_reason }) => {
         const listing = state.tables.properties.find(
           (row) => row.id === p_property_id
         );
         if (!listing) return null;
-        const now = new Date().toISOString();
+        const now = new Date(
+          Date.UTC(2026, 11, 29) + ++state.holds * 1000
+        ).toISOString();
         Object.assign(listing, {
           moderation_hold_at: now,
           moderation_hold_reason: p_reason,
@@ -43,8 +74,12 @@ const db = () =>
         return null;
       },
     }),
-  });
+  }),
+});
 
+vi.mock('@/lib/storage/purge-resized-photos', () => ({
+  purgeResizedPhotos: async () => {},
+}));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => db() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => db() }));
 vi.mock('@/lib/rate-limit', () => ({
@@ -115,6 +150,11 @@ beforeEach(() => {
   state.admin = true;
   state.limited = false;
   state.holdFails = false;
+  state.holds = 0;
+  state.files = null;
+  state.stuck = new Set();
+  state.beforeMove = null;
+  state.moves = 0;
   state.tables = {
     accounts: [
       { id: OURS, name: 'Ours' },
@@ -279,8 +319,11 @@ describe('[SAF-002] reporting content', () => {
 });
 
 describe('[SAF-005] reviewing a report', () => {
-  const act = (action: string, note?: string) =>
-    handleReport(request({ id: id(30), action, note }));
+  const act = (action: string, note?: string, holdAt?: unknown) =>
+    handleReport(request({ id: id(30), action, note, hold_at: holdAt }));
+  const shown = async () => (await (await listReports()).json()).data[0];
+  const lift = async (holdAt?: unknown) =>
+    act('restore', undefined, holdAt ?? (await shown()).hold_at);
 
   beforeEach(() => {
     state.tables.content_reports = [
@@ -316,7 +359,7 @@ describe('[SAF-005] reviewing a report', () => {
     const { data } = await (await listReports()).json();
     expect(data[0]).toMatchObject({ hidden: true, author_name: 'Theirs' });
 
-    expect((await act('restore')).status).toBe(200);
+    expect((await lift()).status).toBe(200);
     expect(state.tables.properties[0]).toMatchObject({
       is_published: false,
       moderation_hold_at: null,
@@ -354,6 +397,110 @@ describe('[SAF-005] reviewing a report', () => {
     );
     const { data } = await (await listReports()).json();
     expect(data[0]).toMatchObject({ hidden: true, open_files: 1 });
+  });
+
+  describe('lifting a hold while someone else acts on the listing', () => {
+    const OPEN = ['a', 'b', 'c'].map(
+      (n) => `property-images/${THEIRS}/${n}.jpg`
+    );
+    const CLOSED = ['a', 'b', 'c'].map(
+      (n) => `moderation-held/${THEIRS}/property-images/${n}.jpg`
+    );
+    const files = () => [...state.files!].sort();
+    const listing = () => state.tables.properties[0];
+    const beforeMove = (move: number, run: () => unknown) => {
+      state.moves = 0;
+      state.beforeMove = (n) => (n === move ? run() : null);
+    };
+
+    beforeEach(async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      state.files = new Set(OPEN);
+      listing().images = OPEN;
+      expect((await act('hide')).status).toBe(200);
+      expect(files()).toEqual(CLOSED);
+    });
+
+    it('needs the hold the person was looking at', async () => {
+      const res = await act('restore');
+      expect(res.status).toBe(400);
+      expect(listing().moderation_hold_at).toBeTruthy();
+      expect(files()).toEqual(CLOSED);
+    });
+
+    it('keeps a hold that was placed after the page was opened', async () => {
+      const seen = (await shown()).hold_at;
+      expect((await act('hide')).status).toBe(200);
+      const placed = listing().moderation_hold_at;
+      expect(placed).not.toBe(seen);
+      reports()[0].status = 'open';
+      state.moves = 0;
+
+      const res = await lift(seen);
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toContain('hidden again');
+      expect(listing().moderation_hold_at).toBe(placed);
+      expect(state.moves).toBe(0);
+      expect(reports()[0].status).toBe('open');
+
+      expect((await lift()).status).toBe(200);
+      expect(listing().moderation_hold_at).toBeNull();
+      expect(files()).toEqual(OPEN);
+    });
+
+    it.each([1, 2, 3])(
+      'keeps a hold placed before file %i goes back, and closes the files again',
+      async (move) => {
+        const seen = (await shown()).hold_at;
+        beforeMove(move, () => act('hide'));
+        const res = await lift(seen);
+        expect(res.status).toBe(409);
+        expect(listing().moderation_hold_at).toEqual(expect.any(String));
+        expect(listing().moderation_hold_at).not.toBe(seen);
+        expect(files()).toEqual(CLOSED);
+        expect(await shown()).toMatchObject({ hidden: true, open_files: 0 });
+      }
+    );
+
+    it('says how many files are open when they cannot be closed again', async () => {
+      const seen = (await shown()).hold_at;
+      beforeMove(3, async () => {
+        await act('hide');
+        state.stuck.add(OPEN[1]);
+      });
+      const res = await lift(seen);
+      expect(res.status).toBe(502);
+      expect((await res.json()).error).toContain(
+        '1 of its files can be opened'
+      );
+      expect(await shown()).toMatchObject({ hidden: true, open_files: 1 });
+    });
+
+    it('closes the files again when one of them cannot be put back', async () => {
+      state.stuck.add(CLOSED[2]);
+      const res = await lift();
+      expect(res.status).toBe(502);
+      expect((await res.json()).error).toContain('still hidden');
+      expect(listing().moderation_hold_at).toBeTruthy();
+      expect(files()).toEqual(CLOSED);
+      expect(await shown()).toMatchObject({ hidden: true, open_files: 0 });
+    });
+
+    it('is done when someone else has lifted it already', async () => {
+      const seen = (await shown()).hold_at;
+      expect((await lift(seen)).status).toBe(200);
+      expect((await lift(seen)).status).toBe(200);
+      expect(listing().moderation_hold_at).toBeNull();
+      expect(files()).toEqual(OPEN);
+    });
+
+    it('lifts it once when two people do so together', async () => {
+      const seen = (await shown()).hold_at;
+      beforeMove(2, () => lift(seen));
+      expect((await lift(seen)).status).toBe(200);
+      expect(listing().moderation_hold_at).toBeNull();
+      expect(files()).toEqual(OPEN);
+    });
   });
 
   it('answers that a deleted listing is gone', async () => {

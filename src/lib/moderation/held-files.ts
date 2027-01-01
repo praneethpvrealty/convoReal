@@ -22,6 +22,7 @@ export const HELD_FILE_COLUMNS =
 export type HeldListing = Parameters<typeof listingFiles>[0] & {
   id: string;
   account_id: string;
+  moderation_hold_at?: string | null;
 };
 
 /** The listing's own files that anyone with the address can still open. */

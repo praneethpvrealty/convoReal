@@ -12,12 +12,15 @@ const h = vi.hoisted(() => ({
   notified: [] as Record<string, unknown>[],
   sendFails: false,
   windowClosed: false,
+  afterSend: null as null | ((count: number) => void),
+  unreadChecks: 0,
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => h.db }));
 vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
   sendWhatsAppMessageAndPersist: async (args: Record<string, unknown>) => {
     h.sends.push(args);
+    h.afterSend?.(h.sends.length);
     if (h.windowClosed && args.kind === 'text') {
       return { success: false, error: '131047 re-engagement message' };
     }
@@ -120,6 +123,10 @@ function asPostgrest(client: Client): SupabaseClient {
         return select(asked, options);
       };
       query.maybeSingle = (async () => {
+        if (table === 'properties' && h.unreadChecks > 0) {
+          h.unreadChecks -= 1;
+          return { data: null, error: { message: 'invented outage' } };
+        }
         const result = await maybeSingle();
         return { ...result, data: keep(result.data) };
       }) as typeof maybeSingle;
@@ -209,6 +216,8 @@ beforeEach(() => {
   h.notified = [];
   h.sendFails = false;
   h.windowClosed = false;
+  h.afterSend = null;
+  h.unreadChecks = 0;
 });
 
 const contact = { id: BUYER, name: 'Asha Rao', phone: '+919811111111' };
@@ -450,6 +459,165 @@ describe('[SAF-005] a buyer who asks about a hidden listing', () => {
     const hidden = await ask(true);
     expect(hidden).toBeTruthy();
     expect(hidden).not.toMatch(IDENTIFYING);
+  });
+});
+
+describe('[SAF-005] a listing hidden while its photos are being sent', () => {
+  const OTHER = '33333333-2222-4333-8444-555555555555';
+  const HELD_AT = '2026-12-30T05:00:00.000Z';
+  const NAMES_IT = /Lotus Court|PROP-77|lotus-\d\.jpg|lotus\.mp4/;
+  const four = [1, 2, 3, 4].map((n) => `https://img.example/lotus-${n}.jpg`);
+  const other = {
+    id: OTHER,
+    title: 'Hoodi Plot',
+    property_code: 'PROP-88',
+    images: ['https://img.example/hoodi.jpg'],
+    video_url: null,
+  };
+
+  const start = (rows: Row[] = [listing(false, { images: four })]) =>
+    seed(false, { properties: rows });
+  const ask = (db: SupabaseClient, propertyIds = [LISTING]) =>
+    sendSubjectPhotos({
+      db,
+      accountId: ACCOUNT,
+      userId: USER,
+      contactId: BUYER,
+      conversationId: THREAD,
+      propertyIds,
+      requestText: 'send me photos and a video',
+    });
+  const after = (count: number, act: () => void) => {
+    h.afterSend = (sent) => {
+      if (sent === count) act();
+    };
+  };
+  const hide = (row: Row) => () => {
+    row.moderation_hold_at = HELD_AT;
+  };
+  const texts = () =>
+    toBuyer()
+      .filter((send) => send.kind === 'text')
+      .map((send) => String(send.text));
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  it('sends four photos, the video and the link when nothing changes', async () => {
+    const { db } = start();
+    await expect(ask(db)).resolves.toBe('photos');
+    expect(h.sends.map((send) => send.mediaKind ?? send.kind)).toEqual([
+      ...['image', 'image', 'image', 'image'],
+      ...['video', 'text'],
+    ]);
+    expect(texts()[0]).toMatch(NAMES_IT);
+  });
+
+  it.each([1, 2, 3, 4, 5])(
+    'sends nothing more about it after message %i, and says it is not available',
+    async (count) => {
+      const { db, store } = start();
+      after(count, hide(store.properties[0]));
+      await expect(ask(db)).resolves.toBe('regret');
+      expect(h.sends).toHaveLength(count + 1);
+      expect(JSON.stringify(h.sends.slice(count))).not.toMatch(NAMES_IT);
+      expect(texts()[0]).toContain('not actively listed at the moment');
+    }
+  );
+
+  it('stops the same way when the listing is deleted', async () => {
+    const { db, store } = start();
+    after(2, () => {
+      store.properties = [];
+    });
+    await expect(ask(db)).resolves.toBe('regret');
+    expect(h.sends).toHaveLength(3);
+    expect(JSON.stringify(h.sends[2])).not.toMatch(NAMES_IT);
+  });
+
+  it('keeps to the other listing when one of two is hidden partway', async () => {
+    const { db, store } = start([
+      listing(false, { images: four }),
+      listing(false, other),
+    ]);
+    after(1, hide(store.properties[0]));
+    await expect(ask(db, [LISTING, OTHER])).resolves.toBe('photos');
+    expect(JSON.stringify(h.sends.slice(1))).not.toMatch(NAMES_IT);
+    expect(texts()).toEqual([
+      expect.stringContaining('not actively listed'),
+      expect.stringContaining('*Hoodi Plot*'),
+    ]);
+  });
+
+  it('leaves it out of the closing link when it is hidden during the next listing', async () => {
+    const { db, store } = start([
+      listing(false, { images: four, video_url: null }),
+      listing(false, other),
+    ]);
+    after(3, hide(store.properties[0]));
+    await expect(ask(db, [LISTING, OTHER])).resolves.toBe('photos');
+    expect(JSON.stringify(h.sends.slice(3))).not.toMatch(NAMES_IT);
+    expect(texts()).toEqual([
+      expect.stringContaining('*Hoodi Plot*'),
+      expect.stringContaining('not actively listed'),
+    ]);
+  });
+
+  it('stops the photos when the listing cannot be checked, and links the rest once it can', async () => {
+    const { db } = start();
+    after(2, () => {
+      h.unreadChecks = 1;
+    });
+    await expect(ask(db)).resolves.toBe('photos');
+    expect(h.sends).toHaveLength(3);
+    expect(texts()[0]).toContain('All 4 photos');
+  });
+
+  it('sends nothing more, and no regret, while the listing cannot be checked', async () => {
+    const { db } = start();
+    after(2, () => {
+      h.unreadChecks = 9;
+    });
+    await expect(ask(db)).resolves.toBe('photos');
+    expect(h.sends).toHaveLength(2);
+  });
+
+  it('hands over without sending anything when the first check fails', async () => {
+    const { db } = start();
+    h.unreadChecks = 9;
+    await expect(ask(db)).resolves.toBe(false);
+    expect(h.sends).toEqual([]);
+  });
+
+  it('hands over when the buyer could not be told', async () => {
+    const { db, store } = start();
+    after(1, () => {
+      hide(store.properties[0])();
+      h.sendFails = true;
+    });
+    await expect(ask(db)).resolves.toBe(false);
+  });
+
+  it('tells the agent who approved the photos that they were stopped', async () => {
+    const run = async (hidden: boolean) => {
+      h.sends = [];
+      const { store } = start();
+      if (hidden) after(2, hide(store.properties[0]));
+      await handleEnquiryCardReply(
+        { action: 'photos', propertyId: LISTING, contactId: BUYER },
+        ACCOUNT,
+        USER,
+        AGENT_THREAD
+      );
+      return toAgent().map((send) => String(send.text));
+    };
+    expect(await run(false)).toEqual([
+      `✅ Photos of *${TITLE}* sent to Asha Rao on WhatsApp.`,
+    ]);
+    const [told, ...rest] = await run(true);
+    expect(told).toContain(`Stopped — *${TITLE}* was hidden or removed`);
+    expect(rest).toEqual([]);
   });
 });
 

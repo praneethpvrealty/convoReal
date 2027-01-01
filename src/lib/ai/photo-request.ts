@@ -17,7 +17,12 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { listingForBuyer } from '@/lib/moderation/listing-hold';
+import {
+  checkListingBeforeSend,
+  listingForBuyer,
+  type ListingSendCheck,
+  withheldListing,
+} from '@/lib/moderation/listing-hold';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { accountPropertyShowcaseUrl } from '@/lib/showcase/account-showcase-url';
 import { unavailableListingReply } from '@/lib/inventory/listing-status';
@@ -154,16 +159,21 @@ export interface SendSubjectPhotosArgs {
   requestText: string;
 }
 
+const isWithdrawn = (check: ListingSendCheck) =>
+  check === 'hidden' || check === 'gone';
+
 /**
  * Sends the subjects' own photos, then one closing text with the
  * gallery link. A subject that has left the market gets the regret
- * instead of its photos. Returns false when nothing could be sent — no
- * subject, no public images, or every send failed — so the caller falls
- * back to a handover instead of leaving the buyer unanswered.
+ * instead of its photos, and so does one hidden or deleted partway: it
+ * is checked before every message. Returns false when nothing could be
+ * sent — no subject, no public images, or every send failed — so the
+ * caller falls back to a handover instead of leaving the buyer
+ * unanswered.
  */
 export async function sendSubjectPhotos(
   args: SendSubjectPhotosArgs
-): Promise<boolean> {
+): Promise<'photos' | 'regret' | false> {
   const { db, accountId, userId, contactId, conversationId, propertyIds } =
     args;
   if (propertyIds.length === 0) return false;
@@ -183,80 +193,99 @@ export async function sendSubjectPhotos(
   if (rows.length === 0) return false;
 
   const wantsVideo = VIDEO_ASK.test(args.requestText);
-  const parts: PhotoReplyPart[] = [];
+  const parts: { row: PhotoSubjectRow; part: PhotoReplyPart }[] = [];
+  const check = (row: PhotoSubjectRow) =>
+    checkListingBeforeSend(db, accountId, row.id);
   let regretted = 0;
+  const regret = async (property: PhotoSubjectRow) => {
+    const outcome = await replyListingUnavailableOnce({
+      db,
+      accountId,
+      userId,
+      contactId,
+      conversationId,
+      property,
+    });
+    // Never its photos, whichever way the regret went; a regret that
+    // failed leaves the request unanswered, so the handover covers it.
+    if (outcome && outcome !== 'failed') regretted += 1;
+  };
 
   for (const row of rows) {
     // A listing that has left the market is not photographed on
     // request: the lead hears it is not available instead, once.
     if (unavailableListingReply(null, row.title, row.status)) {
-      const regret = await replyListingUnavailableOnce({
-        db,
-        accountId,
-        userId,
-        contactId,
-        conversationId,
-        property: row,
-      });
-      // Never its photos, whichever way the regret went; a regret that
-      // failed leaves the request unanswered, so the handover covers it.
-      if (regret && regret !== 'failed') regretted += 1;
+      await regret(row);
       continue;
     }
     const images = (row.images ?? []).filter((u) => u && u.trim().length > 0);
     const perSubject = plannedPhotoCount(images.length, rows.length);
-    let sent = 0;
+    const media: {
+      mediaKind: 'image' | 'video';
+      mediaLink: string;
+      mediaCaption?: string;
+    }[] = images.slice(0, perSubject).map((image, i) => ({
+      mediaKind: 'image',
+      mediaLink: image,
+      mediaCaption: i === 0 && row.title ? `📸 *${row.title}*` : undefined,
+    }));
+    if (wantsVideo && row.video_url && row.video_status === 'ready') {
+      media.push({
+        mediaKind: 'video',
+        mediaLink: row.video_url,
+        mediaCaption: row.title ? `🎬 *${row.title}*` : undefined,
+      });
+    }
 
-    for (const [i, image] of images.slice(0, perSubject).entries()) {
+    let sent = 0;
+    let latest: ListingSendCheck = 'ok';
+    for (const item of media) {
+      latest = await check(row);
+      if (latest !== 'ok') break;
       const res = await sendWhatsAppMessageAndPersist({
         accountId,
         userId,
         contactId,
         conversationId,
         kind: 'media',
-        mediaKind: 'image',
-        mediaLink: image,
-        mediaCaption: i === 0 && row.title ? `📸 *${row.title}*` : undefined,
+        ...item,
         senderType: 'bot',
       });
-      if (res.success) sent += 1;
+      if (res.success && item.mediaKind === 'image') sent += 1;
     }
 
-    if (wantsVideo && row.video_url && row.video_status === 'ready') {
-      await sendWhatsAppMessageAndPersist({
-        accountId,
-        userId,
-        contactId,
-        conversationId,
-        kind: 'media',
-        mediaKind: 'video',
-        mediaLink: row.video_url,
-        mediaCaption: row.title ? `🎬 *${row.title}*` : undefined,
-        senderType: 'bot',
-      });
-    }
-
-    if (sent > 0) {
+    if (isWithdrawn(latest)) {
+      await regret(withheldListing(row));
+    } else if (sent > 0) {
       parts.push({
-        title: row.title,
-        sent,
-        total: images.length,
-        url: await accountPropertyShowcaseUrl(db, accountId, row, contactId),
+        row,
+        part: {
+          title: row.title,
+          sent,
+          total: images.length,
+          url: await accountPropertyShowcaseUrl(db, accountId, row, contactId),
+        },
       });
     }
   }
 
-  if (parts.length === 0) return regretted > 0;
+  const checks = await Promise.all(parts.map(({ row }) => check(row)));
+  const named = parts.filter((_, i) => checks[i] === 'ok');
+  if (named.length > 0) {
+    await sendWhatsAppMessageAndPersist({
+      accountId,
+      userId,
+      contactId,
+      conversationId,
+      kind: 'text',
+      text: buildPhotoReplyText(named.map(({ part }) => part)),
+      senderType: 'bot',
+    });
+  }
+  for (const [i, { row }] of parts.entries()) {
+    if (isWithdrawn(checks[i])) await regret(withheldListing(row));
+  }
 
-  await sendWhatsAppMessageAndPersist({
-    accountId,
-    userId,
-    contactId,
-    conversationId,
-    kind: 'text',
-    text: buildPhotoReplyText(parts),
-    senderType: 'bot',
-  });
-
-  return true;
+  if (named.length > 0 || checks.includes('unread')) return 'photos';
+  return regretted > 0 ? 'regret' : false;
 }

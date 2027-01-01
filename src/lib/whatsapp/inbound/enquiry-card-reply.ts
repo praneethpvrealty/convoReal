@@ -162,7 +162,9 @@ export async function handleEnquiryCardReply(
     });
     if (sent) {
       await confirmToAgent(
-        `✅ Photos of ${propertyLabel} sent to ${lead.name || lead.phone} on WhatsApp.`
+        sent === 'regret'
+          ? `⚠️ Stopped — ${propertyLabel} was hidden or removed while its photos were being sent. ${lead.name || lead.phone} was told it is not available.`
+          : `✅ Photos of ${propertyLabel} sent to ${lead.name || lead.phone} on WhatsApp.`
       );
       return true;
     }

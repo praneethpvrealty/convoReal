@@ -67,7 +67,7 @@ export async function GET() {
       if (accountsError) throw accountsError;
       for (const row of data ?? []) names.set(row.id, row.name);
     }
-    const held = new Map<string, number>();
+    const holds = new Map<string, { at: string; openFiles: number }>();
     for (let i = 0; i < propertyIds.length; i += 100) {
       const { data, error: propertiesError } = await admin
         .from('properties')
@@ -76,20 +76,27 @@ export async function GET() {
         .not('moderation_hold_at', 'is', null);
       if (propertiesError) throw propertiesError;
       for (const row of (data ?? []) as unknown as HeldListing[]) {
-        held.set(row.id, openFiles(row).length);
+        holds.set(row.id, {
+          at: row.moderation_hold_at!,
+          openFiles: openFiles(row).length,
+        });
       }
     }
 
     return NextResponse.json({
-      data: rows.map((row) => ({
-        ...row,
-        account_name: names.get(row.account_id) ?? null,
-        author_name: names.get(row.author_account_id ?? '') ?? null,
-        reporter_name: names.get(row.reporter_account_id ?? '') ?? null,
-        hidden: row.target_type === 'property' && held.has(row.target_id),
-        open_files:
-          row.target_type === 'property' ? (held.get(row.target_id) ?? 0) : 0,
-      })),
+      data: rows.map((row) => {
+        const hold =
+          row.target_type === 'property' ? holds.get(row.target_id) : undefined;
+        return {
+          ...row,
+          account_name: names.get(row.account_id) ?? null,
+          author_name: names.get(row.author_account_id ?? '') ?? null,
+          reporter_name: names.get(row.reporter_account_id ?? '') ?? null,
+          hidden: Boolean(hold),
+          hold_at: hold?.at ?? null,
+          open_files: hold?.openFiles ?? 0,
+        };
+      }),
     });
   } catch (err) {
     return toErrorResponse(err);
@@ -130,20 +137,44 @@ async function hideListing(propertyId: string, reason: string): Promise<void> {
   }
 }
 
-async function liftHold(propertyId: string): Promise<void> {
+const HIDDEN_AGAIN =
+  'This listing was hidden again after you opened this page, so it is still hidden. Check its reports before you lift the hold.';
+
+/** Lifts only the hold the staff member was looking at. When it stays, for
+ *  whatever reason, the files go back to where a hidden listing keeps them. */
+async function liftHold(propertyId: string, holdAt: string): Promise<void> {
   const admin = supabaseAdmin();
-  const closed = await reopenListingFiles(admin, await heldListing(propertyId));
-  if (closed > 0) {
+  const listing = await heldListing(propertyId);
+  if (!listing.moderation_hold_at) return;
+  if (listing.moderation_hold_at !== holdAt) {
+    throw new UserFacingError(HIDDEN_AGAIN, 409);
+  }
+  const stuck = await reopenListingFiles(admin, listing);
+  let failure: unknown = new UserFacingError(
+    `${stuck} files could not be put back, so the listing is still hidden. Try again.`,
+    502
+  );
+  if (stuck === 0) {
+    const { data: lifted, error } = await admin
+      .from('properties')
+      .update({ moderation_hold_at: null, moderation_hold_reason: null })
+      .eq('id', propertyId)
+      .eq('moderation_hold_at', holdAt)
+      .select('id');
+    if (lifted?.length) return;
+    failure = error ?? new UserFacingError(HIDDEN_AGAIN, 409);
+  }
+
+  const current = await heldListing(propertyId);
+  if (!current.moderation_hold_at) return;
+  const open = await closeListingFiles(admin, current);
+  if (open > 0) {
     throw new UserFacingError(
-      `${closed} files could not be put back, so the listing is still hidden. Try again.`,
+      `The listing is still hidden, but ${open} of its files can be opened. Close its files again.`,
       502
     );
   }
-  const { error } = await admin
-    .from('properties')
-    .update({ moderation_hold_at: null, moderation_hold_reason: null })
-    .eq('id', propertyId);
-  if (error) throw error;
+  throw failure;
 }
 
 export async function PATCH(request: Request) {
@@ -153,6 +184,7 @@ export async function PATCH(request: Request) {
       id?: unknown;
       action?: unknown;
       note?: unknown;
+      hold_at?: unknown;
     } | null;
     if (!isUuid(body?.id)) throw new UserFacingError('Missing report id');
     const action = ACTIONS.find((value) => value === body.action);
@@ -183,7 +215,10 @@ export async function PATCH(request: Request) {
           reportReasonLabel(report.reason as string)
         );
       } else {
-        await liftHold(propertyId);
+        if (typeof body.hold_at !== 'string') {
+          throw new UserFacingError('Reload the reports and try again');
+        }
+        await liftHold(propertyId, body.hold_at);
       }
     }
 

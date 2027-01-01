@@ -30,6 +30,7 @@ interface ContentReport {
   resolution_note: string | null;
   created_at: string;
   hidden: boolean;
+  hold_at: string | null;
   open_files: number;
 }
 
@@ -72,7 +73,12 @@ export default function ContentReportsTab() {
       ),
   });
   const act = useMutation({
-    mutationFn: async (input: { id: string; action: string; note?: string }) =>
+    mutationFn: async (input: {
+      id: string;
+      action: string;
+      note?: string;
+      hold_at: string | null;
+    }) =>
       readData(
         await fetch('/api/admin/content-reports', {
           method: 'PATCH',
@@ -111,7 +117,12 @@ export default function ContentReportsTab() {
           report.status === 'actioned' || report.status === 'dismissed';
         const note = notes[report.id] ?? '';
         const run = (action: string) =>
-          act.mutate({ id: report.id, action, note });
+          act.mutate({
+            id: report.id,
+            action,
+            note,
+            hold_at: report.hold_at,
+          });
         return (
           <article
             key={report.id}

@@ -33,10 +33,14 @@ export function isListingHidden(listing: object | null | undefined): boolean {
   );
 }
 
+export function withheldListing<T extends object>(listing: T): T {
+  return { ...listing, ...WITHHELD };
+}
+
 /** The listing as a buyer may hear of it: one ConvoReal staff have
  *  hidden reads as not actively listed, with nothing that names it. */
 export function listingForBuyer<T extends object>(listing: T): T {
-  return isListingHidden(listing) ? { ...listing, ...WITHHELD } : listing;
+  return isListingHidden(listing) ? withheldListing(listing) : listing;
 }
 
 export type ListingSendCheck = 'ok' | 'hidden' | 'gone' | 'unread';

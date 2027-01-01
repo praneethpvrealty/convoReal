@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/lib/ai/lead-question', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/ai/lead-question')>()),
@@ -46,7 +46,11 @@ import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatche
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { withListingLink } from '@/lib/whatsapp/listing-link-reply';
 import type { InboundChainContext } from './context';
-import { photoHandoverText } from '@/lib/ai/photo-request';
+import {
+  photoHandoverText,
+  requestsPropertyPhotos,
+  sendSubjectPhotos,
+} from '@/lib/ai/photo-request';
 import {
   buildIdentityAnswer,
   leadQuestion,
@@ -608,5 +612,54 @@ describe('[INB-070] an inventory question the ladder left', () => {
       )
     ).resolves.toBe('handled');
     expect(createNotification).toHaveBeenCalled();
+  });
+});
+
+describe('[SAF-005] the handover for photos that could not be sent', () => {
+  beforeEach(() => {
+    vi.mocked(requestsPropertyPhotos).mockReturnValue(true);
+  });
+  afterEach(() => {
+    vi.mocked(requestsPropertyPhotos).mockReturnValue(false);
+  });
+
+  it.each([
+    ['names the listing', { moderation_hold_at: null }, null, 'Plot #493'],
+    [
+      'does not name a hidden listing',
+      { moderation_hold_at: '2026-12-30T05:00:00.000Z' },
+      null,
+      null,
+    ],
+    ['does not name a deleted listing', null, null, null],
+    [
+      'does not name a listing that could not be checked',
+      null,
+      { message: 'invented outage' },
+      null,
+    ],
+  ])('%s', async (_what, data, error, title) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(sendSubjectPhotos).mockResolvedValueOnce(false);
+    const admin = fakeAdmin();
+    const from = admin.from.getMockImplementation()!;
+    admin.from.mockImplementation((table) => {
+      if (table !== 'properties') return from(table);
+      const chain: Record<string, unknown> = {};
+      chain.select = chain.eq = () => chain;
+      chain.maybeSingle = async () => ({ data, error });
+      return chain as ReturnType<typeof from>;
+    });
+    vi.mocked(supabaseAdmin).mockReturnValue(
+      admin as unknown as ReturnType<typeof supabaseAdmin>
+    );
+
+    await expect(
+      leadQuestion(ctx({ inboundText: 'Send photos' }))
+    ).resolves.toBe('handled');
+
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({ text: photoHandoverText(title) })
+    );
   });
 });

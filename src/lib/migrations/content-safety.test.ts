@@ -336,6 +336,50 @@ describe.skipIf(!canRunPostgres)(
         expect(state('busy')).toBe('held, unpublished, 0 open');
       }, 20_000);
 
+      describe('and lifting it', () => {
+        const heldAt = (name: string) =>
+          db.sql(
+            'postgres',
+            `SELECT to_json(moderation_hold_at) #>> '{}' FROM properties WHERE id = ${key(name)};`
+          );
+        const lift = (name: string, holdAt: string) =>
+          `UPDATE properties SET moderation_hold_at = NULL, moderation_hold_reason = NULL
+           WHERE id = ${key(name)} AND moderation_hold_at = ${quote(holdAt)};`;
+        const held = (name: string) => {
+          publish(name);
+          db.sql('postgres', place(name));
+          return heldAt(name);
+        };
+
+        it('leaves a hold that is being placed at the same moment', async () => {
+          const seen = held('hidden again');
+          expect(
+            await overlap(place('hidden again'), lift('hidden again', seen))
+          ).toBe('saved');
+          expect(state('hidden again')).toBe('held, unpublished, 0 open');
+          expect(heldAt('hidden again')).not.toBe(seen);
+        }, 20_000);
+
+        it('goes through when that second hold is rolled back', async () => {
+          const seen = held('not hidden again');
+          await overlap(
+            place('not hidden again'),
+            lift('not hidden again', seen),
+            { end: 'ROLLBACK' }
+          );
+          expect(state('not hidden again')).toBe(
+            'not held, unpublished, 0 open'
+          );
+        }, 20_000);
+
+        it('is followed by a hold that was waiting for it', async () => {
+          const seen = held('lifted first');
+          await overlap(lift('lifted first', seen), place('lifted first'));
+          expect(state('lifted first')).toBe('held, unpublished, 0 open');
+          expect(heldAt('lifted first')).not.toBe(seen);
+        }, 20_000);
+      });
+
       it('is only for the server', () => {
         for (const role of ['anon', 'authenticated']) {
           expect(attempt(`SET ROLE ${role}; ${place('listing')}`)).toContain(

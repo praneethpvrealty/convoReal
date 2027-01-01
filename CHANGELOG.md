@@ -217,9 +217,9 @@ than a written entry. Newest first.
   even one that was waiting for the morning. Automatic check-ins about it stop,
   a buyer who asks about it hears that it is not actively listed, and you are
   told why it cannot be sent if you try to share it. A broadcast about it stops
-  for everyone it has not reached yet, and a lead who enquired about it gets no
-  enquiry notice. The private deal page says "Your property" instead of naming
-  it. Visit reminders still go out.
+  for everyone it has not reached yet, photos a buyer asked for stop partway, and
+  a lead who enquired about it gets no enquiry notice. The private deal page says
+  "Your property" instead of naming it. Visit reminders still go out.
   An archived workspace is now closed everywhere, including its showcase and the
   mobile app, and it sends no WhatsApp messages. The support email is on the Help
   page and in the app.
