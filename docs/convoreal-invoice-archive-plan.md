@@ -20,7 +20,7 @@ basic row per payment after a deletion. Code was read at `2e496f1e` on `main` an
 | ConvoReal's invoices belong to the workspace, and need a kept copy                                       | Decided, as recorded in #1673's note                                          |
 | Each invoice is copied to the archive on the day it is issued                                            | Decided on 1 January 2027                                                     |
 | The first archive copy goes in Supabase, which the app already uses                                      | The owner's preference                                                        |
-| The everyday copy goes after six months                                                                  | Decided on 1 January 2027, over three months                                  |
+| The everyday copy goes six months after the invoice's issue date                                         | Decided on 1 January 2027, over three months                                  |
 | The archive copy is kept for 72 months from the annual-return due date, longer for proceedings or a hold | The owner's decision on 1 January 2027. An accountant still has to confirm it |
 
 ## What exists today
@@ -144,8 +144,7 @@ The owner chose six months over three. It applies only to the everyday copy, the
 the workspace sees. The archive copy is still made on the day of issue and is not
 affected.
 
-- This note counts the six months from the day the invoice is issued, which the owner
-  has still to confirm.
+- The six months start on the invoice's issue date, as the owner confirmed.
 - If the workspace is deleted sooner, the everyday copy goes with it.
 - At six months it is removed only if the archive copy and the outside copy are both
   confirmed and their fingerprints match. If either is missing, it stays and the daily
@@ -244,7 +243,6 @@ A restore test passes when, using only the outside copy:
 
 **For the owner**
 
-- Whether the six months run from the day of issue, as this note assumes.
 - How a customer asks for an invoice older than six months.
 - Where the outside copy lives, and who can open it.
 - How often a restore is tested, and who does it.
@@ -272,8 +270,8 @@ A restore test passes when, using only the outside copy:
    invoices.
 4. Change `/privacy` and the deletion screens.
 5. Issue ConvoReal's first invoice, with its own number series.
-6. Remove everyday copies once they are six months old and both other copies are
-   confirmed.
+6. Remove everyday copies six months after the invoice's issue date, once both other
+   copies are confirmed.
 7. Erase archive copies only after an accountant confirms the period, the 72 months are
    over and no hold applies.
 
