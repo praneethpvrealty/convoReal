@@ -17,7 +17,8 @@ export async function issueInvoice(
     return data === 'issued';
   } catch (err) {
     console.error(
-      `[billing-invoices] payment ${logText(payment.paymentId)} has no invoice:`,
+      '[billing-invoices] no invoice for payment:',
+      logText(payment.paymentId),
       err
     );
     return false;
