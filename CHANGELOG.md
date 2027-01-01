@@ -19,6 +19,18 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Helper Live now confirms a meeting, reminder or new record without
+  leaving.** Asking Live to schedule a meeting, set a reminder, add a lead or
+  a listing, or change a record used to close Live and open the Helper chat
+  for the confirm card, so a spoken correction started over. The draft now
+  shows on the Live bar with its own button, on web and mobile. Saying a
+  correction while a meeting, to-do or new record waits ("make it 11 am", "no,
+  it is with Mr Reddy") redrafts the card from everything said so far. Nothing
+  is saved until the button is tapped: saying "confirm" only reminds you to
+  tap it. "Add lead name Prajwal Kumar" with no phone number now asks for the
+  number and joins your answer to the request, instead of asking for it all
+  in one sentence. Several drafts at once and a question of which record still open the
+  Helper chat.
 - **The Helper understands "Jan 4th 11:00 a.m." as a day and time.** After the
   Helper asked "When should I put this on the calendar?", answering "Schedule on
   Jan 4th 11:00 a.m." got "I have prepared the site visit… Please confirm the

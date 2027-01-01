@@ -531,6 +531,107 @@ describe('CopilotLive', () => {
     expect(screen.getByText('Type a task')).toBeTruthy();
   });
 
+  it('[CPL-058] saves a drafted change from the card, and names the waiting draft when it is corrected', async () => {
+    const card = (id: string, when: string) => ({
+      type: 'result' as const,
+      result: {
+        title: 'Meeting with Anand Rao',
+        summary: 'Check the details and confirm.',
+        groups: [{ items: [{ label: 'When', subtitle: when }] }],
+        notes: ['Nothing is saved until you confirm.'],
+        command: {
+          id,
+          type: 'create_event',
+          confirmLabel: 'Add to calendar',
+          said: 'Schedule a meeting with Anand Rao on 4 January',
+        },
+      },
+    });
+    let turn = 0;
+    const turns: LiveEvent[][] = [
+      [card('a1', 'Mon 4 Jan, 10:00 am'), { type: 'done' }],
+      [card('a2', 'Mon 4 Jan, 11:00 am'), { type: 'done' }],
+      [
+        {
+          type: 'result',
+          result: { title: '3 buyers', groups: [], notes: [] },
+        },
+        { type: 'done' },
+      ],
+    ];
+    let saved: (() => void) | null = null;
+    const fetchMock = vi.fn(async (...[input]: [unknown, RequestInit?]) => {
+      if (String(input).endsWith('/api/copilot/actions')) {
+        await new Promise<void>((resolve) => {
+          saved = resolve;
+        });
+        return {
+          ok: true,
+          json: async () => ({
+            data: { navigateTo: '/calendar?event=e1', undoable: false },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        body: null,
+        text: async () => turns[turn++].map(encodeLiveEvent).join(''),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const heard = vi.fn();
+    window.addEventListener('copilot:command-saved', heard);
+    const sent = (path: string) =>
+      fetchMock.mock.calls
+        .filter(([url]) => String(url).endsWith(path))
+        .map(([, init]) => JSON.parse(String(init?.body)));
+
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('Schedule a meeting with Anand Rao on 4 January');
+    await screen.findByRole('button', { name: 'Add to calendar' });
+    expect(handAnswer).not.toHaveBeenCalled();
+    expect(screen.getByText(/Say a change, like “make it 11 am”/)).toBeTruthy();
+    expect(sent('/api/copilot/live')[0].draft).toBeUndefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Type a task/ }));
+    typeTask('Make it 11 am');
+    await screen.findByText(/11:00 am/);
+    const asked = sent('/api/copilot/live')[1];
+    expect(asked.draft).toBe('a1');
+    expect(asked.history.at(-1).text).toBe(
+      'Meeting with Anand Rao\n• When — Mon 4 Jan, 10:00 am\nAsked: Schedule a meeting with Anand Rao on 4 January\nNothing is saved until you confirm.'
+    );
+    expect(sent('/api/copilot/actions')).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add to calendar' }));
+    await waitFor(() => expect(saved).not.toBeNull());
+    expect(sent('/api/copilot/actions')).toEqual([
+      {
+        actionId: 'a2',
+        type: 'create_event',
+        platform: 'web',
+        decision: 'confirm',
+      },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /^Type a task/ }));
+    typeTask('Show my buyers');
+    await screen.findByText('3 buyers');
+    saved!();
+    await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('3 buyers')).toBeTruthy();
+    expect(sent('/api/copilot/live')[2].draft).toBe('a2');
+
+    fireEvent.click(screen.getByLabelText('Earlier result'));
+    await screen.findByText('Saved.');
+    expect(
+      screen.queryByRole('button', { name: 'Add to calendar' })
+    ).toBeNull();
+    expect(screen.getByText('Open it')).toBeTruthy();
+    window.removeEventListener('copilot:command-saved', heard);
+  });
+
   it('[CPL-048] warns before a client list is shared and keeps the card while the next task runs', async () => {
     const share = vi.fn(async () => {});
     Object.defineProperty(window.navigator, 'share', {

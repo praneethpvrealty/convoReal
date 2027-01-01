@@ -119,10 +119,23 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   tool calls (`find_records`, `who_engaged`, `who_was_sent`) and a final step that points at
   rows by handle (`r1`, `r2.3`). The server builds the card from the rows.
 - **Reads only.** Instructions and how-to questions go to `answerQuestion`.
-  An answer that needs the chat (a confirm card, a tour, the command meter, a
-  mobile coverage notice) comes back as an `answer` event and the client hands
-  it to the normal Helper. An answer of words and links is shown in the Live
-  card as a `result` with `text`, so Live stays open (CPL-031).
+  An answer that needs the chat (several confirm cards, a question of which
+  record, a tour, a mobile coverage notice) comes back as an `answer` event and
+  the client hands it to the normal Helper. An answer of words and links is
+  shown in the Live card as a `result` with `text`, so Live stays open
+  (CPL-031).
+- **One confirm card stays in Live (CPL-058).** `command-card.ts` turns a
+  single drafted change into a `result` with `command`, and the card's button
+  posts to `/api/copilot/actions` like the chat's confirm, so nothing about
+  saving is new. The client sends `cards: ['command']`; without it the answer
+  is handed over as before. The card carries `command.said`, everything the
+  member said for the draft, and `liveHistoryText` keeps it as an `Asked:` line
+  in the conversation. When the next words correct the draft the model replies
+  `{"helper": true, "revise": true}` and the server runs the command again on
+  `said` plus the correction. The client names the waiting draft in `draft`,
+  and `runCopilotCommandReplacing` cancels it and gives its command back once
+  the new draft exists, so a chain of corrections costs one command.
+  Spoken "confirm" and "cancel" are answered in words; only the button saves.
 - **Broadcasts (CPL-029).** One message to many people (`isLiveBroadcast`)
   always goes to the model, which reads the people and replies `broadcast`
   with the lists and its draft. The server repeats the interest read through
