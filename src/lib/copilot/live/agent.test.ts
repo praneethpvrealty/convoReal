@@ -17,7 +17,7 @@ import {
 import { LIVE_CHOICE_RECENT } from './agent';
 import { liveEntity } from './catalog';
 import { LIVE_INVOICE_WHO, type LiveInvoicePlan } from './invoice';
-import { SCHEDULE_TIME_ASK } from '../commands';
+import { SCHEDULE_TIME_ASK, SCHEDULE_TIME_REPLY } from '../commands';
 import type { LiveEvent } from './protocol';
 import type { LivePeopleQuery, LivePerson } from './people';
 import type { LiveRecordResult } from './records';
@@ -270,6 +270,23 @@ describe('Helper Live broadcasts, choices and answers', () => {
       history: [
         { role: 'user', text: 'Schedule a site visit with Ramesh' },
         { role: 'assistant', text: SCHEDULE_TIME_ASK },
+      ],
+      helper: vi.fn(async () => confirmable),
+    });
+    await runLiveTurn(input);
+    expect(model).not.toHaveBeenCalled();
+    expect(input.helper).toHaveBeenCalledTimes(1);
+  });
+
+  it('[CPL-023] hands a spoken date that answers "when?" straight to the Helper', async () => {
+    const { input, model } = setup([], {
+      message: 'Schedule on Jan 4th 11:00 a.m.',
+      history: [
+        {
+          role: 'user',
+          text: 'schedule a meeting with Mr Mohan Rao regarding his joint venture property in Mysore road',
+        },
+        { role: 'assistant', text: SCHEDULE_TIME_REPLY },
       ],
       helper: vi.fn(async () => confirmable),
     });

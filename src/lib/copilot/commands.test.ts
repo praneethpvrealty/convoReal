@@ -30,6 +30,10 @@ describe('recognizeCommand', () => {
     'kal 5 baje Ramesh ke saath site visit fix karo',
     'Set a reminder to collect the token cheque on 21st Dec',
     'Tomorrow 5 pm site visit with Ramesh at JP Nagar',
+    'Schedule a meeting with Suresh on Jan 4th at 11:00 a.m.',
+    'Site visit with Ramesh on January 4 at 11 a.m.',
+    'Book a call with Anita on Sept. 12',
+    'Sir, schedule a calendar event uh for meeting Mr. Mohan Rao on 4th of January regarding uh his property in uh uh Mysore road uh for a joint venture.',
   ])('[CPL-008] reads "%s" as a scheduling instruction', (message) => {
     expect(recognizeCommand(message)).toBe('schedule');
   });
@@ -98,6 +102,7 @@ describe('recognizeCommand', () => {
     'Add a visit report for Asha',
     'Add a meeting agenda for the team',
     'Schedule a meeting with Suresh on Friday at 3pm',
+    'Schedule a meeting with Suresh on Jan 4th',
     'Remind me to carry the keys',
     'Can I book a visit for Ramesh?',
     'Add a 3 BHK flat in HSR Layout for 1.2 crore',
@@ -134,6 +139,23 @@ describe('recognizeCommand', () => {
         { role: 'assistant', text: 'Open Calendar and tap Add.' },
       ])
     ).toBeNull();
+  });
+
+  it.each([
+    'Schedule on Jan 4th 11:00 a.m.',
+    'January 4 at 11',
+    'On the 4th of January, 11 a.m.',
+    '4th Jan 11 am',
+  ])('[CPL-023] joins a spoken date "%s" to the instruction', (answer) => {
+    const instruction =
+      'schedule a meeting with Mr Mohan Rao regarding his joint venture property in Mysore road';
+    expect(needsScheduleTime(instruction)).toBe(true);
+    expect(
+      completeScheduleTime(answer, [
+        { role: 'user', text: instruction },
+        { role: 'assistant', text: SCHEDULE_TIME_REPLY },
+      ])
+    ).toBe(`${instruction} ${answer}`);
   });
 
   it('ignores oversized messages', () => {

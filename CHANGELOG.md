@@ -19,6 +19,15 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **The Helper understands "Jan 4th 11:00 a.m." as a day and time.** After the
+  Helper asked "When should I put this on the calendar?", answering "Schedule on
+  Jan 4th 11:00 a.m." got "I have prepared the site visit… Please confirm the
+  details on the card", with no card. Dates said month first ("Jan 4th", "January
+  4"), with "of" ("4th of January") or with a dotted "a.m." or "p.m." are now read
+  as the time, so the answer joins your instruction and the confirm card appears.
+  An instruction that opens with "Sir," is read too. A written answer that points to
+  a card it says it prepared is replaced with a plain statement that nothing was
+  saved. In the Helper chat and Helper Live, on web and mobile.
 - **Your GST certificate now has a home in ConvoReal.** Owners and admins can
   upload the agency's GST registration certificate as a PDF or photo, up to 4 MB.
   It is kept privately with the agency's invoice details, and ConvoReal reads the
