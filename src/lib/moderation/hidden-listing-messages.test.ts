@@ -1222,6 +1222,90 @@ describe('[SAF-005] a listing hidden or deleted while a reply that lists matches
     ).toContain('Acme Homes has saved your requirement.');
   });
 
+  const tapAbout = async (
+    over: Row,
+    matches: number[],
+    act?: (store: Record<string, Row[]>) => void,
+    afterReply = false
+  ) => {
+    h.sends = [];
+    h.afterSend = null;
+    h.unreadLists = 0;
+    const rows = matches.map(similar);
+    h.ranked = rows.map((property) => ({ property, score: 90, details: {} }));
+    const { db, store } = seed(false, {
+      contacts: [
+        {
+          ...brief,
+          last_inquired_property_id: LISTING,
+          contact_notes: [
+            {
+              note_text: `Asha Rao is looking for ${TITLE} in Koramangala and has viewed your contact details.`,
+            },
+          ],
+        },
+      ],
+      properties: [listing(false, over), ...rows],
+    });
+    if (act && afterReply) afterMessage(1, () => act(store));
+    else if (act) onceRanked(() => act(store));
+    await replies[2][1](db);
+    h.afterRank = null;
+    h.afterList = null;
+    return h.sends.map((send) => JSON.stringify(send));
+  };
+  const enquiryChanges: [string, (store: Record<string, Row[]>) => void][] = [
+    [
+      'is hidden',
+      (store) => {
+        store.properties[0].moderation_hold_at = '2026-12-30T05:00:00.000Z';
+      },
+    ],
+    [
+      'is deleted',
+      (store) => {
+        store.properties = store.properties.slice(1);
+      },
+    ],
+    [
+      'cannot be checked',
+      () => {
+        h.unreadLists = 9;
+      },
+    ],
+  ];
+  const NAMED = /Lotus Court|PROP-77|BHK at/i;
+
+  it.each([
+    ['live', {}, [1]],
+    ['live, with no match', {}, []],
+    ['sold', { status: 'Sold' }, [1]],
+    ['sold, with no match', { status: 'Sold' }, []],
+  ] as [string, Row, number[]][])(
+    'names the enquired listing after an "update preferences" tap only while it may be: %s',
+    async (_what, over, matches) => {
+      expect((await tapAbout(over, matches))[0]).toMatch(NAMED);
+      for (const [, act] of enquiryChanges) {
+        const sent = await tapAbout(over, matches, act);
+        expect(sent).not.toHaveLength(0);
+        expect(sent.join()).not.toMatch(NAMED);
+      }
+    }
+  );
+
+  it.each(enquiryChanges)(
+    'leaves the enquired listing out of the menu after the reply when it %s in between',
+    async (_why, act) => {
+      const before = await tapAbout({ status: 'Sold' }, []);
+      expect(before[1]).toContain(LISTING);
+      const sent = await tapAbout({ status: 'Sold' }, [], act, true);
+      expect(sent[0]).toMatch(NAMED);
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).not.toContain(LISTING);
+      expect(sent[1]).not.toMatch(NAMED);
+    }
+  );
+
   it('answers MATCHES without naming an enquired listing that is hidden', async () => {
     const ask = async (over: Row) => {
       h.sends = [];

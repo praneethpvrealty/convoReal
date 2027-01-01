@@ -1627,6 +1627,22 @@ describe('processBuyerQualificationMessage, a hidden listing', () => {
     expect(hidden).not.toContain('Indiranagar');
     expect(hidden).not.toContain('Lotus Court');
   });
+
+  it.each([
+    ['is hidden or deleted', () => []],
+    ['cannot be checked', () => null],
+  ])(
+    '[SAF-005] is left out of the budget reply when it %s after it was read',
+    async (_why, left) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      sendableIds = () => left() as string[] | null;
+      const text = await replies(null);
+      expect(holdChecks).toEqual([[enquired.id]]);
+      expect(sendTextMessage).toHaveBeenCalledTimes(1);
+      expect(text).toContain('Nothing in our live inventory');
+      expect(text).not.toMatch(/Indiranagar|Lotus Court/);
+    }
+  );
 });
 
 describe('[SAF-005] a reply that lists matches, and one is hidden or deleted after they were ranked', () => {

@@ -2239,20 +2239,25 @@ export async function processBuyerQualificationMessage(
     const areas = missing === 'location' ? await suggestAreas(accountId) : [];
     const baseUrl = await accountShowcaseOrigin(db, accountId);
     const [sendable, tookOver] = await Promise.all([
-      sendableMatches(db, accountId, matches),
+      sendableListingIds(db, accountId, [
+        ...matches.map((match) => match.property.id),
+        ...(enquiredProperty ? [enquiredProperty.id] : []),
+      ]),
       agentTookOver(),
     ]);
     if (tookOver) return false;
     const outcome = buildQualificationReply(
       prefs,
       contact.name,
-      sendable,
+      matches.filter((match) => sendable.has(match.property.id)),
       areas,
       baseUrl,
       contact.id,
       asked,
       recentBotTexts,
-      enquiredContext
+      enquiredContext && sendable.has(enquiredContext.property.id)
+        ? enquiredContext
+        : null
     );
 
     await reply(
