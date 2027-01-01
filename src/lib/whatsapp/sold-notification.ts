@@ -13,7 +13,11 @@ interface ContactLite {
   id: string;
   name: string | null;
   preferred_language?: string | null;
+  classification?: string | null;
 }
+import { holdBuyerAlert } from '@/lib/buyer/held-alerts';
+import { isAgentContact } from '@/lib/inventory/showcase-audience';
+import { buyerAlertHold } from '@/lib/notifications/quiet-hours';
 import { formatShareAmount } from '@/lib/share-message-builder';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { submitMessageTemplate } from '@/lib/whatsapp/meta-api';
@@ -415,16 +419,29 @@ async function ensureStatusUpdateTemplate(
 export async function notifyBuyersOfPropertyStatus(
   accountId: string,
   propertyId: string,
-  status: BuyerVisiblePropertyStatus
+  status: BuyerVisiblePropertyStatus,
+  { onlyContactId }: { onlyContactId?: string } = {}
 ): Promise<{
   notified: number;
   viaTemplate: number;
   skipped: number;
+  held: number;
+  /** Sends that never reached Meta, or could not be attempted. */
+  retryable: number;
   audience: number;
 }> {
   const db = supabaseAdmin();
 
-  const { data: property } = await db
+  const none = {
+    notified: 0,
+    viaTemplate: 0,
+    skipped: 0,
+    held: 0,
+    retryable: 0,
+    audience: 0,
+  };
+
+  const { data: property, error: propertyError } = await db
     .from('properties')
     .select(
       'id, title, owner_contact_id, status, listing_type, bedrooms, sublocality, city, location'
@@ -434,8 +451,7 @@ export async function notifyBuyersOfPropertyStatus(
     .eq('status', status)
     .maybeSingle();
 
-  if (!property)
-    return { notified: 0, viaTemplate: 0, skipped: 0, audience: 0 };
+  if (!property) return { ...none, retryable: propertyError ? 1 : 0 };
 
   const [interestedRes, inquiriesRes, sharesRes, rejectedRes] =
     await Promise.all([
@@ -472,7 +488,7 @@ export async function notifyBuyersOfPropertyStatus(
       '[sold-notification] Audience could not be read; no update sent:',
       lookupError.message
     );
-    return { notified: 0, viaTemplate: 0, skipped: 0, audience: 0 };
+    return { ...none, retryable: 1 };
   }
   const closedEnquiries = new Set(
     ((rejectedRes.data ?? []) as { contact_id: string }[]).map(
@@ -480,7 +496,7 @@ export async function notifyBuyersOfPropertyStatus(
     )
   );
 
-  const audience = dedupeAudience(
+  const everyone = dedupeAudience(
     [
       ((interestedRes.data ?? []) as { id: string }[]).map((r) => r.id),
       ((inquiriesRes.data ?? []) as { contact_id: string }[]).map(
@@ -494,8 +510,11 @@ export async function notifyBuyersOfPropertyStatus(
     closedEnquiries
   );
 
-  if (audience.length === 0)
-    return { notified: 0, viaTemplate: 0, skipped: 0, audience: 0 };
+  const audience = onlyContactId
+    ? everyone.filter((id) => id === onlyContactId)
+    : everyone;
+
+  if (audience.length === 0) return none;
 
   const listingType = property.listing_type as string | null;
   const onSoldTemplate = status === 'Sold' && !soldAsLet(listingType);
@@ -529,7 +548,7 @@ export async function notifyBuyersOfPropertyStatus(
 
   const { data: contactRows } = await db
     .from('contacts')
-    .select('id, name, preferred_language')
+    .select('id, name, preferred_language, classification')
     .eq('account_id', accountId)
     .in('id', audience);
   const contactById = new Map(
@@ -577,6 +596,9 @@ export async function notifyBuyersOfPropertyStatus(
   let notified = 0;
   let viaTemplate = 0;
   let skipped = 0;
+  let held = 0;
+  let retryable = 0;
+  const holdAt = await buyerAlertHold(accountId);
 
   for (const contactId of audience) {
     if (
@@ -593,6 +615,22 @@ export async function notifyBuyersOfPropertyStatus(
       skipped++;
       continue;
     }
+    const { deliverAt } = holdAt(new Date());
+    if (deliverAt && !isAgentContact(contactById.get(contactId) ?? {})) {
+      const kept = await holdBuyerAlert(
+        db,
+        {
+          accountId,
+          contactId,
+          kind: 'listing_status',
+          subjectId: propertyId,
+          variant: status,
+        },
+        deliverAt
+      );
+      if (kept) held++;
+      continue;
+    }
     const open = await isSessionOpen(db, accountId, contactId);
 
     if (open) {
@@ -606,6 +644,7 @@ export async function notifyBuyersOfPropertyStatus(
         senderType: 'bot',
       });
       if (result.success) notified++;
+      else if (!result.reachedMeta) retryable++;
       continue;
     }
 
@@ -683,14 +722,23 @@ export async function notifyBuyersOfPropertyStatus(
     if (result.success) {
       notified++;
       viaTemplate++;
+    } else if (!result.reachedMeta) {
+      retryable++;
     }
   }
 
   console.log(
     `[property-status-notification] property ${propertyId} → ${status}: notified ${notified}/${audience.length} ` +
-      `(${viaTemplate} via template, ${skipped} skipped — window closed, template not approved yet)`
+      `(${viaTemplate} via template, ${skipped} skipped — window closed, template not approved yet; ${held} held for the sending hours)`
   );
-  return { notified, viaTemplate, skipped, audience: audience.length };
+  return {
+    notified,
+    viaTemplate,
+    skipped,
+    held,
+    retryable,
+    audience: audience.length,
+  };
 }
 
 export function notifyBuyersOfSoldProperty(

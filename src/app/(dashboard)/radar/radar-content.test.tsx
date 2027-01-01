@@ -384,10 +384,6 @@ describe('Match Radar target selection', () => {
   });
 
   it('labels dismiss as hiding the alert, dates the card unambiguously and flags an implausible sale price', async () => {
-    vi.useFakeTimers({
-      toFake: ['Date'],
-      now: new Date('2026-10-02T10:00:00Z'),
-    });
     const event = scoredEvent('e1', [100]);
     event.property = {
       id: 'prop-e1',
@@ -408,7 +404,22 @@ describe('Match Radar target selection', () => {
       screen.getByRole('button', { name: 'Dismiss' }).getAttribute('title')
     ).toBe('Hide this alert');
     expect(
-      screen.getByText(/^\d{1,2} [A-Z][a-z]{2}, \d{1,2}:\d{2} (am|pm)$/)
+      screen.getByText(
+        /^\d{1,2} [A-Z][a-z]{2}(?: \d{4})?, \d{1,2}:\d{2} (am|pm)$/
+      )
     ).toBeTruthy();
   });
+
+  it.each([
+    ['2026-10-02T10:00:00Z', /^1 Oct, \d{1,2}:\d{2} (am|pm)$/],
+    ['2027-01-02T10:00:00Z', /^1 Oct 2026, \d{1,2}:\d{2} (am|pm)$/],
+  ])(
+    'names the year on the card only once it has passed (%s)',
+    async (now, label) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
+      radar.loadMatchEvents.mockResolvedValue([scoredEvent('e1', [100])]);
+      renderRadar(newClient());
+      expect(await screen.findByText(label)).toBeTruthy();
+    }
+  );
 });

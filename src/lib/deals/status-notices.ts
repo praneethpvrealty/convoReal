@@ -27,7 +27,7 @@ import {
   isSessionOpenResult,
   sendDenNotificationResult,
 } from '@/lib/den/notify';
-import { resolveQuietPeriod } from '@/lib/notifications/quiet-hours';
+import { buyerAlertHold, runClock } from '@/lib/notifications/quiet-hours';
 import { accountBrandName } from '@/lib/showcase/account-showcase-url';
 import {
   ENQUIRY_NOTICE_TEMPLATE_NAMES,
@@ -375,6 +375,8 @@ export async function drainDealStatusNotices(
 
   let brandName: string | null | undefined;
 
+  const clock = runClock(now);
+  let holdAt: Awaited<ReturnType<typeof buyerAlertHold>> | undefined;
   for (const raw of rows) {
     const row = raw as DealStatusNoticeRow;
     const { data: claim } = await db
@@ -525,8 +527,8 @@ export async function drainDealStatusNotices(
       }
     }
 
-    const quiet = await resolveQuietPeriod(accountId, 'client', now);
-    if (quiet.isQuiet) {
+    holdAt ??= await buyerAlertHold(accountId);
+    if (holdAt(clock()).isQuiet) {
       await holdNotice(db, row, 'Held through client quiet hours');
       summary.deferred++;
       continue;
