@@ -8749,7 +8749,7 @@
         },
         {
           "id": "CPL-035",
-          "rule": "The Helper's written answer never says it sent, shared, scheduled or changed something. That answer can only guide, so a reply that claims a finished action is replaced with a plain statement that nothing was sent or changed, and is not saved for reuse.",
+          "rule": "The Helper's written answer never says it sent, shared, scheduled or changed something, nor that it noted, saved, recorded or selected something. That answer can only guide, so a reply that claims a finished action is replaced with a plain statement that nothing was sent, saved or changed, and is not saved for reuse. An answer saved for reuse earlier that makes such a claim is not served; the question is answered afresh. A reply that says nothing was saved, or that tells the member how to do it, is left alone.",
           "tests": [
             {
               "file": "src/lib/copilot/honest-reply.test.ts",

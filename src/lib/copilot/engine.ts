@@ -514,7 +514,7 @@ export async function answerQuestion(
       platform,
       language
     );
-    if (entry) {
+    if (entry && !claimsCompletedAction(entry.reply)) {
       bumpHit(entry.id);
       // A cached "we don't do that" still counts as demand —
       // otherwise only the first user to ask is ever visible.
