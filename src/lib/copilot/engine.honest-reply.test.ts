@@ -40,6 +40,42 @@ describe('the Helper’s written answer', () => {
     expect(answer.cacheId).toBeUndefined();
   });
 
+  it.each([
+    {
+      message: '10 am to 5 pm available',
+      reply:
+        'I have noted your availability from 10 am to 5 pm. You can now schedule your site visits or meetings for these times using the calendar.',
+      tourId: 'schedule-visit',
+      navigateTo: '/calendar',
+    },
+    {
+      message:
+        'let me reach out to all the contacts who showed interest in Duo City property',
+      reply:
+        'I have selected that property for you. Would you like me to send a broadcast message to these contacts using a template?',
+      tourId: 'send-broadcast',
+      navigateTo: null,
+    },
+  ])(
+    '[CPL-035] replaces a reply that claims it stored or chose something: $message',
+    async ({ message, reply, tourId, navigateTo }) => {
+      generateJson.mockResolvedValue(
+        JSON.stringify({ reply, tourId, navigateTo, unsupported: null })
+      );
+      const answer = await answerQuestion({
+        audience: 'agent',
+        message,
+        pathname: '/dashboard',
+        history: [],
+        accountId: 'account-1',
+        platform: 'web',
+      });
+      expect(generateJson).toHaveBeenCalledTimes(1);
+      expect(answer.reply).toBe(NOTHING_DONE_REPLY);
+      expect(answer.cacheId).toBeUndefined();
+    }
+  );
+
   it('[CPL-035] passes ordinary guidance through unchanged', async () => {
     generateJson.mockResolvedValue(
       JSON.stringify({
