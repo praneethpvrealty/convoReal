@@ -78,6 +78,9 @@ export interface LiveInvoice {
   amount?: number;
   side?: 'buyer' | 'seller';
   discount?: number;
+  /** The GST rate the member asked for on this invoice, 0 for none. Left
+   *  out, the invoice settings decide. */
+  gst?: number;
   /** The share of the deal's brokerage on the card, so pressing twice
    *  bills the same amount. */
   share?: number;

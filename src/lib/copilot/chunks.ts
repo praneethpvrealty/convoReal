@@ -651,6 +651,22 @@ export const CHUNKS: KnowledgeChunk[] = [
     ],
   },
   {
+    id: 'howto.invoice-gst',
+    route: '/deals',
+    title: 'Adding or removing GST on an invoice',
+    kind: 'howto',
+    body: 'GST is set on each invoice, whatever your invoice settings say. Open the draft from the deal’s Invoices tab and use the Charge GST switch, which also takes the rate; it works on the phone and on the web. In Live Helper, say "add 18% GST" or "without GST" while it is preparing the invoice. Your invoice settings only decide what a new invoice starts with.',
+    keywords: [
+      'add gst',
+      'no gst',
+      'gst rate',
+      '18% gst',
+      'charge gst',
+      'remove gst',
+      'invoice tax',
+    ],
+  },
+  {
     id: 'howto.topup-credits',
     route: '/settings',
     title: 'Buying credits',

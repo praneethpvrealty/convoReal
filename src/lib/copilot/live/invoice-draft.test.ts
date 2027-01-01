@@ -28,7 +28,11 @@ import {
 } from '@/lib/invoices/create-draft';
 import { buildPrefill } from '@/lib/invoices/prefill';
 import type { InvoiceSettings } from '@/lib/invoices/types';
-import { LIVE_INVOICE_RATE, LIVE_INVOICE_VALUE } from './invoice';
+import {
+  LIVE_INVOICE_GSTIN,
+  LIVE_INVOICE_RATE,
+  LIVE_INVOICE_VALUE,
+} from './invoice';
 import { createLiveInvoice, planLiveInvoice } from './invoice-draft';
 import type { LiveInvoice } from './protocol';
 
@@ -242,6 +246,127 @@ describe('an invoice asked for in Helper Live', () => {
       existing: true,
     });
     expect(insertInvoiceDraft).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+  });
+
+  it('[CPL-052] charges the GST asked for when the settings charge none', async () => {
+    const unregistered = {
+      ...SETTINGS,
+      gst_mode: 'nil',
+      gst_rate: 0,
+    } as InvoiceSettings;
+    vi.mocked(prepareInvoice).mockImplementation(
+      async (_ctx, about, terms) => ({
+        prefill: buildPrefill({
+          deal: { ...about, id: about.id ?? '' } as never,
+          property: null,
+          contact: { salutation: null, name: 'Ravi' },
+          settings: unregistered,
+          ...terms,
+        }),
+        settings: unregistered,
+        partyId: null,
+      })
+    );
+    const none = await planLiveInvoice(ctx, ASKED, NOW);
+    if ('error' in none) throw new Error(none.error);
+    expect(none).toMatchObject({ cgst: 0, sgst: 0, igst: 0, total: 800000 });
+    expect(none.notes).not.toContain(LIVE_INVOICE_GSTIN);
+
+    const plan = await planLiveInvoice(ctx, { ...ASKED, gst: 18 }, NOW);
+    if ('error' in plan) throw new Error(plan.error);
+    expect(plan).toMatchObject({
+      cgst: 72000,
+      sgst: 72000,
+      igst: 0,
+      gstRate: 18,
+      total: 944000,
+    });
+    expect(plan.invoice.gst).toBe(18);
+    expect(plan.notes).toContain(LIVE_INVOICE_GSTIN);
+
+    await createLiveInvoice(ctx, { ...ASKED, gst: 18 }, 'web', REQUEST, NOW);
+    expect(
+      vi.mocked(insertInvoiceDraft).mock.calls[0][2].prefill
+    ).toMatchObject({ gst_mode: 'intra', gst_rate: 18, grand_total: 944000 });
+  });
+
+  it('[CPL-052] leaves GST off one invoice when asked to', async () => {
+    const plan = await planLiveInvoice(ctx, { ...ASKED, gst: 0 }, NOW);
+    if ('error' in plan) throw new Error(plan.error);
+    expect(plan).toMatchObject({ cgst: 0, sgst: 0, igst: 0, total: 800000 });
+    expect(plan.invoice.gst).toBe(0);
+  });
+
+  it('[CPL-052] puts GST asked for afterwards on the draft already made', async () => {
+    tables.deals = [deal()];
+    const made = {
+      id: 'inv0',
+      status: 'draft',
+      deal_id: 'd1',
+      contact_id: CONTACT,
+      side: 'buyer',
+      taxable_total: 800000,
+      gst_mode: 'nil',
+      gst_rate: 0,
+      line_items: [{ sl_no: 1, taxable_value: 800000 }],
+      issuer: { state_code: '29' },
+      place_of_supply_code: '29',
+    };
+    tables.invoices = [made];
+    expect(
+      await createLiveInvoice(ctx, { ...ASKED, gst: 18 }, 'web', REQUEST, NOW)
+    ).toEqual({
+      navigateTo: '/deals/d1?tab=invoices&invoice=inv0',
+      existing: true,
+    });
+    expect(insertInvoiceDraft).not.toHaveBeenCalled();
+    expect(writes).toEqual([
+      {
+        table: 'invoices',
+        kind: 'update',
+        row: expect.objectContaining({
+          gst_mode: 'intra',
+          gst_rate: 18,
+          taxable_total: 800000,
+          cgst: 72000,
+          sgst: 72000,
+          igst: 0,
+          grand_total: 944000,
+        }),
+      },
+    ]);
+    expect(filters).toContainEqual(['invoices', 'status', 'draft']);
+
+    writes = [];
+    tables.invoices = [{ ...made, gst_mode: 'intra', gst_rate: 18 }];
+    await createLiveInvoice(ctx, { ...ASKED, gst: 18 }, 'web', REQUEST, NOW);
+    expect(writes).toEqual([]);
+
+    tables.invoices = [
+      {
+        ...made,
+        gst_mode: 'inter',
+        gst_rate: 18,
+        issuer: {},
+        place_of_supply_code: null,
+      },
+    ];
+    await createLiveInvoice(ctx, { ...ASKED, gst: 12 }, 'web', REQUEST, NOW);
+    expect(writes[0].row).toMatchObject({
+      gst_mode: 'inter',
+      gst_rate: 12,
+      cgst: 0,
+      sgst: 0,
+      igst: 96000,
+      grand_total: 896000,
+    });
+
+    writes = [];
+    tables.invoices = [{ ...made, status: 'issued' }];
+    expect(
+      await createLiveInvoice(ctx, { ...ASKED, gst: 18 }, 'web', REQUEST, NOW)
+    ).toEqual({ navigateTo: '/deals/d1?tab=invoices', existing: true });
     expect(writes).toEqual([]);
   });
 

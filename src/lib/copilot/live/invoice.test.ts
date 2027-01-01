@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   buildInvoiceResult,
   isLiveInvoice,
+  isLiveInvoiceCard,
   LIVE_INVOICE_FAILED,
   LIVE_INVOICE_NOTE,
+  readGst,
   readLiveInvoice,
   readLiveInvoiceReply,
   readRupees,
@@ -90,6 +92,66 @@ describe('Helper Live invoice requests', () => {
       expect(text).toContain(shown);
     expect(result.notes).toContain(LIVE_INVOICE_NOTE);
     expect(result.invoice).toEqual(PLAN.invoice);
+  });
+
+  it.each([
+    [18, 18],
+    ['18%', 18],
+    ['18 percent', 18],
+    [0, 0],
+    ['none', 0],
+    ['no GST', 0],
+    [false, 0],
+    [true, 18],
+    ['with GST', 18],
+    [undefined, null],
+    ['', null],
+    [400, null],
+    [-5, null],
+  ])('[CPL-052] reads GST said as %s', (said, rate) => {
+    expect(readGst(said)).toBe(rate);
+  });
+
+  it('[CPL-052] keeps the GST asked for, and no GST apart from unsaid', () => {
+    expect(readLiveInvoice({ contactId: CONTACT, gst: 18 })).toEqual({
+      contactId: CONTACT,
+      gst: 18,
+    });
+    expect(readLiveInvoice({ contactId: CONTACT, gst: 0 })).toEqual({
+      contactId: CONTACT,
+      gst: 0,
+    });
+    expect(readLiveInvoice({ contactId: CONTACT, gst: 900 })).toEqual({
+      contactId: CONTACT,
+    });
+  });
+
+  it('[CPL-052] says how to add GST when the settings charge none', () => {
+    const noGst = { ...PLAN, cgst: 0, sgst: 0, total: 790000 };
+    const amounts = (plan: LiveInvoicePlan) =>
+      buildInvoiceResult(plan).groups.find(
+        ({ heading }) => heading === 'Amount'
+      )?.items;
+    expect(amounts(noGst)).toContainEqual({
+      label: 'No GST',
+      subtitle:
+        'As set in your invoice settings. Say "add 18% GST" to charge it on this invoice.',
+    });
+    expect(
+      amounts({ ...noGst, invoice: { ...PLAN.invoice, gst: 0 } })
+    ).toContainEqual({
+      label: 'No GST',
+      subtitle: 'As you asked, for this invoice only',
+    });
+    expect(amounts(PLAN)).toContainEqual({
+      label: 'GST ₹1,42,200',
+      subtitle: 'CGST and SGST at 9% each',
+    });
+  });
+
+  it('[CPL-052] knows its own card, so a correction carries on', () => {
+    expect(isLiveInvoiceCard(buildInvoiceResult(PLAN).title)).toBe(true);
+    expect(isLiveInvoiceCard('16 contacts match Meridian Park')).toBe(false);
   });
 
   it('[CPL-052] opens the draft or shows the reason', () => {

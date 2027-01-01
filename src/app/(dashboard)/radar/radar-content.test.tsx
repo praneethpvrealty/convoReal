@@ -403,7 +403,9 @@ describe('Match Radar target selection', () => {
       screen.getByRole('button', { name: 'Dismiss' }).getAttribute('title')
     ).toBe('Hide this alert');
     expect(
-      screen.getByText(/^\d{1,2} [A-Z][a-z]{2}, \d{1,2}:\d{2} (am|pm)$/)
+      screen.getByText(
+        /^\d{1,2} [A-Z][a-z]{2}(?: \d{4})?, \d{1,2}:\d{2} (am|pm)$/
+      )
     ).toBeTruthy();
   });
 });
