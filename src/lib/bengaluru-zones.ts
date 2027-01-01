@@ -161,6 +161,7 @@ export const BENGALURU_ZONES = {
     'Subramanyapura',
     'Talaghattapura',
     'Uttarahalli',
+    'Vijaya Bank Layout',
     'Wilson Garden',
     'Yelachenahalli',
   ],

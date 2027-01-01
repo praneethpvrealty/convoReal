@@ -5,7 +5,7 @@ import {
   bengaluruZonesWithin,
   splitBengaluruZones,
 } from '../../bengaluru-zones';
-import { localityStems } from '../../locality-match';
+import { localityStems, textNamesLocalityStems } from '../../locality-match';
 import { splitUnitNumber, unitNumberFilter } from '../../inventory/unit-number';
 import {
   liveEntity,
@@ -72,6 +72,8 @@ const ZONED_ENTITIES = new Set(['contacts', 'properties']);
 interface ZonePlace {
   phrase: string;
   stems: string[];
+  /** The locality the stems were taken from. */
+  name: string;
   longer: string[];
 }
 
@@ -122,6 +124,7 @@ function zonePlace(locality: string): ZonePlace {
     return {
       phrase: name.trim(),
       stems: [],
+      name,
       longer: ROADS.filter(
         (other) => other !== name && other.endsWith(name)
       ).map((other) => other.trim()),
@@ -129,8 +132,8 @@ function zonePlace(locality: string): ZonePlace {
   }
   const stems = localityStems(name);
   return stems.length
-    ? { phrase: '', stems, longer: [] }
-    : { phrase: name.trim(), stems: [], longer: [] };
+    ? { phrase: '', stems, name, longer: [] }
+    : { phrase: name.trim(), stems: [], name, longer: [] };
 }
 
 /** A part of the city named in a search ("North Bangalore", "ORR"), as the
@@ -152,7 +155,7 @@ export function liveSearchZones(
     ...searched.flatMap((zone) => BENGALURU_ZONES[zone]).map(zonePlace),
     ...searched
       .flatMap(bengaluruZonePhrases)
-      .map((phrase) => ({ phrase, stems: [], longer: [] })),
+      .map((phrase) => ({ phrase, stems: [], name: phrase, longer: [] })),
   ]) {
     places.set(
       `${place.phrase}|${place.stems.join(' ')}|${place.longer.join(';')}`,
@@ -189,7 +192,10 @@ function withoutRuledOutZones(entityKey: string, value: unknown): unknown {
  *  is Indiranagar, "Electronics City Phase 1" is Electronic City), and each
  *  has to be a whole stem of the text: the engine also takes the bare name
  *  written from the start of a word ("Sarjapur" in "Sarjapura"), which is
- *  left out here. */
+ *  left out here. As in the engine, a text that carries a stem on into a
+ *  longer locality's name is that locality, and a landmark is not the nagar
+ *  that shares its name: neither Vijaya Bank Layout nor Vijaya College is
+ *  Vijayanagar. */
 function textNamesPlace(text: string, place: ZonePlace): boolean {
   if (place.phrase) {
     const spoken = place.longer.reduce(
@@ -198,8 +204,7 @@ function textNamesPlace(text: string, place: ZonePlace): boolean {
     );
     return spoken.includes(` ${place.phrase} `);
   }
-  const have = new Set(localityStems(text));
-  return place.stems.every((stem) => have.has(stem));
+  return textNamesLocalityStems(text, place.name);
 }
 
 /** Whether a row the area search returned is inside the part of the city.
