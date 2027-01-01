@@ -1321,6 +1321,32 @@ describe('[SAF-005] a location request on a hidden listing', () => {
     expect(sent).toEqual([]);
   });
 
+  it('is not approved when the hold is placed after the check and the database refuses the link', async () => {
+    const tables = freshTables();
+    const admin = fakeAdmin(tables);
+    const request = seedRequest(tables, { scope: 'listing' });
+    const before = structuredClone(tables.property_location_requests[0]);
+    const refusal = { code: 'CRV02', message: 'hidden' };
+    const racing = {
+      from: (table: string) =>
+        table === 'property_share_grants'
+          ? {
+              insert: () => ({
+                select: () => ({
+                  single: async () => ({ data: null, error: refusal }),
+                }),
+              }),
+            }
+          : admin.from(table),
+    };
+
+    await expect(
+      approveRequestAndSendReveal(racing as never, request, OWNER_USER)
+    ).rejects.toBeInstanceOf(ListingHiddenError);
+    expect(tables.property_location_requests[0]).toEqual(before);
+    expect(sent).toEqual([]);
+  });
+
   it('turns the seeker away without naming the listing', async () => {
     const tables = hiddenTables();
     const admin = fakeAdmin(tables);

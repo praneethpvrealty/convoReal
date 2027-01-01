@@ -20,9 +20,30 @@ const state = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, unknown>[]>,
   admin: true,
   limited: false,
+  holdFails: false,
 }));
 
-const db = () => memorySupabase(state.tables);
+const db = () =>
+  memorySupabase(state.tables, {
+    ...(!state.holdFails && {
+      place_moderation_hold: ({ p_property_id, p_reason }) => {
+        const listing = state.tables.properties.find(
+          (row) => row.id === p_property_id
+        );
+        if (!listing) return null;
+        const now = new Date().toISOString();
+        Object.assign(listing, {
+          moderation_hold_at: now,
+          moderation_hold_reason: p_reason,
+          is_published: false,
+        });
+        for (const link of state.tables.property_share_grants) {
+          if (link.property_id === p_property_id) link.revoked_at ??= now;
+        }
+        return null;
+      },
+    }),
+  });
 
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => db() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => db() }));
@@ -93,6 +114,7 @@ const reports = () => state.tables.content_reports ?? [];
 beforeEach(() => {
   state.admin = true;
   state.limited = false;
+  state.holdFails = false;
   state.tables = {
     accounts: [
       { id: OURS, name: 'Ours' },
@@ -299,6 +321,45 @@ describe('[SAF-005] reviewing a report', () => {
       is_published: false,
       moderation_hold_at: null,
     });
+    expect(state.tables.property_share_grants[0].revoked_at).toEqual(
+      expect.any(String)
+    );
+  });
+
+  it('says the listing may still be public when the hold fails, and can be tried again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const before = structuredClone(state.tables);
+    state.holdFails = true;
+    const res = await act('hide');
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toContain('may still be public');
+    expect(state.tables).toEqual(before);
+
+    state.holdFails = false;
+    expect((await act('hide')).status).toBe(200);
+    expect(state.tables.property_share_grants[0].revoked_at).toEqual(
+      expect.any(String)
+    );
+  });
+
+  it('keeps the hold and the closed links when the files cannot be moved, and counts the files', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    state.tables.properties[0].images = [`property-images/${THEIRS}/a.jpg`];
+    expect((await act('hide')).status).toBe(500);
+    expect(state.tables.properties[0].moderation_hold_at).toEqual(
+      expect.any(String)
+    );
+    expect(state.tables.property_share_grants[0].revoked_at).toEqual(
+      expect.any(String)
+    );
+    const { data } = await (await listReports()).json();
+    expect(data[0]).toMatchObject({ hidden: true, open_files: 1 });
+  });
+
+  it('answers that a deleted listing is gone', async () => {
+    state.tables.properties = [];
+    expect((await act('hide')).status).toBe(404);
+    expect(reports()[0].status).toBe('open');
   });
 
   it('closes a report only with a note on the decision', async () => {

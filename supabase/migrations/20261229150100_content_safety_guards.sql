@@ -139,11 +139,18 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+  v_hold_at TIMESTAMPTZ;
 BEGIN
-  IF NEW.revoked_at IS NULL AND EXISTS (
-    SELECT 1 FROM properties p
-    WHERE p.id = NEW.property_id AND p.moderation_hold_at IS NOT NULL
-  ) THEN
+  IF NEW.revoked_at IS NOT NULL THEN
+    RETURN NEW;
+  END IF;
+  -- Makes a hold and a new link take turns. A hold test in the WHERE clause would skip the lock.
+  SELECT p.moderation_hold_at INTO v_hold_at
+  FROM properties p
+  WHERE p.id = NEW.property_id
+  FOR SHARE;
+  IF v_hold_at IS NOT NULL THEN
     RAISE EXCEPTION 'ConvoReal has hidden this listing after a report, so it cannot be shared. Contact support to ask for a review.'
       USING ERRCODE = 'CRV02';
   END IF;

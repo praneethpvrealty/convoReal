@@ -70,3 +70,22 @@ ON CONFLICT (id) DO UPDATE SET public = EXCLUDED.public;
 
 CREATE INDEX IF NOT EXISTS contacts_blocked_idx
   ON public.contacts (account_id, id) WHERE blocked_at IS NOT NULL;
+
+-- Places the hold and closes the listing's private links in one transaction. Runs as the caller.
+CREATE OR REPLACE FUNCTION public.place_moderation_hold(p_property_id UUID, p_reason TEXT)
+RETURNS VOID
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  UPDATE properties
+  SET moderation_hold_at = NOW(), moderation_hold_reason = p_reason, is_published = FALSE
+  WHERE id = p_property_id;
+  UPDATE property_share_grants
+  SET revoked_at = NOW()
+  WHERE property_id = p_property_id AND revoked_at IS NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.place_moderation_hold(UUID, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.place_moderation_hold(UUID, TEXT) TO service_role;

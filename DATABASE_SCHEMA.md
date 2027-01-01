@@ -686,6 +686,8 @@ Service-role only: RLS is on with no policies, and `anon` and `authenticated` ha
 
 `properties.moderation_hold_at` / `moderation_hold_reason` hold a listing ConvoReal has hidden. `moderation_held_files` lists its files kept in the private `moderation-held` bucket meanwhile. Only the service role can change them (SAF-005).
 
+`place_moderation_hold(p_property_id, p_reason)` sets the hold, unpublishes the listing and closes its open `property_share_grants` in one transaction. Service role only. The `property_share_grants_hold_guard` trigger locks the listing row before it reads the hold, so a link created at the same moment is closed or refused (SAF-005).
+
 ---
 
 ## 3. Database Indexes Strategy

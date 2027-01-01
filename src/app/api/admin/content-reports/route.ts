@@ -109,26 +109,17 @@ async function heldListing(propertyId: string): Promise<HeldListing> {
 
 async function hideListing(propertyId: string, reason: string): Promise<void> {
   const admin = supabaseAdmin();
-  const now = new Date().toISOString();
-  const { data, error } = await admin
-    .from('properties')
-    .update({
-      moderation_hold_at: now,
-      moderation_hold_reason: reason,
-      is_published: false,
-    })
-    .eq('id', propertyId)
-    .select('id');
-  if (error) throw error;
-  if (!data?.length) {
-    throw new UserFacingError('That listing has been deleted', 404);
+  const { error } = await admin.rpc('place_moderation_hold', {
+    p_property_id: propertyId,
+    p_reason: reason,
+  });
+  if (error) {
+    console.error('[content-reports] hold failed:', error);
+    throw new UserFacingError(
+      'The listing could not be hidden and may still be public. Try again.',
+      502
+    );
   }
-  const { error: grantsError } = await admin
-    .from('property_share_grants')
-    .update({ revoked_at: now })
-    .eq('property_id', propertyId)
-    .is('revoked_at', null);
-  if (grantsError) throw grantsError;
 
   const open = await closeListingFiles(admin, await heldListing(propertyId));
   if (open > 0) {

@@ -148,7 +148,9 @@ than a written entry. Newest first.
   to stop its shares or offers. A short word list refuses abusive and sexual
   text in published listings, showcase pages, offers and shared requirements.
   ConvoReal staff review reports under Admin, Reports, and can hide a listing,
-  which also closes its document and location links and its stored files.
+  which also closes its private, document and location links and its stored
+  files. The hold and its private links change together or not at all, and a new
+  private link cannot be made for a hidden listing.
   Buyers get no WhatsApp status update or offer reply about a hidden listing,
   even one that was waiting for the morning. Automatic check-ins about it stop,
   a buyer who asks about it hears that it is not actively listed, and you are

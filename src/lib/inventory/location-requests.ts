@@ -31,6 +31,7 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { LISTING_HELD_CODE } from '@/lib/moderation/content-policy';
 import {
   isListingHidden,
   ListingHiddenError,
@@ -1074,6 +1075,7 @@ async function mintListingGrant(
     .select('id')
     .single();
 
+  if (error?.code === LISTING_HELD_CODE) throw new ListingHiddenError();
   if (error || !data) {
     console.error('[location-requests] Listing grant mint failed:', error);
     return null;

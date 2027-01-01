@@ -19,6 +19,7 @@ const text = (...columns: string[]) =>
 
 const SCHEMA = `
 ${AUTH_SCHEMA}
+CREATE ROLE service_role BYPASSRLS;
 CREATE TABLE auth.users (id uuid PRIMARY KEY);
 CREATE SCHEMA storage;
 CREATE TABLE storage.buckets (id text PRIMARY KEY, name text, public boolean);
@@ -43,13 +44,15 @@ CREATE TABLE property_bids (${text('message', 'counter_message')});
 CREATE TABLE requirement_account_shares (brief jsonb);
 CREATE TABLE requirement_account_share_responses (note text);
 CREATE TABLE property_share_grants (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), property_id uuid, revoked_at timestamptz
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  property_id uuid REFERENCES properties(id), revoked_at timestamptz
 );
 INSERT INTO accounts VALUES (${key('ours')}, 'ours'), (${key('theirs')}, 'theirs');
 INSERT INTO contacts VALUES (${key('owner')}, ${key('ours')});
 ${readMigration('20261229150000_content_safety.sql')}
 ${readMigration(GUARDS)}
 GRANT SELECT, INSERT, UPDATE ON properties TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON properties, property_share_grants TO service_role;
 INSERT INTO properties (id, title) VALUES (${key('listing')}, 'Corner plot');
 `;
 
@@ -186,6 +189,166 @@ describe.skipIf(!canRunPostgres)(
            UPDATE properties SET is_published = true WHERE id = ${key('listing')};`
         )
       ).toBe('saved');
+    });
+
+    describe('[SAF-005] placing a hold and closing the private links', () => {
+      const LINK_WRITTEN = `EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory')`;
+      const OTHER_WAITS = `EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted)`;
+      const until = (condition: string) =>
+        `DO $$ BEGIN FOR i IN 1..300 LOOP
+           EXIT WHEN ${condition}; PERFORM pg_sleep(0.01);
+         END LOOP; END $$;`;
+
+      const publish = (name: string, links = 0) => {
+        db.sql(
+          'postgres',
+          `INSERT INTO properties (id, is_published, title) VALUES (${key(name)}, true, 'Invented plot');
+           INSERT INTO property_share_grants (property_id)
+             SELECT ${key(name)} FROM generate_series(1, ${links});`
+        );
+      };
+      const place = (name: string) =>
+        `SELECT place_moderation_hold(${key(name)}, 'Other');`;
+      const share = (name: string) =>
+        `INSERT INTO property_share_grants (property_id) VALUES (${key(name)});`;
+      const state = (name: string) =>
+        db.sql(
+          'postgres',
+          `SELECT CASE WHEN moderation_hold_at IS NULL THEN 'not held' ELSE 'held' END
+             || CASE WHEN is_published THEN ', published, ' ELSE ', unpublished, ' END
+             || (SELECT count(*) FROM property_share_grants g
+                 WHERE g.property_id = p.id AND g.revoked_at IS NULL) || ' open'
+           FROM properties p WHERE id = ${key(name)};`
+        );
+
+      const overlap = async (
+        first: string,
+        second: string,
+        { release = OTHER_WAITS, end = 'COMMIT' } = {}
+      ) => {
+        const [, late] = await Promise.allSettled([
+          db.session(
+            'postgres',
+            `BEGIN; ${first} SELECT pg_advisory_xact_lock(1); ${until(release)} ${end};`
+          ),
+          db.session(
+            'postgres',
+            `${until(LINK_WRITTEN)} SET lock_timeout = '10s'; ${second}`
+          ),
+        ]);
+        return late.status === 'fulfilled' ? 'saved' : String(late.reason);
+      };
+
+      it('does both for that listing only, and keeps when an earlier link was closed', () => {
+        publish('both', 3);
+        publish('neighbour', 2);
+        db.sql(
+          'postgres',
+          `INSERT INTO property_share_grants (property_id, revoked_at) VALUES (${key('both')}, '2026-01-01');`
+        );
+        db.sql('postgres', `SET ROLE service_role; ${place('both')}`);
+        expect(state('both')).toBe('held, unpublished, 0 open');
+        expect(state('neighbour')).toBe('not held, published, 2 open');
+        expect(
+          db.sql(
+            'postgres',
+            `SELECT count(*) FROM property_share_grants WHERE revoked_at = '2026-01-01';`
+          )
+        ).toBe('1');
+      });
+
+      it.each(['properties', 'property_share_grants'])(
+        'does neither when the write to %s fails, and both on the next try',
+        (table) => {
+          const name = `failing ${table}`;
+          publish(name, 2);
+          db.sql(
+            'postgres',
+            `CREATE FUNCTION fail_write() RETURNS trigger LANGUAGE plpgsql AS
+               $$ BEGIN RAISE EXCEPTION 'invented failure'; END $$;
+             CREATE TRIGGER fail_write BEFORE UPDATE ON ${table}
+               FOR EACH ROW EXECUTE FUNCTION fail_write();`
+          );
+          try {
+            expect(() => db.sql('postgres', place(name))).toThrow(
+              'invented failure'
+            );
+          } finally {
+            db.sql('postgres', 'DROP FUNCTION fail_write CASCADE;');
+          }
+          expect(state(name)).toBe('not held, published, 2 open');
+          db.sql('postgres', place(name));
+          expect(state(name)).toBe('held, unpublished, 0 open');
+        }
+      );
+
+      it('closes a link that was still being created when the hold was placed', async () => {
+        publish('link first');
+        expect(await overlap(share('link first'), place('link first'))).toBe(
+          'saved'
+        );
+        expect(state('link first')).toBe('held, unpublished, 0 open');
+      }, 20_000);
+
+      it('refuses a link that is created while the hold is being placed', async () => {
+        publish('hold first');
+        expect(
+          await overlap(place('hold first'), share('hold first'))
+        ).toContain('ConvoReal has hidden this listing');
+        expect(state('hold first')).toBe('held, unpublished, 0 open');
+      }, 20_000);
+
+      it('lets that link through when the hold is rolled back', async () => {
+        publish('rolled back');
+        expect(
+          await overlap(place('rolled back'), share('rolled back'), {
+            end: 'ROLLBACK',
+          })
+        ).toBe('saved');
+        expect(state('rolled back')).toBe('not held, published, 1 open');
+      }, 20_000);
+
+      it('does not make two new links wait for each other', async () => {
+        publish('two links');
+        const second = `SET lock_timeout = '300ms'; ${share('two links')}`;
+        expect(
+          await overlap(share('two links'), second, {
+            release: `(SELECT count(*) FROM property_share_grants WHERE property_id = ${key('two links')}) = 2`,
+          })
+        ).toBe('saved');
+        expect(state('two links')).toBe('not held, published, 2 open');
+      }, 20_000);
+
+      it('leaves no open link when many people act at once', async () => {
+        publish('busy', 5);
+        const results = await Promise.allSettled(
+          Array.from({ length: 16 }, (_, i) =>
+            db.session('postgres', i % 4 === 1 ? place('busy') : share('busy'))
+          )
+        );
+        for (const result of results) {
+          if (result.status === 'rejected') {
+            expect(String(result.reason)).toContain(
+              'ConvoReal has hidden this listing'
+            );
+          }
+        }
+        expect(state('busy')).toBe('held, unpublished, 0 open');
+      }, 20_000);
+
+      it('is only for the server', () => {
+        for (const role of ['anon', 'authenticated']) {
+          expect(attempt(`SET ROLE ${role}; ${place('listing')}`)).toContain(
+            'permission denied for function place_moderation_hold'
+          );
+        }
+        expect(
+          attempt(
+            `GRANT EXECUTE ON FUNCTION place_moderation_hold(uuid, text) TO authenticated;
+             SET ROLE authenticated; ${place('listing')}`
+          )
+        ).toContain('Only ConvoReal can change a moderation hold');
+      });
     });
 
     it('[SAF-005] keeps the files of a hidden listing in a private bucket', () => {
