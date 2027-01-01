@@ -111,6 +111,25 @@ describe('a Helper change shown in the Live card', () => {
     expect(said).not.toContain('the 1th');
   });
 
+  it('[CPL-058] keeps what was asked when the Helper still needs a detail', () => {
+    const card = {
+      title: 'Here is the answer',
+      text: 'To add this contact I still need: Phone number.',
+      groups: [],
+      notes: [],
+      pending: 'Add lead name Prajwal Kumar',
+    };
+    expect(liveHistoryText(card)).toBe(
+      `To add this contact I still need: Phone number.\nAsked: Add lead name Prajwal Kumar\n${LIVE_COMMAND_NOTE}`
+    );
+    expect(liveCommandSaid(liveHistoryText(card))).toBe(
+      'Add lead name Prajwal Kumar'
+    );
+    expect(liveNextHint(card)).toBe(
+      'Say what is missing. It joins what you asked.'
+    );
+  });
+
   it('[CPL-031] passes a written answer on in its own words', () => {
     expect(
       liveHistoryText({

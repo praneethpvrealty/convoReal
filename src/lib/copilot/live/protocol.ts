@@ -118,6 +118,9 @@ export interface LiveResult {
   share?: LiveShare;
   invoice?: LiveInvoice;
   command?: LiveCommand;
+  /** An instruction that still needs a detail. The next words are joined to
+   *  it, so the member does not say it all again. */
+  pending?: string;
   /** The broadcast the card is about, so "send it from my WhatsApp" is a
    *  follow-up on it even when nobody on the card can be messaged. */
   about?: LivePicked;
@@ -198,6 +201,7 @@ export const LIVE_NEXT_LABEL = 'Tap the mic to continue';
 export function liveNextHint(result: LiveResult): string {
   if (result.invoice) return 'Ask for a change, like “add 18% GST”.';
   if (result.command) return 'Say a change, like “make it 11 am”, or confirm.';
+  if (result.pending) return 'Say what is missing. It joins what you asked.';
   if (result.pick) return 'Name the one you mean, or tap it.';
   return 'Ask a follow-up or start the next task.';
 }

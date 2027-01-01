@@ -27,7 +27,9 @@ than a written entry. Newest first.
   correction while a meeting, to-do or new record waits ("make it 11 am", "no,
   it is with Mr Reddy") redrafts the card from everything said so far. Nothing
   is saved until the button is tapped: saying "confirm" only reminds you to
-  tap it. Several drafts at once and a question of which record still open the
+  tap it. "Add lead name Prajwal Kumar" with no phone number now asks for the
+  number and joins your answer to the request, instead of asking for it all
+  in one sentence. Several drafts at once and a question of which record still open the
   Helper chat.
 - **The Helper no longer says it noted or selected something it did not.** Telling
   the Helper chat "10 am to 5 pm available" got "I have noted your availability",

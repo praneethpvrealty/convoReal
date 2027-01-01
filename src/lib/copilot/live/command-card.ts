@@ -16,6 +16,8 @@ export const LIVE_COMMAND_TAP =
 export const LIVE_COMMAND_DROP =
   'Nothing was saved. Close the card to leave it, or ask for something else.';
 export const LIVE_COMMAND_CARD = 'command';
+export const LIVE_COMMAND_MORE =
+  'Say it now and I will add it to what you asked.';
 
 const ASKED = 'Asked: ';
 const CORRECTION = '. Correction: ';
@@ -133,10 +135,10 @@ export function liveCommandSaved(
  *  waiting one still ends with its note so a correction finds it. */
 export function liveHistoryText(result: LiveResult): string {
   const text = result.text ?? liveResultToText(result);
-  const said = result.command?.said;
+  const said = result.command?.said ?? result.pending;
   if (!said) return text.slice(0, LIVE_MAX_MESSAGE_CHARS);
   const tail = `\n${ASKED}${clean(said).slice(0, SAID_MAX_CHARS)}\n${LIVE_COMMAND_NOTE}`;
-  const card = liveResultToText({ ...result, notes: [] });
+  const card = result.text ?? liveResultToText({ ...result, notes: [] });
   return `${card.slice(0, LIVE_MAX_MESSAGE_CHARS - tail.length)}${tail}`;
 }
 

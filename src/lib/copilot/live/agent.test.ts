@@ -1787,6 +1787,50 @@ describe('a change waiting to be confirmed in Helper Live', () => {
     });
   });
 
+  it('[CPL-058] waits for a missing detail instead of asking for it all again', async () => {
+    const LEAD = 'Add lead name Prajwal Kumar';
+    const reply =
+      'To add this contact I still need: Phone number. Say it all in one go, for example "Add contact Ramesh Kumar, 98450 12345, buyer". This did not use a command.';
+    const first = setup([], {
+      message: LEAD,
+      commandCard: true,
+      helper: vi.fn(async () => ({ reply })),
+    });
+    await runLiveTurn(first.input);
+    const card = resultOf(first.events);
+    expect(card).toEqual({
+      title: 'Here is the answer',
+      text: 'To add this contact I still need: Phone number. Say it now and I will add it to what you asked.',
+      groups: [],
+      notes: [],
+      pending: LEAD,
+    });
+
+    const next = setup(['{"helper": true, "revise": true}'], {
+      message: 'His number is 98450 12345',
+      commandCard: true,
+      history: [
+        { role: 'user', text: LEAD },
+        { role: 'assistant', text: liveHistoryText(card) },
+      ],
+      helper: vi.fn(async () => drafted()),
+    });
+    await runLiveTurn(next.input);
+    expect(next.input.helper).toHaveBeenCalledWith({
+      message: `${LEAD}. Correction: His number is 98450 12345`,
+      entities: [],
+    });
+    expect(resultOf(next.events).command?.id).toBe('a1');
+
+    const old = setup([], {
+      message: LEAD,
+      helper: vi.fn(async () => ({ reply })),
+    });
+    await runLiveTurn(old.input);
+    expect(resultOf(old.events).text).toBe(reply);
+    expect(resultOf(old.events).pending).toBeUndefined();
+  });
+
   it('[CPL-058] never saves by voice: "confirm" and "cancel" are answered in words', async () => {
     for (const [reply, message] of [
       ['{"helper": true, "confirm": true}', LIVE_COMMAND_TAP],

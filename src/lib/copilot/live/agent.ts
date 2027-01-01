@@ -61,8 +61,10 @@ import {
   LIVE_NOBODY_TITLE,
   nobodyUnreachedText,
 } from './unreached';
+import { readMissingFieldsLead } from '../create-command-drafts';
 import {
   LIVE_COMMAND_DROP,
+  LIVE_COMMAND_MORE,
   LIVE_COMMAND_NOTE,
   LIVE_COMMAND_TAP,
   liveCommandCard,
@@ -433,7 +435,7 @@ export function buildLiveSystemPrompt(input: {
     '- When exactly one record matches and the task is to change it or act on it, reply {"helper": true, "about": ["r1.1"]}. Sharing a listing is "share", above.',
     '',
     'A DRAFT WAITING TO BE CONFIRMED',
-    `- When the last Helper card in EARLIER IN THIS CONVERSATION has an "Asked:" line and ends "${LIVE_COMMAND_NOTE}", a calendar event, to-do or new record is waiting on that card. When the member now corrects it or adds to it ("make it 11 am", "schedule on Jan 4th", "no, it is with Mr Reddy", "Lochan is joining too", "add that it is a joint venture discussion"), reply at once, without tools, {"helper": true, "revise": true}. The app redrafts the card from everything they said.`,
+    `- When the last Helper card in EARLIER IN THIS CONVERSATION has an "Asked:" line and ends "${LIVE_COMMAND_NOTE}", a calendar event, to-do or new record is waiting on that card, or the Helper asked there for a detail it still needs. When the member now corrects it, adds to it or gives that detail ("make it 11 am", "schedule on Jan 4th", "no, it is with Mr Reddy", "Lochan is joining too", "add that it is a joint venture discussion", "his number is 98450 12345"), reply at once, without tools, {"helper": true, "revise": true}. The app redrafts the card from everything they said.`,
     '- When they only agree or ask to save it ("yes", "confirm", "save it", "go ahead"), in any language, reply {"helper": true, "confirm": true}. Only the button on the card saves. When they only ask to drop it ("cancel that", "never mind"), reply {"helper": true, "cancel": true}.',
     '- When they ask for something else instead, a new event for another person included, handle that as usual and leave those out.',
     '- When several records could be meant, or none matches the name and you found near matches, reply {"task": "...", "choose": {"from": "r1", "pick"?: [row numbers], "ask": "Which listing did you mean?", "carry": "the whole task as one instruction, naming everything already settled, e.g. Share a Vijaya Bank Layout listing with Chetan Kumar (agent)"}}. The member taps one and the task in "carry" runs again about that row.',
@@ -1705,12 +1707,22 @@ async function delegate(
       }),
     });
   } else if (isPlainAnswer(answer)) {
-    const choice = input.picked
-      ? null
-      : await chooseInstead(input, answer.reply);
+    const needed = input.commandCard
+      ? readMissingFieldsLead(answer.reply)
+      : null;
+    const choice =
+      input.picked || needed ? null : await chooseInstead(input, answer.reply);
     input.emit({
       type: 'result',
-      result: choice ?? answerResult(input, answer),
+      result: needed
+        ? {
+            title: LIVE_ANSWER_TITLE,
+            text: `${needed} ${LIVE_COMMAND_MORE}`,
+            groups: [],
+            notes: [],
+            pending: liveCommandAsked(revised ?? message),
+          }
+        : (choice ?? answerResult(input, answer)),
     });
   } else {
     input.emit({ type: 'answer', answer });
