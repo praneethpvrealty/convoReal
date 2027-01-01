@@ -14,7 +14,11 @@ interface CreditPackageOption {
   key: string;
   name: string;
   credits: number;
+  /** The listed price, before GST. */
   amountMinor: number;
+  gstPercent: number;
+  gstMinor: number;
+  totalMinor: number;
   currency: string;
   gateway: 'razorpay' | 'stripe';
 }
@@ -31,7 +35,8 @@ function formatPrice(amountMinor: number, currency: string): string {
     AUD: 'A$',
   };
   const symbol = symbols[currency] ?? `${currency} `;
-  return `${symbol}${amount.toLocaleString()}`;
+  const decimals = Number.isInteger(amount) ? 0 : 2;
+  return `${symbol}${amount.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
 }
 
 export function CreditTopup() {
@@ -93,7 +98,7 @@ export function CreditTopup() {
           amount: json.amount,
           currency: json.currency,
           name: 'ConvoReal Credits',
-          description: `${json.credits.toLocaleString()} credits (${json.packageName})`,
+          description: `${json.credits.toLocaleString()} credits (${json.packageName})${pkg.gstMinor > 0 ? `, including ${pkg.gstPercent}% GST` : ''}`,
         });
         toast.success(
           `${json.credits.toLocaleString()} credits added to your wallet!`
@@ -114,6 +119,7 @@ export function CreditTopup() {
     }
   }
 
+  const gstPercent = packages[0]?.gstPercent ?? 0;
   const onOpenChange = (open: boolean) => !open && closeTopupModal();
   const contentClass =
     'max-w-lg rounded-2xl border-slate-800 bg-slate-900/95 p-6 text-white backdrop-blur-md';
@@ -144,6 +150,7 @@ export function CreditTopup() {
         <h2 className="mb-1 text-lg font-bold text-white">Buy Credits</h2>
         <p className="mb-4 text-sm text-slate-400">
           Purchased credits never expire.
+          {gstPercent > 0 && ` Totals include ${gstPercent}% GST.`}
         </p>
 
         {loading ? (
@@ -166,8 +173,14 @@ export function CreditTopup() {
                   {pkg.credits.toLocaleString()} cr
                 </span>
                 <span className="text-primary text-sm font-medium">
-                  {formatPrice(pkg.amountMinor, pkg.currency)}
+                  {formatPrice(pkg.totalMinor, pkg.currency)}
                 </span>
+                {pkg.gstMinor > 0 && (
+                  <span className="text-xs text-slate-400">
+                    {formatPrice(pkg.amountMinor, pkg.currency)} +{' '}
+                    {formatPrice(pkg.gstMinor, pkg.currency)} GST
+                  </span>
+                )}
                 <span className="text-xs text-slate-500">{pkg.name}</span>
                 {buyingKey === pkg.key && (
                   <span className="mt-1 text-xs text-slate-400">

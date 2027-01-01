@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { GST_PERCENT } from '@/lib/billing/gst';
 import { ITEM_PRICE_ERROR, parseItemPrice } from '@/lib/marketplace/price';
 import { cn } from '@/lib/utils';
 
@@ -599,12 +600,11 @@ export default function MarketplaceTab() {
                     disabled={sourceType === 'template'}
                     className="border-slate-700 bg-slate-800"
                   />
-                  {sourceType === 'template' && (
-                    <p className="text-xs text-slate-500">
-                      Built-in templates are always free. Choose Existing flow
-                      to set a price.
-                    </p>
-                  )}
+                  <p className="text-xs text-slate-500">
+                    {sourceType === 'template'
+                      ? 'Built-in templates are always free. Choose Existing flow to set a price.'
+                      : `Before GST. ${GST_PERCENT}% is added to a price in INR.`}
+                  </p>
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-semibold text-slate-300">

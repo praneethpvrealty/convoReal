@@ -667,7 +667,7 @@ are written only by the service role.
   writes `refund` rows with a negative amount to `credit_transactions`.
   `admin_payment_refunds(months)` feeds Admin → Billing. Service role only.
 
-### Group O: Credit top-up orders (migrations 103, 20261228132040)
+### Group O: Credit top-up orders (migrations 103, 20261228132040, 20270101140501)
 
 - `razorpay_orders`: one row per Razorpay credit top-up, saved before the buyer
   can pay: `account_id`, the unique `order_id`, `package_key`, `amount` in
@@ -677,7 +677,12 @@ are written only by the service role.
   is in `billing_payments` for this workspace and order, with the details
   reported. An order whose credits were added but whose payment was not saved, or
   is saved with different details, is still open. Members can read their workspace's
-  rows; only the server writes them.
+  rows; only the server writes them. `amount` is what the customer pays;
+  `taxable_amount` (the listed price), `gst_rate` and `gst_amount` say how it is
+  made up, and a check keeps them adding up to it. All three are NULL on orders
+  made before GST was added to rupee prices, and nothing fills them in.
+  `account_marketplace_items` has the same three for a paid flow, beside the
+  `razorpay_order_id` they belong to; what was paid is in `billing_payments`.
 
 ### Group P: Payments received (migration 20261230182500)
 
@@ -707,6 +712,20 @@ are written only by the service role.
   clients, and never filled in from it. `/privacy` says what a row holds, so
   change it with this table. RLS on, no policies: the server reads and writes it
   for `/api/billing/details`, which is for the owner only.
+
+### Group R: Our GST invoices (migration 20270101173000)
+
+- `billing_invoice_seller`: who issues them, a single row typed in at Admin →
+  Billing. Nothing is issued until it exists and `issuing` is true. Not
+  workspace data, so it has no `account_id`.
+- `billing_invoice_series`: the last number used for each prefix and financial
+  year, apart from the invoices because those are deleted with their workspace
+  and a number is never used again.
+- `billing_invoices`: one per `billing_payment_id`, holding the seller, the
+  customer and the amounts as they were. A trigger refuses any change.
+  `issue_billing_invoice(gateway, payment_id)` is the only way to make one and
+  returns `issued` or the reason it did not. `billing_payments_without_invoice()`
+  lists what is waiting. RLS on, no policies: server only.
 
 ---
 

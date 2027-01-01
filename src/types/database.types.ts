@@ -163,36 +163,45 @@ export type Database = {
           account_id: string;
           created_at: string;
           flow_id: string | null;
+          gst_amount: number | null;
+          gst_rate: number | null;
           id: string;
           marketplace_item_id: string;
           purchased_at: string | null;
           razorpay_order_id: string | null;
           razorpay_payment_id: string | null;
           status: string;
+          taxable_amount: number | null;
           updated_at: string;
         };
         Insert: {
           account_id: string;
           created_at?: string;
           flow_id?: string | null;
+          gst_amount?: number | null;
+          gst_rate?: number | null;
           id?: string;
           marketplace_item_id: string;
           purchased_at?: string | null;
           razorpay_order_id?: string | null;
           razorpay_payment_id?: string | null;
           status?: string;
+          taxable_amount?: number | null;
           updated_at?: string;
         };
         Update: {
           account_id?: string;
           created_at?: string;
           flow_id?: string | null;
+          gst_amount?: number | null;
+          gst_rate?: number | null;
           id?: string;
           marketplace_item_id?: string;
           purchased_at?: string | null;
           razorpay_order_id?: string | null;
           razorpay_payment_id?: string | null;
           status?: string;
+          taxable_amount?: number | null;
           updated_at?: string;
         };
         Relationships: [
@@ -1772,6 +1781,157 @@ export type Database = {
             columns: ['account_id'];
             isOneToOne: true;
             referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      billing_invoice_seller: {
+        Row: {
+          address_lines: string[];
+          created_at: string;
+          gstin: string;
+          id: boolean;
+          issuing: boolean;
+          legal_name: string;
+          number_prefix: string;
+          sac: string;
+          updated_at: string;
+        };
+        Insert: {
+          address_lines: string[];
+          created_at?: string;
+          gstin: string;
+          id?: boolean;
+          issuing?: boolean;
+          legal_name: string;
+          number_prefix: string;
+          sac: string;
+          updated_at?: string;
+        };
+        Update: {
+          address_lines?: string[];
+          created_at?: string;
+          gstin?: string;
+          id?: boolean;
+          issuing?: boolean;
+          legal_name?: string;
+          number_prefix?: string;
+          sac?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      billing_invoice_series: {
+        Row: {
+          financial_year: string;
+          last_number: number;
+          number_prefix: string;
+        };
+        Insert: {
+          financial_year: string;
+          last_number: number;
+          number_prefix: string;
+        };
+        Update: {
+          financial_year?: string;
+          last_number?: number;
+          number_prefix?: string;
+        };
+        Relationships: [];
+      };
+      billing_invoices: {
+        Row: {
+          account_id: string;
+          billing_payment_id: string;
+          cgst: number;
+          created_at: string;
+          currency: string;
+          customer_address_lines: string[];
+          customer_gstin: string | null;
+          customer_name: string;
+          description: string;
+          gst_rate: number;
+          id: string;
+          igst: number;
+          invoice_date: string;
+          invoice_number: string;
+          place_of_supply_code: string;
+          sac: string;
+          seller_address_lines: string[];
+          seller_gstin: string;
+          seller_name: string;
+          sgst: number;
+          taxable_amount: number;
+          total: number;
+        };
+        Insert: {
+          account_id: string;
+          billing_payment_id: string;
+          cgst: number;
+          created_at?: string;
+          currency: string;
+          customer_address_lines: string[];
+          customer_gstin?: string | null;
+          customer_name: string;
+          description: string;
+          gst_rate: number;
+          id?: string;
+          igst: number;
+          invoice_date: string;
+          invoice_number: string;
+          place_of_supply_code: string;
+          sac: string;
+          seller_address_lines: string[];
+          seller_gstin: string;
+          seller_name: string;
+          sgst: number;
+          taxable_amount: number;
+          total: number;
+        };
+        Update: {
+          account_id?: string;
+          billing_payment_id?: string;
+          cgst?: number;
+          created_at?: string;
+          currency?: string;
+          customer_address_lines?: string[];
+          customer_gstin?: string | null;
+          customer_name?: string;
+          description?: string;
+          gst_rate?: number;
+          id?: string;
+          igst?: number;
+          invoice_date?: string;
+          invoice_number?: string;
+          place_of_supply_code?: string;
+          sac?: string;
+          seller_address_lines?: string[];
+          seller_gstin?: string;
+          seller_name?: string;
+          sgst?: number;
+          taxable_amount?: number;
+          total?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'billing_invoices_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'account_plan_limits';
+            referencedColumns: ['account_id'];
+          },
+          {
+            foreignKeyName: 'billing_invoices_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'billing_invoices_billing_payment_id_fkey';
+            columns: ['billing_payment_id'];
+            isOneToOne: true;
+            referencedRelation: 'billing_payments';
             referencedColumns: ['id'];
           },
         ];
@@ -11321,11 +11481,14 @@ export type Database = {
           amount: number;
           created_at: string;
           currency: string;
+          gst_amount: number | null;
+          gst_rate: number | null;
           id: string;
           order_id: string;
           package_key: string;
           payment_id: string | null;
           status: string;
+          taxable_amount: number | null;
           updated_at: string;
         };
         Insert: {
@@ -11333,11 +11496,14 @@ export type Database = {
           amount: number;
           created_at?: string;
           currency?: string;
+          gst_amount?: number | null;
+          gst_rate?: number | null;
           id?: string;
           order_id: string;
           package_key: string;
           payment_id?: string | null;
           status?: string;
+          taxable_amount?: number | null;
           updated_at?: string;
         };
         Update: {
@@ -11345,11 +11511,14 @@ export type Database = {
           amount?: number;
           created_at?: string;
           currency?: string;
+          gst_amount?: number | null;
+          gst_rate?: number | null;
           id?: string;
           order_id?: string;
           package_key?: string;
           payment_id?: string | null;
           status?: string;
+          taxable_amount?: number | null;
           updated_at?: string;
         };
         Relationships: [
@@ -15425,6 +15594,23 @@ export type Database = {
       rotate_beta_invite: {
         Args: { p_code: string; p_id: string; p_token_hash: string };
         Returns: Json;
+      };
+      billing_payments_without_invoice: {
+        Args: never;
+        Returns: {
+          account_name: string;
+          amount: number;
+          currency: string;
+          description: string;
+          gateway: string;
+          hold: string;
+          paid_at: string;
+          payment_id: string;
+        }[];
+      };
+      issue_billing_invoice: {
+        Args: { p_gateway: string; p_payment_id: string };
+        Returns: string;
       };
       save_billing_payment: {
         Args: {

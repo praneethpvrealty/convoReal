@@ -22,7 +22,12 @@ vi.mock('@/lib/supabase/admin', () => ({
         name: string,
         args: { p_marketplace_item_id: string; p_account_id: string }
       ) => {
-        if (name === 'save_billing_payment') return db.rpc(name, args);
+        if (
+          name.endsWith('_billing_payment') ||
+          name.endsWith('_billing_invoice')
+        ) {
+          return db.rpc(name, args);
+        }
         expect(name).toBe('provision_marketplace_item_for_account');
         if (state.copyError) return { data: null, error: state.copyError };
         const row = state.store.account_marketplace_items.find(

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireWriteRole } from '@/lib/auth/account';
 import { billingDetailsRequired } from '@/lib/billing/billing-details-gate';
+import { chargeFor } from '@/lib/billing/gst';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createRazorpayOrder } from '@/lib/marketplace/razorpay';
 
@@ -68,8 +69,9 @@ export async function POST(
     const missingDetails = await billingDetailsRequired(ctx);
     if (missingDetails) return missingDetails;
 
+    const charge = chargeFor(item.price_cents, item.currency);
     const order = await createRazorpayOrder({
-      amountCents: item.price_cents,
+      amountCents: charge.total,
       currency: item.currency,
       receipt: `marketplace_${ctx.accountId.slice(0, 8)}_${id.slice(0, 8)}`,
       notes: {
@@ -79,15 +81,25 @@ export async function POST(
       },
     });
 
-    // Record the pending order so the webhook can map it back.
+    // The webhook finds what was bought by this order id, so without it the
+    // buyer must not reach the payment.
     const { error: orderErr } = await admin
       .from('account_marketplace_items')
-      .update({ razorpay_order_id: order.id })
+      .update({
+        razorpay_order_id: order.id,
+        taxable_amount: charge.price,
+        gst_rate: charge.gstPercent,
+        gst_amount: charge.gst,
+      })
       .eq('id', accountItem.id);
     if (orderErr) {
       console.error(
         '[marketplace/items/[id]/checkout] order id save error:',
         orderErr
+      );
+      return NextResponse.json(
+        { error: 'Your payment could not be started. Please try again.' },
+        { status: 500 }
       );
     }
 

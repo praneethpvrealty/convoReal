@@ -10,6 +10,7 @@ import {
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { toast, type Action } from 'sonner';
+import { chargeFor } from '@/lib/billing/gst';
 import { openRazorpayCheckout } from '@/lib/marketplace/checkout';
 import FlowsPage, { formatItemPrice, goLiveConsequence } from './flows-content';
 
@@ -54,7 +55,11 @@ function flow(over: Record<string, unknown> = {}) {
 }
 
 function item(over: Record<string, unknown> = {}) {
+  const { price_cents = 0, currency = 'INR' } = over;
+  const charge = chargeFor(Number(price_cents), String(currency));
   return {
+    gst_percent: charge.gstPercent,
+    total_cents: charge.total,
     id: 'm1',
     name: 'Greeter',
     description: 'Says hello',
@@ -162,7 +167,7 @@ describe('FlowsPage', () => {
     expect(screen.getByText('Last run 5m ago')).toBeTruthy();
   });
 
-  it('badges a never-bought item as Available and formats its price', async () => {
+  it('[BIL-014] badges a never-bought item as Available and shows its total with GST', async () => {
     renderFlows((url) => {
       if (url === '/api/flows') return ok({ flows: [] });
       if (url === '/api/marketplace/items') {
@@ -173,7 +178,32 @@ describe('FlowsPage', () => {
     await screen.findByText('Greeter');
     expect(screen.getByText('Available')).toBeTruthy();
     expect(screen.queryByText('Disabled')).toBe(null);
-    expect(screen.getByText(formatItemPrice(49900, 'INR'))).toBeTruthy();
+    expect(screen.getByText(formatItemPrice(58882, 'INR'))).toBeTruthy();
+    expect(
+      screen.getByText(`${formatItemPrice(49900, 'INR')} + 18% GST`)
+    ).toBeTruthy();
+  });
+
+  it.each([
+    ['priced in dollars', { price_cents: 599, currency: 'USD' }],
+    ['that is free', {}],
+    ['already bought', { price_cents: 49900, account_status: 'enabled' }],
+  ])('[BIL-014] mentions no GST on an item %s', async (_, over) => {
+    renderFlows((url) => {
+      if (url === '/api/marketplace/items') {
+        return ok({ items: [item(over)] });
+      }
+      return ok({ flows: [], templates: [] });
+    });
+    await screen.findByText('Greeter');
+    const { price_cents = 0, currency = 'INR' } = over as {
+      price_cents?: number;
+      currency?: string;
+    };
+    expect(
+      screen.getByText(formatItemPrice(price_cents, currency))
+    ).toBeTruthy();
+    expect(screen.queryByText(/GST/)).toBeNull();
   });
 
   it('asks before a free marketplace flow goes live, naming what it will do', async () => {
@@ -231,6 +261,12 @@ describe('FlowsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Buy/ }));
 
     await screen.findByText('Bought flow', {}, { timeout: 4000 });
+    expect(openRazorpayCheckout).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        amount: 58882,
+        description: 'Purchase Greeter, including 18% GST',
+      })
+    );
     expect(push).toHaveBeenCalledWith('/flows/f7');
   });
 

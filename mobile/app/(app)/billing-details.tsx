@@ -1,9 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { File, Paths } from 'expo-file-system';
 import { Stack } from 'expo-router';
+import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { AppDialog, useAppDialog } from '@/components/app-dialog';
 import { LoadErrorState } from '@/components/load-error';
 import { ConvoRealLoader } from '@/components/loader';
 import { OptionSheet } from '@/components/option-sheet';
@@ -13,10 +16,12 @@ import {
   SectionLabel,
   TextField,
 } from '@/components/ui';
-import { ApiError } from '@/lib/api';
+import { ApiError, authHeaders } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import {
   fetchBillingDetails,
+  fetchGstInvoices,
+  gstInvoicePdfUrl,
   saveBillingDetails,
 } from '@/lib/billing-details-api';
 import { haptic } from '@/lib/haptics';
@@ -29,10 +34,12 @@ import {
   type BillingDetails,
   type BillingDetailsForm,
 } from '@shared/lib/invoices/billing-details';
+import type { BillingInvoiceSummary } from '@shared/lib/invoices/billing-invoice';
 import { GST_STATE_CODES, stateNameForCode } from '@shared/lib/invoices/gst';
 
 const TITLE = 'Billing details';
 const DETAILS_KEY = ['account', 'billing-details'];
+const INVOICES_KEY = ['account', 'gst-invoices'];
 const OUTSIDE_LABEL = 'Outside India';
 const STATE_OPTIONS = [
   { options: [...GST_STATE_CODES.map(({ name }) => name), OUTSIDE_LABEL] },
@@ -74,9 +81,90 @@ export default function BillingDetailsScreen() {
             onRetry={() => void details.refetch()}
           />
         ) : (
-          <DetailsForm details={details.data} />
+          <>
+            <DetailsForm details={details.data} />
+            <GstInvoices />
+          </>
         )}
       </ScrollView>
+    </View>
+  );
+}
+
+function GstInvoices() {
+  const { colors } = useTheme();
+  const dialog = useAppDialog();
+  const [opening, setOpening] = useState<string | null>(null);
+  const invoices = useQuery({
+    queryKey: INVOICES_KEY,
+    queryFn: fetchGstInvoices,
+  });
+
+  async function share(invoice: BillingInvoiceSummary) {
+    setOpening(invoice.id);
+    try {
+      const file = await File.downloadFileAsync(
+        gstInvoicePdfUrl(invoice.id),
+        new File(Paths.cache, `gst-invoice-${invoice.id}.pdf`),
+        { headers: await authHeaders(), idempotent: true }
+      );
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf' });
+      }
+    } catch {
+      dialog.show({
+        title: 'Could not open the invoice',
+        message: 'Check your connection and try again.',
+      });
+    } finally {
+      setOpening(null);
+    }
+  }
+
+  if (invoices.isError) {
+    return (
+      <LoadErrorState
+        title="Couldn’t load your GST invoices"
+        onRetry={() => void invoices.refetch()}
+      />
+    );
+  }
+  if (!invoices.data?.length) return null;
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <SectionLabel text="GST invoices" style={{ color: colors.textMuted }} />
+      {invoices.data.map((invoice) => (
+        <Pressable
+          key={invoice.id}
+          onPress={() => void share(invoice)}
+          disabled={opening !== null}
+          accessibilityRole="button"
+          accessibilityLabel={`Open invoice ${invoice.invoice_number}`}
+          style={[
+            styles.invoice,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 15, color: colors.text }}>
+              {invoice.invoice_number}
+            </Text>
+            <Text style={[styles.body, { color: colors.textMuted }]}>
+              {invoice.invoice_date.split('-').reverse().join('/')} ·{' '}
+              {invoice.description}
+            </Text>
+          </View>
+          <Text style={{ fontSize: 15, color: colors.text }}>
+            ₹{(invoice.total / 100).toLocaleString('en-IN')}
+          </Text>
+          {opening === invoice.id ? (
+            <ConvoRealLoader />
+          ) : (
+            <Ionicons name="share-outline" size={18} color={colors.textFaint} />
+          )}
+        </Pressable>
+      ))}
+      <AppDialog {...dialog.dialogProps} />
     </View>
   );
 }
@@ -207,6 +295,14 @@ const styles = StyleSheet.create({
   container: { padding: spacing.lg, gap: spacing.md },
   body: { fontSize: 13, lineHeight: 19 },
   hint: { fontSize: 12, lineHeight: 17, marginTop: -4 },
+  invoice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    padding: 14,
+  },
   loader: { alignSelf: 'center', paddingVertical: spacing.xl },
   select: {
     flexDirection: 'row',

@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
+import { chargeFor } from '@/lib/billing/gst';
 import { getOrDetectBillingGateway } from '@/lib/credits/currency';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 // GET /api/billing/credits/packages — 4 top-up packages priced in the
-// caller's detected currency.
+// caller's detected currency, each with the GST added and the total to pay.
 export async function GET() {
   try {
     const ctx = await getCurrentAccount();
@@ -35,11 +36,15 @@ export async function GET() {
       const price = Array.isArray(pkg.credit_package_prices)
         ? pkg.credit_package_prices[0]
         : pkg.credit_package_prices;
+      const charge = chargeFor(price?.amount_minor ?? 0, currency);
       return {
         key: pkg.key,
         name: pkg.name,
         credits: pkg.credits,
-        amountMinor: price?.amount_minor ?? 0,
+        amountMinor: charge.price,
+        gstPercent: charge.gstPercent,
+        gstMinor: charge.gst,
+        totalMinor: charge.total,
         currency,
         gateway: price?.gateway ?? gateway,
       };

@@ -1,6 +1,7 @@
+import type { BillingInvoiceSummary } from '@shared/lib/invoices/billing-invoice';
 import type { BillingDetails } from '@shared/lib/invoices/billing-details';
 
-import { apiFetch } from './api';
+import { apiBase, apiFetch } from './api';
 
 export async function fetchBillingDetails(): Promise<BillingDetails | null> {
   const { data } = await apiFetch<{ data: BillingDetails | null }>(
@@ -18,3 +19,13 @@ export async function saveBillingDetails(
   );
   return data;
 }
+
+export async function fetchGstInvoices(): Promise<BillingInvoiceSummary[]> {
+  const { data } = await apiFetch<{ data: BillingInvoiceSummary[] }>(
+    '/api/billing/gst-invoices'
+  );
+  return data;
+}
+
+export const gstInvoicePdfUrl = (id: string) =>
+  `${apiBase()}/api/billing/gst-invoices/${id}/pdf?download=1`;

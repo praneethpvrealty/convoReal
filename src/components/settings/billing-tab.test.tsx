@@ -89,6 +89,7 @@ describe('[BIL-001] billing tab after a checkout', () => {
     renderTab();
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       '/api/billing/details',
+      '/api/billing/gst-invoices',
     ]);
   });
 
@@ -97,6 +98,22 @@ describe('[BIL-001] billing tab after a checkout', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Upgrade to Team' }));
     expect(
       await screen.findByText(/Your plan starts once the payment goes through/)
+    ).toBeTruthy();
+  });
+});
+
+describe('[BIL-014] the price on the Upgrade button', () => {
+  it.each([
+    ['Monthly', '₹2,499'],
+    ['Annual', '₹24,990'],
+  ])('says GST is added to the %s price', async (cycle, price) => {
+    renderTab();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(cycle) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Upgrade to Team' }));
+    expect(
+      await screen.findByRole('button', {
+        name: `Upgrade — ${price} + 18% GST`,
+      })
     ).toBeTruthy();
   });
 });

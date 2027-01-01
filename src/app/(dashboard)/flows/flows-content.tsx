@@ -92,7 +92,10 @@ interface MarketplaceItemSummary {
   description: string | null;
   icon: string | null;
   trigger_type: string;
+  /** The listed price, before GST. */
   price_cents: number;
+  gst_percent: number;
+  total_cents: number;
   currency: string;
   account_status: 'provisioned' | 'purchased' | 'enabled' | null;
   account_flow_id: string | null;
@@ -322,10 +325,10 @@ export default function FlowsPage() {
       await openRazorpayCheckout({
         keyId: json.keyId,
         orderId: json.orderId,
-        amount: json.amount ?? item.price_cents,
+        amount: json.amount ?? item.total_cents,
         currency: json.currency ?? item.currency,
         name: json.itemName ?? item.name,
-        description: `Purchase ${item.name}`,
+        description: `Purchase ${item.name}${item.gst_percent > 0 ? `, including ${item.gst_percent}% GST` : ''}`,
       });
 
       // Payment completed in the modal. Now poll for webhook confirmation.
@@ -732,6 +735,8 @@ function MarketplaceCard({
   const status = item.account_status;
   const isEnabled = status === 'enabled';
   const isPurchased = status === 'purchased';
+  const isForSale = !isFree && !isEnabled && !isPurchased;
+  const listedPrice = formatItemPrice(item.price_cents, item.currency);
 
   return (
     <div className="flex flex-col rounded-lg border border-slate-800 bg-slate-900 p-4 transition-colors hover:border-slate-700">
@@ -778,9 +783,18 @@ function MarketplaceCard({
       </p>
 
       <div className="mt-auto flex items-center justify-between gap-2 border-t border-slate-800 pt-3">
-        <span className="text-xs font-medium text-slate-300">
-          {formatItemPrice(item.price_cents, item.currency)}
-        </span>
+        <div className="min-w-0 text-xs">
+          <span className="font-medium text-slate-300">
+            {isForSale
+              ? formatItemPrice(item.total_cents, item.currency)
+              : listedPrice}
+          </span>
+          {isForSale && item.gst_percent > 0 && (
+            <p className="text-slate-400">
+              {listedPrice} + {item.gst_percent}% GST
+            </p>
+          )}
+        </div>
         {isEnabled ? (
           <Button variant="ghost" size="sm" onClick={onEdit}>
             <Pencil className="h-3.5 w-3.5" />

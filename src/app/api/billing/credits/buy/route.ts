@@ -7,6 +7,7 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { billingDetailsRequired } from '@/lib/billing/billing-details-gate';
+import { chargeFor } from '@/lib/billing/gst';
 import { getOrDetectBillingGateway } from '@/lib/credits/currency';
 import { getPackagePrice } from '@/lib/credits/grant';
 import { createRazorpayOrder } from '@/lib/marketplace/razorpay';
@@ -58,13 +59,14 @@ export async function POST(request: Request) {
       );
     }
     const { pkg, price } = found;
+    const charge = chargeFor(price.amount_minor, currency);
 
     if (gateway === 'razorpay') {
       const missingDetails = await billingDetailsRequired(ctx);
       if (missingDetails) return missingDetails;
 
       const order = await createRazorpayOrder({
-        amountCents: price.amount_minor,
+        amountCents: charge.total,
         currency,
         receipt: `credits_${ctx.accountId.slice(0, 8)}_${pkg.key}`,
         notes: {
@@ -82,6 +84,9 @@ export async function POST(request: Request) {
           account_id: ctx.accountId,
           order_id: order.id,
           amount: order.amount,
+          taxable_amount: charge.price,
+          gst_rate: charge.gstPercent,
+          gst_amount: charge.gst,
           currency: order.currency,
           status: 'created',
           package_key: pkg.key,
@@ -127,7 +132,7 @@ export async function POST(request: Request) {
 
     const baseUrl = getBaseUrl();
     const session = await createStripeCheckoutSession({
-      amountMinor: price.amount_minor,
+      amountMinor: charge.total,
       currency: currency.toLowerCase(),
       packageName: `${pkg.name} — ${pkg.credits.toLocaleString()} credits`,
       successUrl: `${baseUrl}/settings?tab=credits&topup=success`,
