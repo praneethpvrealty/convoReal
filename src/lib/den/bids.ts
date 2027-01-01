@@ -140,6 +140,7 @@ export async function notifyOwnerOfBid(
 }
 
 interface BidOutcomeNotice {
+  propertyId: string;
   bidderAccountId: string;
   bidderContactId: string;
   propertyTitle: string;
@@ -180,10 +181,30 @@ export async function notifyBidderOfOutcome(
   return (await sendBidOutcome(db, { ...notice, bidderContactId })).sent;
 }
 
+export interface BidOutcomeResult extends DenNotificationResult {
+  /** Nothing was sent because ConvoReal staff have hidden the listing. */
+  listingHidden?: boolean;
+}
+
 export async function sendBidOutcome(
   db: SupabaseClient,
   args: BidOutcomeNotice
-): Promise<DenNotificationResult> {
+): Promise<BidOutcomeResult> {
+  const { data: property, error } = await db
+    .from('properties')
+    .select('moderation_hold_at')
+    .eq('id', args.propertyId)
+    .maybeSingle();
+  if (error) {
+    console.error(
+      '[den-bids] listing could not be read; no outcome sent:',
+      error.message
+    );
+    return { sent: false, reachedMeta: false, lookupFailed: true };
+  }
+  if (!property || property.moderation_hold_at) {
+    return { sent: false, reachedMeta: false, listingHidden: true };
+  }
   const text =
     args.outcome === 'accepted'
       ? `🎉 *Offer accepted!* The owner of *${args.propertyTitle}* accepted your offer. Your agent will share the owner's contact details to take it forward.`

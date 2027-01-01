@@ -64,19 +64,21 @@ async function deliver(db: SupabaseClient, row: HeldRow): Promise<Outcome> {
   if (row.kind === 'bid_outcome') {
     const { data: bid, error } = await db
       .from('property_bids')
-      .select('status, counter_amount, bidder_contact_id')
+      .select('status, counter_amount, bidder_contact_id, property_id')
       .eq('id', row.subject_id)
       .eq('bidder_account_id', row.account_id)
       .maybeSingle();
     if (error) return retry(error.message);
     if (bid?.status !== row.variant) return skipped('The offer has moved on');
     const result = await sendBidOutcome(db, {
+      propertyId: bid.property_id,
       bidderAccountId: row.account_id,
       bidderContactId: row.contact_id,
       propertyTitle: String(row.payload.propertyTitle ?? 'the property'),
       outcome: row.variant as 'accepted' | 'rejected' | 'countered',
       counterAmount: bid.counter_amount,
     });
+    if (result.listingHidden) return skipped('The listing is hidden');
     return result.sent || result.reachedMeta
       ? { status: 'sent' }
       : retry('Not delivered');

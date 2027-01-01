@@ -149,6 +149,8 @@ than a written entry. Newest first.
   text in published listings, showcase pages, offers and shared requirements.
   ConvoReal staff review reports under Admin, Reports, and can hide a listing,
   which also closes its document and location links and its stored files.
+  Buyers get no WhatsApp status update or offer reply about a hidden listing,
+  even one that was waiting for the morning.
   An archived workspace is now closed everywhere, including its showcase and the
   mobile app, and it sends no WhatsApp messages. The support email is on the Help
   page and in the app.

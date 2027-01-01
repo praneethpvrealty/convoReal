@@ -77,6 +77,7 @@ function makeDb(): SupabaseClient {
       eq: (c: string, v: unknown) =>
         c.includes('.') ? b : where((r) => r[c] === v),
       neq: (c: string, v: unknown) => where((r) => r[c] !== v),
+      is: (c: string, v: unknown) => where((r) => (r[c] ?? null) === v),
       in: (c: string, v: unknown[]) => where((r) => v.includes(r[c])),
       gte: (c: string, v: string) => where((r) => String(r[c]) >= v),
       lte: (c: string, v: string) => where((r) => String(r[c]) <= v),
@@ -288,6 +289,7 @@ describe('[RDR-006] offer outcomes', () => {
   const answer = (outcome: 'accepted' | 'countered') =>
     notifyBidderOfOutcome(db, {
       bidId: 'bid-1',
+      propertyId: 'p-1',
       bidderAccountId: 'acc-1',
       bidderContactId: 'b-1',
       propertyTitle: 'Plot',
@@ -297,7 +299,12 @@ describe('[RDR-006] offer outcomes', () => {
   it('tells the buyer in the morning only what still holds', async () => {
     seed([contact('b-1')]);
     h.tables.property_bids = [
-      { id: 'bid-1', bidder_account_id: 'acc-1', status: 'countered' },
+      {
+        id: 'bid-1',
+        property_id: 'p-1',
+        bidder_account_id: 'acc-1',
+        status: 'countered',
+      },
     ];
     at('2027-01-01T22:00:00');
     await answer('countered');
@@ -367,6 +374,171 @@ describe('[RDR-006] Deal Mode alerts', () => {
   });
 });
 
+describe('[SAF-005] a listing ConvoReal staff have hidden', () => {
+  const hide = () =>
+    Object.assign(h.tables.properties[0], {
+      moderation_hold_at: new Date().toISOString(),
+      is_published: false,
+    });
+  const lift = () =>
+    Object.assign(h.tables.properties[0], { moderation_hold_at: null });
+
+  describe('listing status updates', () => {
+    const sell = () => {
+      Object.assign(h.tables.properties[0], {
+        account_id: 'acc-1',
+        status: 'Sold',
+      });
+      return notifyBuyersOfPropertyStatus('acc-1', 'p-1', 'Sold');
+    };
+
+    it.each(['12:00', '22:00'])(
+      'sends and queues nothing at %s',
+      async (time) => {
+        seed([contact('b-1'), contact('a-1', { classification: 'Agent' })]);
+        at(`2027-01-01T${time}:00`);
+        hide();
+        expect(await sell()).toMatchObject({
+          notified: 0,
+          held: 0,
+          retryable: 0,
+          audience: 0,
+        });
+        expect(held()).toEqual([]);
+        expect(h.send).not.toHaveBeenCalled();
+      }
+    );
+
+    it('stops the rest of a run when it is hidden part-way', async () => {
+      seed([contact('b-1'), contact('b-2'), contact('b-3')]);
+      at('2027-01-01T12:00:00');
+      h.send.mockImplementationOnce(async () => {
+        hide();
+        return { success: true, reachedMeta: true };
+      });
+      expect((await sell()).notified).toBe(1);
+      expect(sentTo()).toEqual(['b-1']);
+    });
+
+    it('drops an update that was waiting when it is hidden overnight', async () => {
+      seed([contact('b-1')]);
+      at('2027-01-01T22:00:00');
+      expect((await sell()).held).toBe(1);
+      hide();
+      at('2027-01-02T07:30:00');
+      expect(await drainHeldBuyerAlerts(db)).toMatchObject({
+        sent: 0,
+        skipped: 1,
+      });
+      lift();
+      at('2027-01-02T09:00:00');
+      await drainHeldBuyerAlerts(db);
+      expect(h.send).not.toHaveBeenCalled();
+    });
+
+    it('sends a waiting update when it is shown again before morning', async () => {
+      seed([contact('b-1')]);
+      at('2027-01-01T22:00:00');
+      await sell();
+      hide();
+      at('2027-01-02T01:00:00');
+      lift();
+      at('2027-01-02T07:30:00');
+      expect((await drainHeldBuyerAlerts(db)).sent).toBe(1);
+      expect(sentTo()).toEqual(['b-1']);
+    });
+  });
+
+  describe('offer outcomes', () => {
+    type Outcome = 'accepted' | 'rejected' | 'countered';
+    const answer = (outcome: Outcome) =>
+      notifyBidderOfOutcome(db, {
+        bidId: 'bid-1',
+        propertyId: 'p-1',
+        bidderAccountId: 'acc-1',
+        bidderContactId: 'b-1',
+        propertyTitle: 'Plot',
+        outcome,
+      });
+    const seedBid = (status: Outcome) => {
+      seed([contact('b-1')]);
+      h.tables.property_bids = [
+        {
+          id: 'bid-1',
+          property_id: 'p-1',
+          bidder_account_id: 'acc-1',
+          status,
+        },
+      ];
+    };
+
+    it.each<Outcome>(['accepted', 'rejected', 'countered'])(
+      'sends no %s message by day, and sends it for a listing that is not hidden',
+      async (outcome) => {
+        seedBid(outcome);
+        at('2027-01-01T12:00:00');
+        hide();
+        expect(await answer(outcome)).toBe(false);
+        expect(h.send).not.toHaveBeenCalled();
+        lift();
+        expect(await answer(outcome)).toBe(true);
+        expect(sentTo()).toEqual(['b-1']);
+      }
+    );
+
+    it.each<Outcome>(['accepted', 'rejected', 'countered'])(
+      'drops a waiting %s message when it is hidden overnight',
+      async (outcome) => {
+        seedBid(outcome);
+        at('2027-01-01T22:00:00');
+        await answer(outcome);
+        expect(held()).toHaveLength(1);
+        hide();
+        at('2027-01-02T07:30:00');
+        expect(await drainHeldBuyerAlerts(db)).toMatchObject({
+          sent: 0,
+          skipped: 1,
+          retrying: 0,
+        });
+        expect(held()[0]).toMatchObject({
+          status: 'skipped',
+          last_error: 'The listing is hidden',
+        });
+        expect(h.send).not.toHaveBeenCalled();
+      }
+    );
+
+    it('checks the listing the offer is on, not another hidden one', async () => {
+      seedBid('accepted');
+      h.tables.properties.push({
+        id: 'p-2',
+        account_id: 'owner-acc',
+        moderation_hold_at: '2027-01-01T00:00:00.000Z',
+      });
+      at('2027-01-01T12:00:00');
+      expect(await answer('accepted')).toBe(true);
+    });
+
+    it('sends nothing while the listing cannot be read, and tries a waiting one again', async () => {
+      seedBid('accepted');
+      h.broken.add('properties');
+      at('2027-01-01T12:00:00');
+      expect(await answer('accepted')).toBe(false);
+
+      at('2027-01-01T22:00:00');
+      await answer('accepted');
+      at('2027-01-02T07:30:00');
+      expect((await drainHeldBuyerAlerts(db)).retrying).toBe(1);
+      expect(h.send).not.toHaveBeenCalled();
+
+      h.broken.clear();
+      at('2027-01-02T08:31:00');
+      expect((await drainHeldBuyerAlerts(db)).sent).toBe(1);
+      expect(sentTo()).toEqual(['b-1']);
+    });
+  });
+});
+
 describe('[RDR-006] the queue', () => {
   const row = (overrides: Row = {}): Row => ({
     id: 'row-1',
@@ -402,7 +574,12 @@ describe('[RDR-006] the queue', () => {
     async (_kind, overrides) => {
       seed([contact('b-1')]);
       h.tables.property_bids = [
-        { id: 'bid-1', bidder_account_id: 'acc-1', status: 'accepted' },
+        {
+          id: 'bid-1',
+          property_id: 'p-1',
+          bidder_account_id: 'acc-1',
+          status: 'accepted',
+        },
       ];
       held().push(row(overrides));
       h.send.mockResolvedValue({ success: false, reachedMeta: true });
