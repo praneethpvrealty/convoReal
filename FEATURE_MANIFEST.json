@@ -9499,6 +9499,36 @@
             "supabase/migrations/20270101081804_copilot_live_area_search.sql",
             "supabase/migrations/20270101090516_copilot_live_area_search_candidates.sql"
           ]
+        },
+        {
+          "id": "CPL-061",
+          "rule": "Every contact row on a Helper Live result card has a Call button, on web and mobile, so a list such as \"who should I call today\" can be worked from the card, and asking to call someone by name shows their row instead of being handed to the Helper chat. Live's model and its record catalogue still never read or say a phone number (CPL-020): the number is read only when the member taps Call, for that one contact, by the app's own contact read under the member's access. The tap then runs the app's existing call flow: web dials and asks how the call went, mobile offers Call now or Schedule call and then asks, and the outcome is logged on the contact as from anywhere else. A contact with no number says so and dials nothing. Rows for other kinds of record, rows offered as a choice and people ticked for a message have no Call button.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/call.test.ts",
+              "case": "[CPL-061]"
+            },
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-061]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-061]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CPL-061]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/call.ts",
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/live/catalog.ts",
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-live.tsx",
+            "mobile/lib/copilot-live-transport.ts"
+          ]
         }
       ]
     },
