@@ -55,6 +55,8 @@ describe('Helper Live invoice requests', () => {
     'Invoice for Ravi, 2% of 80 lakh',
     'Issue an invoice to Ravi for his purchase',
     'Issue his invoice at 2 percent',
+    'Issue his invoice for 5 lakh',
+    'Issue the invoice for Ravi at 1.5%',
     'Raise an invoice for Anand and issue it',
     'Create an invoice for Ravi, then issue it to him',
   ])('[CPL-052] takes "%s" as a request', (message) => {
@@ -77,6 +79,9 @@ describe('Helper Live invoice requests', () => {
   it.each([
     'Issue the invoice for Anand',
     'Please issue that invoice',
+    'Issue the invoice INV-2026-014',
+    'Issue the invoice for Anand raised on 5 Jan',
+    'Issue the invoice for plot 27',
     'Issue it',
   ])(
     '[CPL-062] reads "%s" as an invoice that exists, not a new draft',

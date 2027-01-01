@@ -93,7 +93,8 @@ const ASKS_ABOUT =
 
 const ISSUES_EXISTING =
   /\bissue\s+(?:(?:the|that|this|his|her|their|my)\b[^.?!]*\binvoices?\b|it\b)/i;
-const GIVES_FIGURES = /\d|%|\b(?:percent|lakhs?|crores?)\b/i;
+const GIVES_FIGURES =
+  /%|₹|\b(?:percent|per\s+cent|lakhs?|lacs?|crores?|cr|rupees|rs)\b/i;
 const MAKES_ONE = /\b(?:raise|create|make|prepare|generate|draft)\b/i;
 
 /** Whether the message asks for a new brokerage invoice to be drafted.
