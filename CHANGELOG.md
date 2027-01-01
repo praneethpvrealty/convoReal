@@ -59,8 +59,7 @@ than a written entry. Newest first.
   notices, scheduled post-call check-ins, Deal Mode alerts, sold and status
   updates and offer outcomes wait for those hours instead of going out at night,
   and go once. News that changes overnight is dropped rather than sent late.
-  Fellow agents still get new-listing, digest, Deal Mode and status messages at
-  any hour. Replies to someone who messages you are not affected, and neither are
+  Contacts filed as Agent are not held: they still get these messages at any hour. Replies to someone who messages you are not affected, and neither are
   your own notifications.
 - **Client quiet hours now end at 7:30 AM by default.** Workspaces on the old
   9 PM – 8 AM hours move to 9 PM – 7:30 AM; any other hours you set are kept, and
