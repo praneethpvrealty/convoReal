@@ -248,7 +248,8 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   Shared links view (`pulse_shared_links`, PLS-017) reads the result.
 - **No invented actions (CPL-035).** The Helper's written answer can only
   guide. `honest-reply.ts` replaces a reply that claims something was sent,
-  changed, noted, saved or selected, and that reply is not cached. A cached
+  changed, noted, saved or selected, or that points to a card it says it
+  prepared, and that reply is not cached. A cached
   answer that makes such a claim is treated as a miss. A command card's reply
   returns before the guard, so it is never checked.
 - **Clients.** Web: `src/components/copilot/copilot-live.tsx`. Mobile:

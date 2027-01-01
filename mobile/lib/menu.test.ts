@@ -99,13 +99,17 @@ describe('admin-only menu routes', () => {
     ).toBe(false);
   });
 
-  it('shows Connected apps to admins only and leaves every other row alone', () => {
+  it('shows Connected apps and the GST certificate to admins only and leaves every other row alone', () => {
     expect(canSeeMenuRoute('connectedApps', true)).toBe(true);
     expect(canSeeMenuRoute('connectedApps', false)).toBe(false);
     const all = menuSectionsFor(true).flatMap((s) => s.ids);
     const agent = menuSectionsFor(false).flatMap((s) => s.ids);
     expect(all).toEqual(MENU_SECTIONS.flatMap((s) => s.ids));
-    expect(agent).toEqual(all.filter((id) => id !== 'connectedApps'));
+    expect(canSeeMenuRoute('gstCertificate', true)).toBe(true);
+    expect(canSeeMenuRoute('gstCertificate', false)).toBe(false);
+    expect(agent).toEqual(
+      all.filter((id) => id !== 'connectedApps' && id !== 'gstCertificate')
+    );
   });
 
   it('drops a pinned admin-only row once the member is no longer an admin', () => {
