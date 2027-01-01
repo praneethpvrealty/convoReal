@@ -9,7 +9,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { GstCertificateField } from '@/components/settings/gst-certificate-field';
 import { GST_STATE_CODES } from '@/lib/invoices/gst';
+import type { GstCertificateLetterhead } from '@/lib/invoices/gst-certificate';
 import type {
   GstMode,
   InvoiceSettings,
@@ -147,6 +149,16 @@ export function InvoiceSettingsCard() {
   const set = (key: keyof typeof form, value: string | boolean) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
+  const fillFromCertificate = (letterhead: GstCertificateLetterhead) =>
+    setForm((prev) => ({
+      ...prev,
+      legal_name: letterhead.legal_name ?? prev.legal_name,
+      address_lines: letterhead.address_lines?.join('\n') ?? prev.address_lines,
+      gstin: letterhead.gstin ?? prev.gstin,
+      pan: letterhead.pan ?? prev.pan,
+      state_code: letterhead.state_code ?? prev.state_code,
+    }));
+
   async function save() {
     setSaving(true);
     try {
@@ -196,6 +208,7 @@ export function InvoiceSettingsCard() {
       </div>
 
       <Section title="Letterhead">
+        <GstCertificateField onUse={fillFromCertificate} />
         <Field label="Firm name" id="legal_name">
           <Input
             id="legal_name"

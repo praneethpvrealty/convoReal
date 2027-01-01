@@ -48,6 +48,11 @@ const SETTINGS: InvoiceSettings = {
   number_prefix: '',
   starting_number: 101,
   number_resets_yearly: true,
+  gst_certificate_path: null,
+  gst_certificate_name: null,
+  gst_certificate_mime_type: null,
+  gst_certificate_uploaded_at: null,
+  gst_certificate_details: null,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
 };

@@ -19,6 +19,15 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Your GST certificate now has a home in ConvoReal.** Owners and admins can
+  upload the agency's GST registration certificate as a PDF or photo, up to 4 MB.
+  It is kept privately with the agency's invoice details, and ConvoReal reads the
+  firm name, address, GSTIN, PAN and state from it. The details are shown for you
+  to check: nothing prints on an invoice until you save them. Reading costs no
+  credits. On the web it is in Settings → Profile → Invoicing; in the app, under
+  More → GST certificate & agency details, where the firm name, address, GSTIN
+  and PAN can now be edited too. The Helper points here when asked about a GST
+  certificate. **Migration required:** `20270101073000_gst_certificate.sql`.
 - **The Helper no longer says it noted or selected something it did not.** Telling
   the Helper chat "10 am to 5 pm available" got "I have noted your availability",
   and asking to message a listing's buyers got "I have selected that property for
