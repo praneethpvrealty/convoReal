@@ -31,6 +31,12 @@ than a written entry. Newest first.
   number and joins your answer to the request, instead of asking for it all
   in one sentence. Several drafts at once and a question of which record still open the
   Helper chat.
+- **Add a note on a client by voice in Helper Live.** "Note that Anand Rao
+  wants possession by March" or "Add a note for Kiran: budget is now 2 crore"
+  drafts the note on the Live bar with the contact's name, on web and mobile.
+  Say a change to reword it, then tap Save note: it is saved as your own note
+  on that contact, and the card offers the contact. Nothing is written by
+  voice alone, and Live asks who you mean when it cannot tell.
 - **The Helper understands "Jan 4th 11:00 a.m." as a day and time.** After the
   Helper asked "When should I put this on the calendar?", answering "Schedule on
   Jan 4th 11:00 a.m." got "I have prepared the site visit… Please confirm the

@@ -136,6 +136,14 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   and `runCopilotCommandReplacing` cancels it and gives its command back once
   the new draft exists, so a chain of corrections costs one command.
   Spoken "confirm" and "cancel" are answered in words; only the button saves.
+- **A note on a client (CPL-059).** The model replies
+  `{"note": {"about": "r1.1", "text": "..."}}` after finding the contact, and
+  `note.ts` turns it into a `result` with `note` (`id`, `contactId`, `text`).
+  The card's button posts it to `/api/copilot/live/note`, which inserts into
+  `contact_notes` with the member's own client under the draft's id, so a
+  retry adds nothing. A spoken change redrafts the note from the conversation;
+  `{"note": {"save": true}}` is answered in words. It is not a Helper command
+  and uses no monthly allowance.
 - **Broadcasts (CPL-029).** One message to many people (`isLiveBroadcast`)
   always goes to the model, which reads the people and replies `broadcast`
   with the lists and its draft. The server repeats the interest read through

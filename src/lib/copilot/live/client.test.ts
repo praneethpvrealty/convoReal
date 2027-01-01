@@ -56,7 +56,7 @@ describe('Helper Live client', () => {
     expect(JSON.parse(sent)).toMatchObject({
       message: 'Find buyers',
       commands: true,
-      cards: ['command'],
+      cards: ['command', 'note'],
       viaVoice: true,
     });
   });

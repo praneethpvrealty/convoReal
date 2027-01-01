@@ -76,13 +76,11 @@ function respondWith(events: LiveEvent[]) {
   return fetchMock;
 }
 
-function renderLive() {
+function renderLive(
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+) {
   return render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
+    <QueryClientProvider client={client}>
       <CopilotLive />
     </QueryClientProvider>
   );
@@ -115,7 +113,7 @@ describe('CopilotLive', () => {
   });
 
   it('[CPL-022] falls back to typing when the browser has no microphone support', async () => {
-    render(<CopilotLive />);
+    renderLive();
     expect(await screen.findByLabelText('Task for the Helper')).toBeTruthy();
     expect(screen.getByText(/Voice is not supported/)).toBeTruthy();
   });
@@ -144,7 +142,7 @@ describe('CopilotLive', () => {
       },
       { type: 'done' },
     ]);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('Share the Duo City property with Ramesh');
     fireEvent.click(await screen.findByText('Plot in Duo South County'));
@@ -191,7 +189,7 @@ describe('CopilotLive', () => {
           }
     );
     vi.stubGlobal('fetch', fetchMock);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('Raise an invoice for Ravi');
     const button = await screen.findByRole('button', {
@@ -232,7 +230,7 @@ describe('CopilotLive', () => {
       },
       { type: 'done' },
     ]);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('Broadcast a check-in to everyone interested in Duo City');
     fireEvent.click(
@@ -292,7 +290,7 @@ describe('CopilotLive', () => {
       },
       { type: 'done' },
     ]);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('Message all the buyers of Meridian Park');
     const box = async (name: string) =>
@@ -371,7 +369,7 @@ describe('CopilotLive', () => {
     });
     const [asha, bala] = PEOPLE.map((item) => item.ref.id);
 
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('Send it from my personal WhatsApp to those it did not reach');
     fireEvent.click(
@@ -510,7 +508,7 @@ describe('CopilotLive', () => {
       },
       { type: 'done' },
     ]);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     expect(screen.getByText('Type a task')).toBeTruthy();
     typeTask('Raise an invoice for Ravi');
@@ -587,7 +585,7 @@ describe('CopilotLive', () => {
         .filter(([url]) => String(url).endsWith(path))
         .map(([, init]) => JSON.parse(String(init?.body)));
 
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('Schedule a meeting with Anand Rao on 4 January');
     await screen.findByRole('button', { name: 'Add to calendar' });
@@ -632,6 +630,84 @@ describe('CopilotLive', () => {
     window.removeEventListener('copilot:command-saved', heard);
   });
 
+  it('[CPL-059] saves a drafted note from the card, and keeps it when saving fails', async () => {
+    const note = {
+      id: '22222222-2222-4222-8222-222222222222',
+      contactId: '11111111-1111-4111-8111-111111111111',
+      text: 'Wants possession by March.',
+    };
+    const replies = [
+      {
+        ok: false,
+        json: async () => ({ error: 'That contact is no longer here.' }),
+      },
+      {
+        ok: true,
+        json: async () => ({
+          data: { navigateTo: `/contacts?contactId=${note.contactId}` },
+        }),
+      },
+    ];
+    const fetchMock = vi.fn(async (...[input]: [unknown, RequestInit?]) => {
+      if (String(input).endsWith('/api/copilot/live/note')) {
+        return replies.shift()!;
+      }
+      return {
+        ok: true,
+        status: 200,
+        body: null,
+        text: async () =>
+          (
+            [
+              {
+                type: 'result',
+                result: {
+                  title: 'Note for Anand Rao',
+                  text: note.text,
+                  groups: [],
+                  notes: ['Not saved yet. Tap Save note to keep it.'],
+                  note,
+                },
+              },
+              { type: 'done' },
+            ] as LiveEvent[]
+          )
+            .map(encodeLiveEvent)
+            .join(''),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new QueryClient();
+    const refreshed = vi.spyOn(client, 'invalidateQueries');
+
+    renderLive(client);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('Note that Anand Rao wants possession by March');
+    const save = await screen.findByRole('button', { name: 'Save note' });
+    expect(
+      screen.getByText('Say a change to the note, or save it.')
+    ).toBeTruthy();
+    expect(handAnswer).not.toHaveBeenCalled();
+
+    fireEvent.click(save);
+    await screen.findByText('That contact is no longer here.');
+    expect(screen.getByRole('button', { name: 'Save note' })).toBeTruthy();
+    expect(refreshed).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    await screen.findByText('Saved on the contact.');
+    expect(screen.queryByRole('button', { name: 'Save note' })).toBeNull();
+    expect(screen.getByText('Open the contact')).toBeTruthy();
+    expect(screen.getByText('Wants possession by March.')).toBeTruthy();
+    const sent = fetchMock.mock.calls
+      .filter(([url]) => String(url).endsWith('/api/copilot/live/note'))
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    expect(sent).toEqual([{ note }, { note }]);
+    expect(refreshed).toHaveBeenCalledWith({
+      queryKey: ['contact', note.contactId, 'notes'],
+    });
+  });
+
   it('[CPL-048] warns before a client list is shared and keeps the card while the next task runs', async () => {
     const share = vi.fn(async () => {});
     Object.defineProperty(window.navigator, 'share', {
@@ -649,7 +725,7 @@ describe('CopilotLive', () => {
       },
       { type: 'done' },
     ]);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('Buyers');
     await screen.findByText('Two buyers');
@@ -682,7 +758,7 @@ describe('CopilotLive', () => {
       },
       { type: 'done' },
     ]);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('How do I add a property?');
     expect(
@@ -727,7 +803,7 @@ describe('CopilotLive', () => {
       },
       { type: 'done' },
     ]);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('List the buyers of Meridian Park');
 
@@ -767,7 +843,7 @@ describe('CopilotLive', () => {
   });
 
   it('[CPL-051] always shows the history button, and says when there is nothing yet', async () => {
-    render(<CopilotLive />);
+    renderLive();
     fireEvent.click(
       await screen.findByRole('button', { name: 'Show earlier results' })
     );
@@ -777,7 +853,7 @@ describe('CopilotLive', () => {
   });
 
   it('[CPL-051] closes the empty history on Escape without ending Live', async () => {
-    render(<CopilotLive />);
+    renderLive();
     const history = await screen.findByRole('button', {
       name: 'Show earlier results',
     });
@@ -790,7 +866,7 @@ describe('CopilotLive', () => {
   it('[CPL-051] offers another try when the saved results did not load', async () => {
     saved.state = 'failed';
     try {
-      render(<CopilotLive />);
+      renderLive();
       fireEvent.click(
         await screen.findByRole('button', { name: 'Show earlier results' })
       );
@@ -809,7 +885,7 @@ describe('CopilotLive', () => {
     ]);
     const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
     vi.stubGlobal('confirm', confirm);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('A task');
     await screen.findByText('Kept', {}, { timeout: 4000 });
@@ -826,7 +902,7 @@ describe('CopilotLive', () => {
       result: { title, groups: [], notes: [] },
     });
     respondWith([result('First answer'), { type: 'done' }]);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('First task');
     await screen.findByText('First answer', {}, { timeout: 4000 });
@@ -845,7 +921,7 @@ describe('CopilotLive', () => {
   it('[CPL-021] hands an instruction to the Helper panel for confirmation', async () => {
     const answer = { reply: 'Confirm this site visit.' };
     respondWith([{ type: 'answer', answer }, { type: 'done' }]);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('Schedule a site visit with Ramesh tomorrow 5 pm');
 
@@ -858,7 +934,7 @@ describe('CopilotLive', () => {
   });
 
   it('[CPL-022] ends Live from the bar', async () => {
-    render(<CopilotLive />);
+    renderLive();
     fireEvent.click(
       await screen.findByRole('button', { name: 'End Helper Live' })
     );
@@ -866,7 +942,7 @@ describe('CopilotLive', () => {
   });
 
   it('[CPL-039] opens the Helper panel from the bar, and hides the way there while a task runs', async () => {
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     fireEvent.click(screen.getByRole('button', { name: 'Guides and chat' }));
 
@@ -943,7 +1019,7 @@ describe('CopilotLive', () => {
         { type: 'result', result: { title: 'Done', groups: [], notes: [] } },
         { type: 'done' },
       ]);
-      render(<CopilotLive />);
+      renderLive();
       await screen.findByText('Listening');
       expect(live).toBe(1);
 
@@ -964,7 +1040,7 @@ describe('CopilotLive', () => {
     it('[CPL-025] releases the microphone when nobody speaks, sending nothing', async () => {
       const fetchMock = respondWith([]);
       vi.useFakeTimers();
-      render(<CopilotLive />);
+      renderLive();
       await act(() => vi.advanceTimersByTimeAsync(100));
       expect(screen.getByText('Listening')).toBeTruthy();
       await act(() => vi.advanceTimersByTimeAsync(9000));
@@ -987,7 +1063,7 @@ describe('CopilotLive', () => {
             : new Response('{"type":"done"}\n')
         );
         vi.stubGlobal('fetch', fetchMock);
-        render(<CopilotLive />);
+        renderLive();
         await screen.findByText('Listening');
         level = 200;
         await screen.findByText('Hearing you');
@@ -1012,7 +1088,7 @@ describe('CopilotLive', () => {
 
     it('[CPL-038] opens a wave that follows the voice, and closes and opens it on a tap', async () => {
       respondWith([]);
-      const { container } = render(<CopilotLive />);
+      const { container } = renderLive();
       const words = await screen.findByRole('button', { name: /^Listening/ });
       const heights = () =>
         Array.from(
@@ -1043,7 +1119,7 @@ describe('CopilotLive', () => {
 
     it('[CPL-038] starts listening from the words beside the mic, but not over a text being written', async () => {
       respondWith([]);
-      render(<CopilotLive />);
+      renderLive();
       await screen.findByText('Listening');
       fireEvent.click(screen.getByRole('button', { name: 'Stop listening' }));
       fireEvent.click(
@@ -1071,7 +1147,7 @@ describe('CopilotLive', () => {
         { type: 'result', result: { title: 'Kept', groups: [], notes: [] } },
         { type: 'done' },
       ]);
-      render(<CopilotLive />);
+      renderLive();
       await screen.findByText('Listening');
       fireEvent.click(screen.getByRole('button', { name: 'Type instead' }));
       typeTask('First');
@@ -1109,7 +1185,7 @@ describe('CopilotLive', () => {
       },
       { type: 'done' },
     ]);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('send BTM plot details to Chetan Kumar agent');
     await waitFor(
@@ -1142,7 +1218,7 @@ describe('CopilotLive', () => {
       },
       { type: 'done' },
     ]);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('Create a New Year card for my clients');
     await waitFor(() => expect(push).toHaveBeenLastCalledWith(navigateTo), {
@@ -1552,7 +1628,7 @@ describe('CopilotLive', () => {
       configurable: true,
       value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
     });
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('buyers');
     await screen.findByText('Buyers', {}, { timeout: 4000 });
@@ -1563,7 +1639,7 @@ describe('CopilotLive', () => {
 
   it('[CPL-038] wraps a long text, grows when touched, and sends on Enter but not on Shift and Enter', async () => {
     const fetchMock = respondWith([{ type: 'done' }]);
-    render(<CopilotLive />);
+    renderLive();
     const box = await screen.findByLabelText('Task for the Helper');
     expect(box.tagName).toBe('TEXTAREA');
     fireEvent.focus(box);
@@ -1600,7 +1676,7 @@ describe('CopilotLive', () => {
       },
       { type: 'done' },
     ]);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('buyers');
     fireEvent.click(
@@ -1626,7 +1702,7 @@ describe('CopilotLive', () => {
       },
       { type: 'done' },
     ]);
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('buyers');
     await screen.findByText('Buyers', {}, { timeout: 4000 });
