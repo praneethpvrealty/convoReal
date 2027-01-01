@@ -1250,6 +1250,12 @@ export function ShowcaseView({
     [serverOverview, properties, siteName, settings, dealFloor]
   );
   const { businessProfile, propertyTypes } = overview;
+  const introducesBusiness =
+    dealFloor &&
+    !hero &&
+    !sellerPageSlug &&
+    pinnedIds.length === 0 &&
+    !initialIds?.length;
 
   /**
    * Where an enquiry tap goes — deliberately NOT displayPhone.
@@ -2584,7 +2590,7 @@ export function ShowcaseView({
         {dealFloor && !hero ? (
           <DealFloorHero
             siteName={siteName}
-            introduction={sellerPageSlug ? null : overview.introduction}
+            introduction={introducesBusiness ? overview.introduction : null}
             fontClassName={designFontClassName}
             total={overview.total}
             kinds={overview.kinds}
@@ -2645,7 +2651,7 @@ export function ShowcaseView({
           </div>
         )}
 
-        {dealFloor && !hero && !sellerPageSlug && pinnedIds.length === 0 && (
+        {introducesBusiness && (
           <DealFloorSpecialities
             specialities={overview.specialities}
             activeLabel={searchQuery.trim() || null}

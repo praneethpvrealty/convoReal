@@ -208,6 +208,11 @@ describe('share token pins', () => {
     expect(props.initialIds).toEqual(['PROP-2263', 'PROP-2249']);
   });
 
+  it('[PRP-106] a link that lists its listings tells the page so before it loads', async () => {
+    const { props } = await render({ ref: 'acct-1', ids: ' PROP-1 ,PROP-2,' });
+    expect(props.initialIds).toEqual(['PROP-1', 'PROP-2']);
+  });
+
   it('[PRP-005] a plain tracking token opens the whole catalogue', async () => {
     const { props } = await render({ ref: 'acct-1', s: 'plain-share' });
     expect(props.initialIds).toEqual([]);

@@ -5000,6 +5000,10 @@
             {
               "file": "src/components/showcase/showcase-view.deal-floor.test.tsx",
               "case": "[PRP-106]"
+            },
+            {
+              "file": "src/app/(showcase)/page.audience.test.tsx",
+              "case": "[PRP-106]"
             }
           ]
         }

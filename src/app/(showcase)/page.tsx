@@ -605,16 +605,18 @@ export default async function RootPage({ searchParams }: PageProps) {
     }
   );
 
+  const pinnedKeys =
+    typeof resolvedParams.ids === 'string' && resolvedParams.ids
+      ? resolvedParams.ids
+          .split(',')
+          .map((key) => key.trim())
+          .filter(Boolean)
+      : sharePinnedIds;
   const firstScreen = splitFirstScreen(propertiesWithAgent, {
     siteName,
     settings,
     dealFloor: presentation.style === 'deal-floor',
-    keepKeys: [
-      targetProperty?.id ?? initialPropertyId,
-      ...(typeof resolvedParams.ids === 'string' && resolvedParams.ids
-        ? resolvedParams.ids.split(',')
-        : sharePinnedIds),
-    ],
+    keepKeys: [targetProperty?.id ?? initialPropertyId, ...pinnedKeys],
   });
 
   // Render
@@ -678,7 +680,7 @@ export default async function RootPage({ searchParams }: PageProps) {
         arrivedVia={forwardTokens.arrivedVia}
         shareVia={forwardTokens.shareVia}
         shareId={resolvedParams.s}
-        initialIds={sharePinnedIds}
+        initialIds={pinnedKeys}
         shareGrantToken={shareGrant?.token}
         services={services}
         articles={articles}

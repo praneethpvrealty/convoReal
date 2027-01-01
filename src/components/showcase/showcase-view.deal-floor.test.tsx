@@ -142,6 +142,21 @@ function renderDealFloor(
   );
 }
 
+function renderDealFloorAt(url: string, profile: Partial<ShowcaseSettings>) {
+  window.history.replaceState({}, '', url);
+  render(
+    <ShowcaseView
+      properties={[villa, plot, building, rental]}
+      settings={{ ...settings, ...profile }}
+      accountId="acct-1"
+      siteName="Aryavarta Ventures"
+      showcaseStyle="deal-floor"
+      designFontClassName="df-fonts"
+      disableSavedState
+    />
+  );
+}
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
@@ -659,6 +674,34 @@ describe('[PRP-106] Deal Floor introduction and specialities', () => {
       screen.queryByRole('region', { name: 'Start with what we know best' })
     ).toBeNull();
     expect(document.querySelector('.df-hero-intro')).toBeNull();
+  });
+
+  it('adds nothing on a hand-picked share link', () => {
+    window.history.replaceState({}, '', '/');
+    render(
+      <ShowcaseView
+        properties={[villa, plot, building, rental]}
+        settings={{ ...settings, ...profile }}
+        accountId="acct-1"
+        siteName="Aryavarta Ventures"
+        showcaseStyle="deal-floor"
+        designFontClassName="df-fonts"
+        initialIds={['CR-101', 'CR-103']}
+        disableSavedState
+      />
+    );
+    expect(
+      screen.queryByRole('region', { name: 'Start with what we know best' })
+    ).toBeNull();
+    expect(document.querySelector('.df-hero-intro')).toBeNull();
+    cleanup();
+
+    renderDealFloorAt('/?ids=CR-101,CR-103', profile);
+    expect(
+      screen.queryByRole('region', { name: 'Start with what we know best' })
+    ).toBeNull();
+    expect(document.querySelector('.df-hero-intro')).toBeNull();
+    window.history.replaceState({}, '', '/');
   });
 
   it('adds nothing on another design', () => {
