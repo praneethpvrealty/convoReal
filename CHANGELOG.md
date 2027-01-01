@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Fellow agents are not held by buyer alert hours.** Deal status notices, offer
+  outcomes and post-call check-ins to a contact filed as Agent now go out at any
+  hour, like their other alerts.
+
 - **Buyer alerts keep to 7:30 AM – 9 PM (IST).** New-listing alerts, the daily
   match digest, the "did it match" question, showcase check-ins, deal status
   notices, scheduled post-call check-ins, Deal Mode alerts, sold and status
