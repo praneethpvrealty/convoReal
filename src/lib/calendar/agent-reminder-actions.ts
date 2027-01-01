@@ -5,6 +5,7 @@ import {
   reminderLocationText,
   type ReminderProperty,
 } from '@/lib/appointments/reminder';
+import { withOwnLinks } from '@/lib/calendar/own-links';
 import { canSendToEveryLead } from '@/lib/reengagement/template-gate';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import {
@@ -31,7 +32,7 @@ interface ManualReminderAppointment {
   status: string;
   contact_id: string | null;
   contact_ids: string[] | null;
-  property: (ReminderProperty & { title?: string | null }) | null;
+  property: (ReminderProperty & { account_id: string }) | null;
   account: { name: string | null } | null;
 }
 
@@ -114,13 +115,14 @@ export async function handleAgentMessageContactReply(args: {
     const { data: appointmentRow } = await args.admin
       .from('appointments')
       .select(
-        'id, account_id, user_id, assigned_to, title, event_type, start_time, location, status, contact_id, contact_ids, property:properties(id, title, type, location_privacy, location, sublocality, city, state), account:accounts(name)'
+        'id, account_id, user_id, assigned_to, title, event_type, start_time, location, status, contact_id, contact_ids, property:properties(id, account_id, title, type, location_privacy, location, sublocality, city, state), account:accounts(name)'
       )
       .eq('id', action.appointmentId)
       .eq('account_id', args.accountId)
       .maybeSingle();
     const appointment =
-      appointmentRow as unknown as ManualReminderAppointment | null;
+      appointmentRow &&
+      withOwnLinks(appointmentRow as unknown as ManualReminderAppointment);
     if (!appointment || appointment.status !== 'scheduled') {
       await ack(
         'This appointment is no longer scheduled, so no message was sent.'

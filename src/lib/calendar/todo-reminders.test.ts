@@ -13,7 +13,11 @@ describe('buildTodoReminderContent', () => {
       description: null,
       due_date: '2026-08-17T15:00:00.000Z',
       priority: 'medium',
-      contact: { name: 'Kishan Mittal', phone: '+919900001111' },
+      contact: {
+        account_id: 'account-1',
+        name: 'Kishan Mittal',
+        phone: '+919900001111',
+      },
       property: null,
     });
 
@@ -35,7 +39,7 @@ describe('buildTodoReminderContent', () => {
       due_date: '2026-08-17T15:00:00.000Z',
       priority: 'high',
       contact: null,
-      property: { title: 'Suryanagar Site' },
+      property: { account_id: 'account-1', title: 'Suryanagar Site' },
     });
 
     expect(content.body).toContain('Suryanagar Site');

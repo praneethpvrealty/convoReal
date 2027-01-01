@@ -95,6 +95,7 @@ beforeEach(() => {
   state.contactLookups = [];
   state.appointment = {
     id: 'appt-1',
+    account_id: 'acc',
     title: 'Visit with Yusuf',
     start_time: '2026-11-19T06:30:00.000Z',
     event_type: 'site_visit',
@@ -104,8 +105,11 @@ beforeEach(() => {
     contact_id: 'buyer',
     contact_ids: ['buyer', 'owner'],
     remind_liaison: true,
-    liaison: { name: 'Ramesh (lawyer)' },
-    property: { title: 'Apartment Building for Sale in HBR Layout' },
+    liaison: { account_id: 'acc', name: 'Ramesh (lawyer)' },
+    property: {
+      account_id: 'acc',
+      title: 'Apartment Building for Sale in HBR Layout',
+    },
   };
   state.contacts = [
     { id: 'buyer', name: 'Yusuf Sameer', phone: '+919800000001' },
@@ -161,6 +165,24 @@ describe('handleReminderButtonReply', () => {
       expect(ping.text).toContain('including Lakshmi, Ramesh (lawyer)');
       expect(ping.text).toContain('notify all participants');
     }
+  });
+
+  it('[CAL-028] names no property or liaison of another workspace', async () => {
+    state.appointment = {
+      ...state.appointment,
+      liaison: { account_id: 'other', name: 'Away Liaison' },
+      property: { account_id: 'other', title: 'Away Villa' },
+    };
+    await handleReminderButtonReply(
+      tap('Requesting reschedule'),
+      'acc',
+      'buyer',
+      'conv',
+      'owner-user'
+    );
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(send.mock.calls[0][0].text).toContain('Visit with Yusuf');
+    expect(JSON.stringify(send.mock.calls)).not.toContain('Away');
   });
 
   it('[CAL-021] looks up at most ten other participants and counts the rest', async () => {

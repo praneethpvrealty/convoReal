@@ -132,6 +132,7 @@ describe('sendAgentEventReminders channel independence', () => {
       contact_ids: ['contact-1', 'contact-self'],
       contact: {
         id: 'contact-1',
+        account_id: 'acc',
         name: 'Nadeem',
         phone: '+919886140608',
       },
@@ -139,6 +140,7 @@ describe('sendAgentEventReminders channel independence', () => {
     contacts = [
       {
         id: 'contact-self',
+        account_id: 'acc',
         name: 'Praneeth Kumar Sajepa',
         phone: '+919876543210',
       },

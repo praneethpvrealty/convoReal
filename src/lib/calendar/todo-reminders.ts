@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { withOwnLinks } from '@/lib/calendar/own-links';
 import { createNotification } from '@/lib/notifications/create';
 
 const MAX_LATE_MS = 24 * 60 * 60 * 1000;
@@ -12,8 +13,12 @@ interface ReminderTodo {
   description: string | null;
   due_date: string;
   priority: string;
-  contact: { name: string | null; phone: string | null } | null;
-  property: { title: string | null } | null;
+  contact: {
+    account_id: string;
+    name: string | null;
+    phone: string | null;
+  } | null;
+  property: { account_id: string; title: string | null } | null;
 }
 
 function istTime(iso: string): string {
@@ -62,7 +67,7 @@ export async function sendDueTodoReminders(
   const { data, error } = await admin
     .from('todos')
     .select(
-      'id, account_id, user_id, assigned_to, title, description, due_date, priority, contact:contacts(name, phone), property:properties(title)'
+      'id, account_id, user_id, assigned_to, title, description, due_date, priority, contact:contacts(account_id, name, phone), property:properties(account_id, title)'
     )
     .eq('completed', false)
     .is('reminder_sent_at', null)
@@ -77,7 +82,7 @@ export async function sendDueTodoReminders(
   }
 
   for (const row of data || []) {
-    const todo = row as unknown as ReminderTodo;
+    const todo = withOwnLinks(row as unknown as ReminderTodo);
     const assigneeId = todo.assigned_to || todo.user_id;
     const { data: claim, error: claimError } = await admin
       .from('todos')

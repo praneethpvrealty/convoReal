@@ -285,7 +285,12 @@ describe('[CAL-019] reminders reach the creator as well as the assignee', () => 
     appointments = [
       upcoming({
         remind_creator: true,
-        contact: { id: 'c-1', name: 'Varun', phone: '+919900000000' },
+        contact: {
+          id: 'c-1',
+          account_id: 'acc',
+          name: 'Varun',
+          phone: '+919900000000',
+        },
       }),
     ];
 

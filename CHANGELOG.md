@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Reminders never reach or mention another workspace's people or listings.** If
+  an event was wrongly linked to another workspace's contact, liaison or
+  property, its reminders now leave them out: no call or message to them, and no
+  name, number or address in yours. Everyone else on the event is still reminded.
 - **Meetings and to-dos can only be linked to your own workspace's contacts.**
   If the person on a Helper card was merged or removed before you confirm, the
   card now asks you to pick someone else. **Migration required:**

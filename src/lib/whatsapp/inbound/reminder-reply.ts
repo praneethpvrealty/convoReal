@@ -2,6 +2,8 @@ import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { formatReminderTime, reminderTitle } from '@/lib/appointments/reminder';
+import { unwrapRelation } from '@/lib/calendar/agenda-format';
+import { withOwnLinks } from '@/lib/calendar/own-links';
 import { reminderMemberIds } from '@/lib/calendar/reminder-members';
 import type { WhatsAppMessage } from '@/lib/whatsapp/webhook-handler';
 
@@ -103,26 +105,28 @@ export async function handleReminderButtonReply(
       .update(stamp)
       .eq('id', log.appointment_id)
       .eq('account_id', accountId);
-    const { data: appt } = await (
+    const { data: stamped } = await (
       log.rearmed_at
         ? stampQuery.eq('reminders_rearmed_at', log.rearmed_at)
         : stampQuery.is('reminders_rearmed_at', null)
     )
       .select(
-        'id, title, start_time, event_type, user_id, assigned_to, remind_creator, contact_id, contact_ids, remind_liaison, liaison:liaisons(name), property:properties(title)'
+        'id, account_id, title, start_time, event_type, user_id, assigned_to, remind_creator, contact_id, contact_ids, remind_liaison, liaison:liaisons(account_id, name), property:properties(account_id, title)'
       )
       .maybeSingle();
     // Reminder tap on a since-deleted or since-re-armed appointment:
     // still consumed, nothing changed.
-    if (!appt) return true;
+    if (!stamped) return true;
+    const appt = withOwnLinks({
+      ...stamped,
+      liaison: unwrapRelation(stamped.liaison),
+      property: unwrapRelation(stamped.property),
+    });
 
     const formattedTime = formatReminderTime(appt.start_time);
-    const property = Array.isArray(appt.property)
-      ? appt.property[0]
-      : appt.property;
     const isSiteVisit = appt.event_type === 'site_visit';
     const title = reminderTitle(
-      { title: appt.title, property: property ?? null },
+      { title: appt.title, property: appt.property },
       isSiteVisit
     );
 
@@ -175,11 +179,8 @@ export async function handleReminderButtonReply(
       });
       const unnamed = otherIds.length - namedIds.length;
       if (unnamed > 0) others.push(`${unnamed} more`);
-      const liaison = Array.isArray(appt.liaison)
-        ? appt.liaison[0]
-        : appt.liaison;
-      if (appt.remind_liaison && liaison) {
-        others.push(liaison.name?.trim() || 'the liaison');
+      if (appt.remind_liaison && appt.liaison) {
+        others.push(appt.liaison.name?.trim() || 'the liaison');
       }
       agentText = rescheduleAgentText({
         title: appt.title,

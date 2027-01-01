@@ -17,6 +17,7 @@
 // can retry).
 // ============================================================
 
+import { withOwnLinks } from '@/lib/calendar/own-links';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import {
@@ -67,6 +68,13 @@ function mapsLink(location: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
 }
 
+interface ReminderPerson {
+  id: string;
+  account_id: string;
+  name: string | null;
+  phone: string | null;
+}
+
 interface ReminderAppointment {
   id: string;
   account_id: string;
@@ -80,31 +88,27 @@ interface ReminderAppointment {
   location: string | null;
   agenda?: string | null;
   contact_ids?: string[] | null;
-  contact: { id: string; name: string | null; phone: string | null } | null;
+  contact: ReminderPerson | null;
   property: {
     id: string;
+    account_id: string;
     title: string | null;
     location: string | null;
   } | null;
-  liaison?: { id: string; name: string | null; phone: string | null } | null;
+  liaison?: ReminderPerson | null;
 }
 
 /** Every attendee on the event — the contact_ids parties, with the
  *  legacy single contact as fallback — for the assignee's brief. */
 function attendeesOf(
   appt: ReminderAppointment,
-  contactById: Map<
-    string,
-    { id: string; name: string | null; phone: string | null }
-  >
-): { id: string; name: string | null; phone: string | null }[] {
+  contactById: Map<string, ReminderPerson>
+): ReminderPerson[] {
   const ids = new Set<string>(appt.contact_ids || []);
   if (appt.contact?.id) ids.add(appt.contact.id);
   return [...ids]
     .map((id) => (appt.contact?.id === id ? appt.contact : contactById.get(id)))
-    .filter(
-      (c): c is { id: string; name: string | null; phone: string | null } => !!c
-    );
+    .filter((c): c is ReminderPerson => c?.account_id === appt.account_id);
 }
 
 const memberKey = (accountId: string, userId: string) =>
@@ -145,7 +149,7 @@ export async function sendAgentEventReminders(
   const { data: appointments, error } = await admin
     .from('appointments')
     .select(
-      'id, account_id, user_id, assigned_to, remind_creator, title, event_type, start_time, end_time, location, agenda, contact_ids, contact:contacts(id, name, phone), property:properties(id, title, location), liaison:liaisons(id, name, phone)'
+      'id, account_id, user_id, assigned_to, remind_creator, title, event_type, start_time, end_time, location, agenda, contact_ids, contact:contacts(id, account_id, name, phone), property:properties(id, account_id, title, location), liaison:liaisons(id, account_id, name, phone)'
     )
     .eq('status', 'scheduled')
     .eq('agent_reminder_sent', false)
@@ -158,7 +162,9 @@ export async function sendAgentEventReminders(
   }
   if (!appointments || appointments.length === 0) return;
 
-  const rows = appointments as unknown as ReminderAppointment[];
+  const rows = (appointments as unknown as ReminderAppointment[]).map(
+    withOwnLinks
+  );
   const assignees = await loadAssigneePhones([
     ...new Set(rows.flatMap((a) => reminderMemberIds(a))),
   ]);
@@ -172,14 +178,11 @@ export async function sendAgentEventReminders(
       )
     ),
   ];
-  const contactById = new Map<
-    string,
-    { id: string; name: string | null; phone: string | null }
-  >();
+  const contactById = new Map<string, ReminderPerson>();
   if (extraContactIds.length > 0) {
     const { data: extraContacts } = await admin
       .from('contacts')
-      .select('id, name, phone')
+      .select('id, account_id, name, phone')
       .in('id', extraContactIds);
     for (const c of extraContacts || []) contactById.set(c.id, c);
   }
@@ -317,7 +320,8 @@ export async function sendAgentEventReminders(
     await admin
       .from('appointments')
       .update({ agent_reminder_sent: true })
-      .eq('id', appt.id);
+      .eq('id', appt.id)
+      .eq('account_id', appt.account_id);
   }
 }
 
@@ -337,7 +341,7 @@ export async function sendDailyScheduleDigests(
   const { data: appointments, error } = await admin
     .from('appointments')
     .select(
-      'id, account_id, user_id, assigned_to, remind_creator, title, event_type, start_time, location, status, contact:contacts(id, name, phone), property:properties(id, title, property_code)'
+      'id, account_id, user_id, assigned_to, remind_creator, title, event_type, start_time, location, status, contact:contacts(id, account_id, name, phone), property:properties(id, account_id, title, property_code)'
     )
     .eq('status', 'scheduled')
     .gte('start_time', startIso)
@@ -356,7 +360,7 @@ export async function sendDailyScheduleDigests(
     // No lower bound: a still-open todo overdue from an earlier day
     // belongs on today's agenda too, not just the ones due today.
     .select(
-      'account_id, user_id, assigned_to, title, priority, due_date, contact:contacts(id, name, phone), property:properties(id, title, property_code)'
+      'account_id, user_id, assigned_to, title, priority, due_date, contact:contacts(id, account_id, name, phone), property:properties(id, account_id, title, property_code)'
     )
     .eq('completed', false)
     .not('due_date', 'is', null)
@@ -390,12 +394,12 @@ export async function sendDailyScheduleDigests(
     return entry;
   };
 
-  for (const appt of appointments) {
+  for (const appt of appointments.map(withOwnLinks)) {
     for (const uid of reminderMemberIds(appt)) {
       bucket(appt.account_id as string, uid).events.push(appt);
     }
   }
-  for (const todo of todos || []) {
+  for (const todo of (todos || []).map(withOwnLinks)) {
     const uid = (todo.assigned_to || todo.user_id) as string | null;
     if (uid) bucket(todo.account_id as string, uid).todos.push(todo);
   }
@@ -506,7 +510,7 @@ export async function sendOverdueNudges(now: Date = new Date()): Promise<void> {
   const { data: appointments, error } = await admin
     .from('appointments')
     .select(
-      'id, account_id, user_id, assigned_to, remind_creator, title, event_type, start_time, end_time, location, contact:contacts(id, name, phone), property:properties(id, title, location)'
+      'id, account_id, user_id, assigned_to, remind_creator, title, event_type, start_time, end_time, location, contact:contacts(id, account_id, name, phone), property:properties(id, account_id, title, location)'
     )
     .eq('status', 'scheduled')
     .eq('overdue_nudge_sent', false)
@@ -519,7 +523,9 @@ export async function sendOverdueNudges(now: Date = new Date()): Promise<void> {
   }
   if (!appointments || appointments.length === 0) return;
 
-  const rows = appointments as unknown as ReminderAppointment[];
+  const rows = (appointments as unknown as ReminderAppointment[]).map(
+    withOwnLinks
+  );
   const assignees = await loadAssigneePhones([
     ...new Set(rows.flatMap((a) => reminderMemberIds(a))),
   ]);
@@ -529,7 +535,8 @@ export async function sendOverdueNudges(now: Date = new Date()): Promise<void> {
     await admin
       .from('appointments')
       .update({ overdue_nudge_sent: true })
-      .eq('id', appt.id);
+      .eq('id', appt.id)
+      .eq('account_id', appt.account_id);
     for (const assigneeId of reminderMemberIds(appt)) {
       const assignee = assignees.get(memberKey(appt.account_id, assigneeId));
       if (!assignee) continue;

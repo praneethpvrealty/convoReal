@@ -23,7 +23,7 @@ import {
 
 type Row = Record<string, unknown>;
 
-function makeAdmin(options: { claimError?: Row | null } = {}) {
+function makeAdmin(options: { claimError?: Row | null; property?: Row } = {}) {
   const inserts: Row[] = [];
   const updates: Row[] = [];
   const deletes: Row[] = [];
@@ -35,13 +35,13 @@ function makeAdmin(options: { claimError?: Row | null } = {}) {
       user_id: 'agent-1',
       assigned_to: 'agent-1',
       title: 'Connect with Nadeem',
-      event_type: 'call',
+      event_type: options.property ? 'site_visit' : 'call',
       start_time: '2026-08-17T04:30:00.000Z',
       location: null,
       status: 'scheduled',
       contact_id: 'contact-1',
       contact_ids: ['contact-1'],
-      property: null,
+      property: options.property ?? null,
       account: { name: 'Aryavarta Ventures' },
     },
     profiles: { phone: '+919900277111' },
@@ -113,6 +113,36 @@ beforeEach(() => {
 });
 
 describe('agent reminder contact actions', () => {
+  it.each([
+    ['account-1', true],
+    ['account-2', false],
+  ])(
+    '[CAL-028] a property of %s is described to the client: %s',
+    async (owner, described) => {
+      const admin = makeAdmin({
+        property: {
+          account_id: owner,
+          title: 'Linked Villa',
+          location: 'Linked Street',
+        },
+      });
+      await handleAgentMessageContactReply({
+        admin: admin as never,
+        accountId: 'account-1',
+        ownerUserId: 'owner-1',
+        agentContactId: 'agent-contact',
+        agentConversationId: 'agent-conversation',
+        replyId: buildAgentMessageContactReplyId('appointment-1', 'contact-1'),
+        senderPhone: '919900277111',
+      });
+      const sent = sendWhatsAppMessageAndPersist.mock.calls
+        .map(([args]) => args)
+        .find((args) => args.kind === 'template');
+      expect(sent).toBeDefined();
+      expect(JSON.stringify(sent).includes('Linked')).toBe(described);
+    }
+  );
+
   it('round-trips the appointment and contact ids', () => {
     const id = buildAgentMessageContactReplyId('appointment-1', 'contact-1');
     expect(parseAgentMessageContactReplyId(id)).toEqual({

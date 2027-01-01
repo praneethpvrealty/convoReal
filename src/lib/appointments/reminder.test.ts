@@ -173,6 +173,12 @@ vi.mock('@/lib/voice/reminder-call', () => ({
   placeReminderCall: (...args: unknown[]) => placeReminderCall(...args),
 }));
 
+const sendTemplateMessage = vi.fn();
+vi.mock('@/lib/whatsapp/meta-api', () => ({
+  sendTemplateMessage: (...args: unknown[]) => sendTemplateMessage(...args),
+}));
+vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: () => 'test-token' }));
+
 import {
   buildReminderTemplateContent,
   checkAndSendAppointmentReminders,
@@ -231,6 +237,7 @@ const REARMED_AT = '2026-08-01T05:30:00.000Z';
 beforeEach(() => {
   enqueueReminderAudioJob.mockReset();
   enqueueReminderAudioJob.mockResolvedValue(true);
+  sendTemplateMessage.mockReset();
   placeReminderCall.mockReset();
   placeReminderCall.mockResolvedValue(true);
   sendWhatsAppMessageAndPersist.mockReset();
@@ -240,14 +247,143 @@ beforeEach(() => {
   });
   tables.appointments = [];
   tables.contacts = [
-    { id: 'c-call', name: 'Ravi', phone: '+919876543210' },
-    { id: 'c-visit', name: 'Meera', phone: '+919876543211' },
+    {
+      id: 'c-call',
+      account_id: 'acc',
+      name: 'Ravi',
+      phone: '+919876543210',
+    },
+    {
+      id: 'c-visit',
+      account_id: 'acc',
+      name: 'Meera',
+      phone: '+919876543211',
+    },
   ];
   tables.message_templates = [];
   tables.appointment_reminder_log = [];
   tables.conversations = [];
   hooks.beforeClaim = undefined;
   hooks.onAppointmentRead = undefined;
+});
+
+describe('[CAL-028] reminders stay in their workspace', () => {
+  const away = {
+    id: 'c-away',
+    account_id: 'other',
+    name: 'Away Client',
+    phone: '+919876543299',
+  };
+
+  it.each([null, 'voice_call', 'whatsapp_audio'])(
+    'reaches no contact of another workspace (channel %s), and stops retrying',
+    async (channel) => {
+      vi.stubEnv('REDIS_URL', 'redis://unused.invalid');
+      tables.contacts.push({ ...away, preferred_update_channel: channel });
+      tables.conversations = [
+        {
+          account_id: 'acc',
+          contact_id: 'c-away',
+          last_customer_message_at: new Date().toISOString(),
+        },
+      ];
+      tables.appointments = [appointment('a-visit', 'site_visit', 'c-away')];
+      await checkAndSendAppointmentReminders(NOW);
+      vi.unstubAllEnvs();
+
+      expect(placeReminderCall).not.toHaveBeenCalled();
+      expect(enqueueReminderAudioJob).not.toHaveBeenCalled();
+      expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
+      expect(tables.appointment_reminder_log).toHaveLength(0);
+      expect(tables.appointments[0]).toMatchObject({ reminder_1h_sent: true });
+    }
+  );
+
+  it('still reminds its own contact on the same appointment', async () => {
+    tables.contacts.push({ ...away, preferred_update_channel: 'voice_call' });
+    tables.appointments = [
+      {
+        ...appointment('a-visit', 'site_visit', 'c-away'),
+        contact_ids: ['c-away', 'c-visit'],
+      },
+    ];
+    await checkAndSendAppointmentReminders(NOW);
+    expect(placeReminderCall).not.toHaveBeenCalled();
+    expect(
+      sendWhatsAppMessageAndPersist.mock.calls.map(([sent]) => sent.contactId)
+    ).toEqual(['c-visit']);
+  });
+
+  it('judges a contact by each appointment when one sweep covers both workspaces', async () => {
+    tables.contacts.push(away);
+    tables.appointments = [
+      appointment('a-visit', 'site_visit', 'c-away'),
+      { ...appointment('a-away', 'site_visit', 'c-away'), account_id: 'other' },
+    ];
+    await checkAndSendAppointmentReminders(NOW);
+    expect(
+      sendWhatsAppMessageAndPersist.mock.calls.map(([sent]) => [
+        sent.accountId,
+        sent.contactId,
+      ])
+    ).toEqual([['other', 'c-away']]);
+  });
+
+  it.each([
+    ['acc', 1],
+    ['other', 0],
+  ])('a liaison of workspace %s gets %i messages', async (owner, sent) => {
+    tables.whatsapp_config = [
+      {
+        account_id: 'acc',
+        integration_type: 'cloud',
+        phone_number_id: 'number-1',
+        access_token: 'unused',
+      },
+    ];
+    tables.appointments = [
+      {
+        ...appointment('a-visit', 'site_visit', 'c-visit'),
+        remind_liaison: true,
+        liaison_id: 'l-1',
+        liaison: {
+          id: 'l-1',
+          account_id: owner,
+          name: 'Sample Surveyor',
+          phone: '+919876543288',
+        },
+      },
+    ];
+    await checkAndSendAppointmentReminders(NOW);
+    expect(sendTemplateMessage).toHaveBeenCalledTimes(sent);
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(1);
+    expect(tables.appointments[0]).toMatchObject({ reminder_1h_sent: true });
+  });
+
+  it.each([
+    ['acc', 'Listing title', 'Listing street'],
+    ['other', 'Discuss the villa', LOCATION_TO_FOLLOW],
+  ])(
+    'with a property of workspace %s, tells the client "%s" at "%s"',
+    async (owner, title, place) => {
+      tables.appointments = [
+        {
+          ...appointment('a-visit', 'site_visit', 'c-visit'),
+          location: null,
+          property: {
+            id: 'p-1',
+            account_id: owner,
+            title: 'Listing title',
+            location: 'Listing street',
+          },
+        },
+      ];
+      await checkAndSendAppointmentReminders(NOW);
+      const { templateParams } = sendWhatsAppMessageAndPersist.mock.calls[0][0];
+      expect(templateParams[1]).toBe(title);
+      expect(templateParams[3]).toBe(place);
+    }
+  );
 });
 
 describe('checkAndSendAppointmentReminders', () => {
@@ -532,6 +668,7 @@ describe('reminder call charge key', () => {
     tables.contacts = [
       {
         id: 'c-visit',
+        account_id: 'acc',
         name: 'Meera',
         phone: '+919876543211',
         preferred_update_channel: 'voice_call',
@@ -581,6 +718,7 @@ describe('reminder call charge key', () => {
 describe('reminder wording', () => {
   const linkedProperty = {
     id: 'p-1',
+    account_id: 'acc',
     title: '50x70 Commercial Land in 6th Block, Koramangala',
     type: 'Commercial Land',
     location: null,
@@ -646,6 +784,7 @@ describe('reminder wording', () => {
     tables.contacts = [
       {
         id: 'c-visit',
+        account_id: 'acc',
         name: 'Meera',
         phone: '+919876543211',
         preferred_update_channel: 'whatsapp_audio',
@@ -723,7 +862,12 @@ describe('reminder wording', () => {
   });
 
   it('[CAL-013] does not thank a contact for a confirmation another recipient may have made', async () => {
-    tables.contacts.push({ id: 'c-nophone', name: 'Kiran', phone: null });
+    tables.contacts.push({
+      id: 'c-nophone',
+      account_id: 'acc',
+      name: 'Kiran',
+      phone: null,
+    });
     tables.appointments = [
       {
         ...appointment('a-meet', 'meeting', 'c-visit'),

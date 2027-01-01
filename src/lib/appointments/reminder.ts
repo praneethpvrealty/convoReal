@@ -18,6 +18,7 @@ import {
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { istDayWindow, istHourOf } from '@/lib/calendar/whatsapp-scheduler';
+import { withOwnLinks } from '@/lib/calendar/own-links';
 import { localityLabel } from '@/lib/inventory/location-guard';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -215,6 +216,7 @@ type ReminderType = 'morning' | '1h';
 
 interface ReminderContact {
   id: string;
+  account_id: string;
   name: string | null;
   phone: string | null;
   preferred_update_channel?: string | null;
@@ -239,8 +241,13 @@ interface ReminderAppointment {
   reminders_rearmed_at: string | null;
   remind_liaison: boolean;
   liaison_id: string | null;
-  liaison: { id: string; name: string | null; phone: string | null } | null;
-  property: (ReminderProperty & { id: string }) | null;
+  liaison: {
+    id: string;
+    account_id: string;
+    name: string | null;
+    phone: string | null;
+  } | null;
+  property: (ReminderProperty & { id: string; account_id: string }) | null;
   account: {
     name: string;
     client_quiet_hours_enabled: boolean | null;
@@ -256,8 +263,10 @@ function recipientIds(appt: ReminderAppointment): string[] {
   return [...ids];
 }
 
-/** Returns null on fetch failure so the caller can abort the tick —
- *  an empty map here must never be mistaken for "no recipients". */
+/** One load covers every workspace in the sweep, so callers compare each
+ *  contact's account_id with the appointment's. Returns null on fetch
+ *  failure so the caller can abort the tick — an empty map here must never
+ *  be mistaken for "no recipients". */
 async function loadContacts(
   admin: SupabaseClient,
   ids: string[]
@@ -266,7 +275,9 @@ async function loadContacts(
   if (ids.length === 0) return map;
   const { data, error } = await admin
     .from('contacts')
-    .select('id, name, phone, preferred_update_channel, do_not_contact')
+    .select(
+      'id, account_id, name, phone, preferred_update_channel, do_not_contact'
+    )
     .in('id', ids);
   if (error) {
     console.error('[Reminder Cron] contacts fetch failed:', error);
@@ -581,6 +592,7 @@ async function sendToAllRecipients(
     .filter(
       (c): c is ReminderContact =>
         !!c &&
+        c.account_id === appt.account_id &&
         !c.do_not_contact &&
         !!c.phone &&
         isValidE164(sanitizePhoneForMeta(c.phone))
@@ -1018,7 +1030,7 @@ export async function checkAndSendAppointmentReminders(
   const { data: appointments, error } = await admin
     .from('appointments')
     .select(
-      'id, account_id, user_id, title, start_time, location, agenda, event_type, client_confirmed_at, reschedule_requested_at, contact_id, contact_ids, reminder_morning_sent, reminder_1h_sent, reminders_rearmed_at, remind_liaison, liaison_id, liaison:liaisons(id, name, phone), property:properties(id, title, type, location_privacy, location, sublocality, city, state), account:accounts(name, client_quiet_hours_enabled, client_quiet_hours_start, client_quiet_hours_end)'
+      'id, account_id, user_id, title, start_time, location, agenda, event_type, client_confirmed_at, reschedule_requested_at, contact_id, contact_ids, reminder_morning_sent, reminder_1h_sent, reminders_rearmed_at, remind_liaison, liaison_id, liaison:liaisons(id, account_id, name, phone), property:properties(id, account_id, title, type, location_privacy, location, sublocality, city, state), account:accounts(name, client_quiet_hours_enabled, client_quiet_hours_start, client_quiet_hours_end)'
     )
     .eq('status', 'scheduled')
     .neq('event_type', 'call')
@@ -1032,7 +1044,9 @@ export async function checkAndSendAppointmentReminders(
   }
   if (!appointments || appointments.length === 0) return;
 
-  const rows = appointments as unknown as ReminderAppointment[];
+  const rows = (appointments as unknown as ReminderAppointment[]).map(
+    withOwnLinks
+  );
   const contacts = await loadContacts(admin, [
     ...new Set(rows.flatMap(recipientIds)),
   ]);
@@ -1121,7 +1135,8 @@ export async function checkAndSendAppointmentReminders(
           admin
             .from('appointments')
             .update({ reminder_1h_sent: true, reminder_morning_sent: true })
-            .eq('id', appt.id),
+            .eq('id', appt.id)
+            .eq('account_id', appt.account_id),
           'reminders_rearmed_at',
           appt.reminders_rearmed_at
         );
@@ -1147,7 +1162,8 @@ export async function checkAndSendAppointmentReminders(
           admin
             .from('appointments')
             .update({ reminder_morning_sent: true })
-            .eq('id', appt.id),
+            .eq('id', appt.id)
+            .eq('account_id', appt.account_id),
           'reminders_rearmed_at',
           appt.reminders_rearmed_at
         );
