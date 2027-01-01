@@ -55,6 +55,8 @@ describe('Helper Live invoice requests', () => {
     'Invoice for Ravi, 2% of 80 lakh',
     'Issue an invoice to Ravi for his purchase',
     'Issue his invoice at 2 percent',
+    'Raise an invoice for Anand and issue it',
+    'Create an invoice for Ravi, then issue it to him',
   ])('[CPL-052] takes "%s" as a request', (message) => {
     expect(isLiveInvoice(message)).toBe(true);
   });

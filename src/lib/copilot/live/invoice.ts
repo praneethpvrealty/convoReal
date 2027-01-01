@@ -94,12 +94,17 @@ const ASKS_ABOUT =
 const ISSUES_EXISTING =
   /\bissue\s+(?:(?:the|that|this|his|her|their|my)\b[^.?!]*\binvoices?\b|it\b)/i;
 const GIVES_FIGURES = /\d|%|\b(?:percent|lakhs?|crores?)\b/i;
+const MAKES_ONE = /\b(?:raise|create|make|prepare|generate|draft)\b/i;
 
 /** Whether the message asks for a new brokerage invoice to be drafted.
  *  "Issue the invoice for Anand" names one that exists, and is not that. */
 export function isLiveInvoice(message: string): boolean {
   if (!PREPARES_INVOICE.test(message) || ASKS_ABOUT.test(message)) return false;
-  return !ISSUES_EXISTING.test(message) || GIVES_FIGURES.test(message);
+  return (
+    !ISSUES_EXISTING.test(message) ||
+    GIVES_FIGURES.test(message) ||
+    MAKES_ONE.test(message)
+  );
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
