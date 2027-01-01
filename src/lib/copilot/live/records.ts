@@ -21,6 +21,7 @@ const AREA_CANDIDATE_LIMIT = 300;
 export const LIVE_ID_LIMIT = 100;
 const MAX_TERMS = 6;
 const NUMBERED_LIMIT = 300;
+const WORDED_LIMIT = 500;
 
 export interface LiveRecordQuery {
   entity: string;
@@ -299,6 +300,10 @@ function applyFilter<Q extends Query>(
     if (typeof value !== 'string' || !likeValue(value)) {
       return { query, applied: false };
     }
+    const group = filter.groups?.[value.trim().toLowerCase()];
+    if (group) {
+      return { query: query.in(filter.column, [...group]) as Q, applied: true };
+    }
     return {
       query: query.ilike(filter.column, `%${likeValue(value)}%`) as Q,
       applied: true,
@@ -347,6 +352,29 @@ function toRecord(
     navigateTo: entity.href(row),
     matched,
   };
+}
+
+/** A worded search over a kind of record the shared text search does not
+ *  cover, read in the app: the newest rows, kept when every word is in one. */
+async function wordedIds(
+  ctx: RecordContext,
+  entity: LiveEntity,
+  terms: string[]
+): Promise<string[]> {
+  const { data, error } = await ctx.supabase
+    .from(entity.table)
+    .select(entity.words!)
+    .eq('account_id', ctx.accountId)
+    .order('created_at', { ascending: false })
+    .limit(WORDED_LIMIT);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown as LiveRow[])
+    .filter((row) => {
+      const said = JSON.stringify({ ...row, id: null }).toLowerCase();
+      return terms.every((term) => said.includes(term));
+    })
+    .map((row) => String(row.id))
+    .slice(0, TEXT_MATCH_LIMIT);
 }
 
 const NUMBERED_COLUMNS =
@@ -427,7 +455,13 @@ async function readRecords(
   const matchedById = new Map<string, string[]>();
   let textTotal: number | null = null;
   let areaCut = false;
-  if (terms.length || zoned) {
+  if (terms.length && entity.words) {
+    const found = await wordedIds(ctx, entity, terms);
+    if (!found.length) {
+      return { entity, records: [], total: 0, ignored: [], partial: false };
+    }
+    for (const id of found) matchedById.set(id, []);
+  } else if (terms.length || zoned) {
     const { data, error } = zoned
       ? await ctx.supabase.rpc('copilot_live_area_search', {
           p_account_id: ctx.accountId,

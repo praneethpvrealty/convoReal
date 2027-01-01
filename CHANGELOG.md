@@ -39,6 +39,11 @@ than a written entry. Newest first.
   number and joins your answer to the request, instead of asking for it all
   in one sentence. Several drafts at once and a question of which record still open the
   Helper chat.
+- **Ask Helper Live about your invoices.** "Which invoices are unpaid",
+  "invoices raised in December" and "show the invoice for Anand" now list the
+  invoices with number, customer, status, amount and date, on web and mobile.
+  Tap one to open it on its deal, where you send it or mark it paid. Live
+  shows invoices; it never sends one or changes its status.
 - **Call straight from a Helper Live list.** Every contact on a Live result
   card now has a Call button, on web and mobile. Ask "who should I call
   today" or "call Anand Rao", tap Call, and ConvoReal dials and then asks how

@@ -115,6 +115,12 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   which also searches tags, notes, areas and requirement profiles. A new
   feature joins Live by adding one catalogue entry and one branch in that
   function.
+- **Invoices that exist (CPL-062).** `invoices` is a record kind in
+  `catalog.ts`. Its `status` filter takes `unpaid` as a group (issued or
+  sent), the select takes only `bill_to->>name` from the billing block, and a
+  worded search runs in the app (`words`, the newest 500 of the account)
+  because `copilot_live_text_search` does not cover the table. Sending,
+  issuing and marking paid stay on the invoice.
 - **Call from a row (CPL-061).** `call.ts` decides which rows get a Call
   button (a contact row that is not a choice or a ticked person). The client
   reads `id, name, phone` for that one contact on the tap and hands it to the
