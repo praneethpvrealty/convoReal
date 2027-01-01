@@ -121,6 +121,15 @@ describe('[MKT-002] admin marketplace screen', () => {
     expect(writes).toEqual([]);
   });
 
+  it('[BIL-014] says GST comes on top of the price typed', async () => {
+    render(<MarketplaceTab />);
+    fireEvent.click(await screen.findByText('Publish first item'));
+    fireEvent.click(await screen.findByText('Existing flow'));
+    expect(
+      screen.getByText('Before GST. 18% is added to a price in INR.')
+    ).toBeTruthy();
+  });
+
   it('[MKT-005] offers no price for a built-in template', async () => {
     render(<MarketplaceTab />);
     fireEvent.click(await screen.findByText('Publish first item'));

@@ -19,14 +19,16 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
-- **Credit packs in rupees now add 18% GST.** Buy Credits shows the total to
-  pay with the price and the GST under it, and charges that total: a ₹499 pack
-  comes to ₹588.82. Each new top-up order keeps the price, the rate and the GST
-  it was made with. Packs in other currencies cost the same as before, and the
-  Upgrade button for a plan now says GST is added. Revenue in Admin → Billing
-  includes the GST received. Web; credits are not sold in the app. **Migration
-  required:** `20270101140501_topup_order_gst.sql`, before the app is updated,
-  or no credit top-up through Razorpay can start.
+- **Credit packs and paid flows in rupees now add 18% GST.** Buy Credits and
+  the flow marketplace show the total to pay with the price and the GST under
+  it, and charge that total: a ₹499 pack or flow comes to ₹588.82. Each new
+  order keeps the price, the rate and the GST it was made with. Prices in other
+  currencies stay the same, and the Upgrade button for a plan now says GST is
+  added. Revenue in Admin → Billing includes the GST received. Buying a flow no
+  longer opens the payment when its order could not be saved; before, a
+  customer could pay and not get the flow. Web; neither is sold in the app.
+  **Migration required:** `20270101140501_order_gst.sql`, before the app is
+  updated, or no credits or flow can be bought through Razorpay.
 - **A listing in Bommanahalli is no longer matched to a buyer who asked for
   East Bengaluru.** A buyer's part of the city is matched through the
   localities it covers, and a locality's name was looked for anywhere inside

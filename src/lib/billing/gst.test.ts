@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chargeFor } from './gst';
 
-describe('[BIL-014] what a credit pack costs', () => {
+describe('[BIL-014] what a credit pack or a paid flow costs', () => {
   it.each([
     [9_900, 1_782, 11_682],
     [19_900, 3_582, 23_482],

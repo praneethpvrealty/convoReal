@@ -11185,7 +11185,7 @@
         },
         {
           "id": "BIL-014",
-          "rule": "A credit pack priced in rupees is charged at its listed price plus 18% GST. The buyer sees the total, the price and the GST before choosing a pack, and the total is what Razorpay is asked for. The server works it out; an amount is never taken from the browser. The order keeps the price, the rate and the GST as they were when it was made, and the database refuses an order whose parts do not add up to its total. Orders from before GST was added stay as they were, with nothing filled in. Packs in other currencies are charged as listed, with no GST. The Upgrade button for a plan says that GST is added to the price on it; Razorpay holds what a plan charges. Revenue in Admin → Billing is the money received, so it includes GST.",
+          "rule": "A credit pack or a paid flow priced in rupees is charged at its listed price plus 18% GST. The buyer sees the total and the GST in it before paying, and the total is what Razorpay is asked for. The server works it out; an amount is never taken from the browser. The order keeps the price, the rate and the GST as they were when it was made: a top-up's on its own order, where the database refuses parts that do not add up to its total, and a flow's on the workspace's record of that item, beside the order's id. Orders from before GST was added stay as they were, with nothing filled in. Prices in other currencies are charged as listed, with no GST, and a flow already bought mentions none. The admin types a flow's price before GST, and the screen says so. The Upgrade button for a plan says that GST is added to the price on it; Razorpay holds what a plan charges. Revenue in Admin → Billing is the money received, so it includes GST.",
           "tests": [
             { "file": "src/lib/billing/gst.test.ts", "case": "[BIL-014]" },
             {
@@ -11205,17 +11205,36 @@
               "case": "[BIL-014]"
             },
             {
-              "file": "src/lib/migrations/topup-order-gst.test.ts",
+              "file": "src/lib/migrations/order-gst.test.ts",
+              "case": "[BIL-014]"
+            },
+            {
+              "file": "src/app/api/marketplace/items/route.test.ts",
+              "case": "[BIL-014]"
+            },
+            {
+              "file": "src/app/api/marketplace/items/[id]/checkout/route.test.ts",
+              "case": "[BIL-014]"
+            },
+            {
+              "file": "src/app/(dashboard)/flows/flows-content.test.tsx",
+              "case": "[BIL-014]"
+            },
+            {
+              "file": "src/app/(dashboard)/admin/marketplace-tab.test.tsx",
               "case": "[BIL-014]"
             }
           ],
           "guards": [
-            "supabase/migrations/20270101140501_topup_order_gst.sql",
+            "supabase/migrations/20270101140501_order_gst.sql",
             "src/lib/billing/gst.ts",
             "src/app/api/billing/credits/packages/route.ts",
             "src/app/api/billing/credits/buy/route.ts",
             "src/components/settings/credit-topup.tsx",
-            "src/components/settings/billing-tab.tsx"
+            "src/components/settings/billing-tab.tsx",
+            "src/app/api/marketplace/items/route.ts",
+            "src/app/api/marketplace/items/[id]/checkout/route.ts",
+            "src/app/(dashboard)/flows/flows-content.tsx"
           ]
         }
       ]
@@ -13398,7 +13417,7 @@
         },
         {
           "id": "MKT-005",
-          "rule": "A priced item's steps reach a workspace only once it has bought it. Until then the workspace is offered the item with no flow copy, and members cannot read the item's steps. The Razorpay webhook records the purchase first, then makes the copy and turns it on, once however often the payment is reported; a step that fails answers 500 so Razorpay retries, and the buyer can press Enable meanwhile. A flow is marked enabled only after it is on. An item unpublished between checkout and payment is still delivered. A built-in template cannot be priced, because every workspace can already copy it free from the template gallery. Copies already handed out while an item was free, or before this rule, are never deleted.",
+          "rule": "A priced item's steps reach a workspace only once it has bought it. Until then the workspace is offered the item with no flow copy, and members cannot read the item's steps. The Razorpay webhook records the purchase first, then makes the copy and turns it on, once however often the payment is reported; a step that fails answers 500 so Razorpay retries, and the buyer can press Enable meanwhile. A flow is marked enabled only after it is on. Checkout offers no payment when its order could not be saved on that record, since the webhook could not tell what was bought. An item unpublished between checkout and payment is still delivered. A built-in template cannot be priced, because every workspace can already copy it free from the template gallery. Copies already handed out while an item was free, or before this rule, are never deleted.",
           "tests": [
             {
               "file": "src/lib/migrations/marketplace-paid-flows.test.ts",

@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   rpcs: [] as string[],
   role: 'agent',
   orders: 0,
+  saveFails: false,
 }));
 
 vi.mock('@/lib/auth/account', () => ({
@@ -19,6 +20,18 @@ vi.mock('@/lib/auth/account', () => ({
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
     ...memorySupabase(state.store),
+    from: (table: string) => {
+      const query = memorySupabase(state.store).from(table);
+      return state.saveFails && table === 'account_marketplace_items'
+        ? {
+            ...query,
+            select: query.select.bind(query),
+            update: () => ({
+              eq: async () => ({ error: { message: 'down' } }),
+            }),
+          }
+        : query;
+    },
     rpc: async (name: string) => {
       state.rpcs.push(name);
       return { data: null, error: null };
@@ -52,6 +65,7 @@ beforeEach(() => {
   state.rpcs = [];
   state.role = 'agent';
   state.orders = 0;
+  state.saveFails = false;
   state.store = {
     billing_details: [{ id: 'bd-1', account_id: 'acct-1' }],
     marketplace_items: [
@@ -82,7 +96,7 @@ describe('[MKT-005] POST /api/marketplace/items/[id]/checkout', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
       orderId: 'order_1',
-      amount: 49900,
+      amount: 58882,
       currency: 'INR',
     });
     expect(state.rpcs).toEqual([]);
@@ -93,10 +107,47 @@ describe('[MKT-005] POST /api/marketplace/items/[id]/checkout', () => {
     });
   });
 
+  it('offers no payment when the order could not be saved', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => undefined);
+    state.saveFails = true;
+    const res = await checkout();
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).not.toHaveProperty('orderId');
+  });
+
   it('refuses a second purchase', async () => {
     state.store.account_marketplace_items[0].status = 'purchased';
 
     expect((await checkout()).status).toBe(409);
+  });
+});
+
+describe('[BIL-014] the GST on a paid flow', () => {
+  it('is added to a rupee price, charged and saved', async () => {
+    expect(await (await checkout()).json()).toMatchObject({ amount: 58_882 });
+    expect(state.store.account_marketplace_items[0]).toMatchObject({
+      razorpay_order_id: 'order_1',
+      taxable_amount: 49_900,
+      gst_rate: 18,
+      gst_amount: 8_982,
+    });
+  });
+
+  it('is not added to a price in dollars', async () => {
+    Object.assign(state.store.marketplace_items[0], {
+      price_cents: 599,
+      currency: 'USD',
+    });
+    expect(await (await checkout()).json()).toMatchObject({
+      amount: 599,
+      currency: 'USD',
+    });
+    expect(state.store.account_marketplace_items[0]).toMatchObject({
+      taxable_amount: 599,
+      gst_rate: 0,
+      gst_amount: 0,
+    });
   });
 });
 

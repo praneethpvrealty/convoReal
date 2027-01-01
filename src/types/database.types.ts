@@ -163,36 +163,45 @@ export type Database = {
           account_id: string;
           created_at: string;
           flow_id: string | null;
+          gst_amount: number | null;
+          gst_rate: number | null;
           id: string;
           marketplace_item_id: string;
           purchased_at: string | null;
           razorpay_order_id: string | null;
           razorpay_payment_id: string | null;
           status: string;
+          taxable_amount: number | null;
           updated_at: string;
         };
         Insert: {
           account_id: string;
           created_at?: string;
           flow_id?: string | null;
+          gst_amount?: number | null;
+          gst_rate?: number | null;
           id?: string;
           marketplace_item_id: string;
           purchased_at?: string | null;
           razorpay_order_id?: string | null;
           razorpay_payment_id?: string | null;
           status?: string;
+          taxable_amount?: number | null;
           updated_at?: string;
         };
         Update: {
           account_id?: string;
           created_at?: string;
           flow_id?: string | null;
+          gst_amount?: number | null;
+          gst_rate?: number | null;
           id?: string;
           marketplace_item_id?: string;
           purchased_at?: string | null;
           razorpay_order_id?: string | null;
           razorpay_payment_id?: string | null;
           status?: string;
+          taxable_amount?: number | null;
           updated_at?: string;
         };
         Relationships: [

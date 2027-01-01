@@ -680,7 +680,9 @@ are written only by the service role.
   rows; only the server writes them. `amount` is what the customer pays;
   `taxable_amount` (the listed price), `gst_rate` and `gst_amount` say how it is
   made up, and a check keeps them adding up to it. All three are NULL on orders
-  made before GST was added to rupee packs, and nothing fills them in.
+  made before GST was added to rupee prices, and nothing fills them in.
+  `account_marketplace_items` has the same three for a paid flow, beside the
+  `razorpay_order_id` they belong to; what was paid is in `billing_payments`.
 
 ### Group P: Payments received (migration 20261230182500)
 

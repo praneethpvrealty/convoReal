@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount } from '@/lib/auth/account';
+import { chargeFor } from '@/lib/billing/gst';
 
 /**
  * GET /api/marketplace/items
  *
  * Returns every published marketplace item plus this account's status
- * for each item (provisioned/purchased/enabled) and the copied flow id.
+ * for each item (provisioned/purchased/enabled) and the copied flow id, and
+ * the GST added to its price with the total to pay.
  */
 
 export async function GET() {
@@ -38,8 +40,11 @@ export async function GET() {
     return NextResponse.json({
       items: (items ?? []).map((item) => {
         const accountState = statusByItem.get(item.id);
+        const charge = chargeFor(item.price_cents, item.currency);
         return {
           ...item,
+          gst_percent: charge.gstPercent,
+          total_cents: charge.total,
           account_status: accountState?.status ?? null,
           account_flow_id: accountState?.flow_id ?? null,
           purchased_at: accountState?.purchased_at ?? null,
