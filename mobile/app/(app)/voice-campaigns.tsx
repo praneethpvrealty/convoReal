@@ -305,7 +305,11 @@ function CreateCampaignSheet({
     <BottomSheet visible={visible} onClose={onClose} title="New voice campaign">
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ gap: spacing.md, paddingBottom: spacing.lg }}
+        contentContainerStyle={{
+          gap: spacing.md,
+          paddingHorizontal: spacing.lg,
+          paddingBottom: spacing.lg,
+        }}
       >
         <TextField
           label="Campaign name"
@@ -484,7 +488,14 @@ function PropertySelectSheet({
 
   return (
     <BottomSheet visible={visible} onClose={onClose} title="Select property">
-      <View style={{ gap: spacing.md, minHeight: 320, flexShrink: 1 }}>
+      <View
+        style={{
+          gap: spacing.md,
+          minHeight: 320,
+          flexShrink: 1,
+          paddingHorizontal: spacing.lg,
+        }}
+      >
         <SearchBar
           value={search}
           onChangeText={setSearch}

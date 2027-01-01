@@ -16,11 +16,17 @@ import {
   LIVE_INVOICE_PATH,
   readLiveInvoiceReply,
 } from '@shared/lib/copilot/live/invoice';
+import {
+  LIVE_NOTE_FAILED,
+  LIVE_NOTE_PATH,
+  readLiveNoteReply,
+} from '@shared/lib/copilot/live/note';
 import type {
   LiveCommand,
   LiveEvent,
   LiveFollowUp,
   LiveInvoice,
+  LiveNote,
   LivePicked,
   LiveScreenGroup,
 } from '@shared/lib/copilot/live/protocol';
@@ -182,6 +188,26 @@ export async function confirmLiveCommand(
   } catch (err) {
     return {
       error: err instanceof ApiError ? err.message : LIVE_COMMAND_FAILED,
+    };
+  }
+}
+
+/** Saves the note drafted on a Live card onto its contact. */
+export async function saveLiveNote(
+  note: LiveNote
+): Promise<{ navigateTo: string } | { error: string }> {
+  try {
+    return readLiveNoteReply(
+      true,
+      await apiFetch<unknown>(LIVE_NOTE_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note }),
+      })
+    );
+  } catch (err) {
+    return {
+      error: err instanceof ApiError ? err.message : LIVE_NOTE_FAILED,
     };
   }
 }

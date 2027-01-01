@@ -56,6 +56,7 @@ import {
   fetchLiveShareLinks,
   recordLiveShare,
   runCopilotLiveTurn,
+  saveLiveNote,
 } from '@/lib/copilot-live-transport';
 import {
   readLiveMuted,
@@ -97,6 +98,11 @@ import {
   liveCommandSaved,
   liveHistoryText,
 } from '@shared/lib/copilot/live/command-card';
+import {
+  LIVE_NOTE_SAVE,
+  LIVE_NOTE_SAVING,
+  liveNoteSaved,
+} from '@shared/lib/copilot/live/note';
 import {
   LIVE_IDLE_LABEL,
   LIVE_NEXT_LABEL,
@@ -733,6 +739,35 @@ export function CopilotLive({
     }
     haptic.success();
   };
+  const saveNote = async () => {
+    const note = result?.note;
+    if (!result || !note || saving) return;
+    haptic.tap();
+    stopListening();
+    setError(null);
+    setSaving(true);
+    const made = await saveLiveNote(note);
+    setSaving(false);
+    if ('error' in made) {
+      haptic.warn();
+      setError(made.error);
+      return;
+    }
+    const saved = liveNoteSaved(result, made.navigateTo);
+    const waiting = liveHistoryText(result);
+    historyRef.current = historyRef.current.map((turn) =>
+      turn.role === 'assistant' && turn.text === waiting
+        ? { ...turn, text: liveHistoryText(saved) }
+        : turn
+    );
+    onEditResult((kept) =>
+      kept.note?.id === note.id ? liveNoteSaved(kept, made.navigateTo) : kept
+    );
+    for (const key of ['contact-notes', 'contact-recent-note']) {
+      void queryClient.invalidateQueries({ queryKey: [key, note.contactId] });
+    }
+    haptic.success();
+  };
   const createInvoice = async () => {
     if (!result?.invoice || invoicing) return;
     haptic.tap();
@@ -1357,6 +1392,37 @@ export function CopilotLive({
                         {invoicing
                           ? LIVE_INVOICE_CREATING
                           : LIVE_INVOICE_CREATE}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  {result.note ? (
+                    <Pressable
+                      onPress={() => void saveNote()}
+                      disabled={saving}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: saving, busy: saving }}
+                      style={[
+                        styles.action,
+                        {
+                          borderColor: colors.primary,
+                          backgroundColor: colors.primary,
+                          opacity: saving ? 0.6 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="checkmark"
+                        size={14}
+                        color={colors.onPrimary}
+                      />
+                      <Text
+                        style={{
+                          color: colors.onPrimary,
+                          fontFamily: f.bold,
+                          fontSize: 12.5,
+                        }}
+                      >
+                        {saving ? LIVE_NOTE_SAVING : LIVE_NOTE_SAVE}
                       </Text>
                     </Pressable>
                   ) : null}

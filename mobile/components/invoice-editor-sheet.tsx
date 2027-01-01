@@ -344,7 +344,11 @@ function InvoiceForm({
 
 const styles = StyleSheet.create({
   loading: { padding: spacing.xl, alignItems: 'center' },
-  body: { gap: spacing.md, paddingBottom: spacing.xl },
+  body: {
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xl,
+  },
   hint: { fontSize: 12, lineHeight: 17 },
   sideRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
   toggleRow: {
@@ -357,6 +361,7 @@ const styles = StyleSheet.create({
   sideChip: {
     flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.sm,
     paddingVertical: spacing.sm,

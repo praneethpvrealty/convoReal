@@ -9435,6 +9435,44 @@
             "mobile/components/copilot-live.tsx",
             "mobile/lib/copilot-live-transport.ts"
           ]
+        },
+        {
+          "id": "CPL-059",
+          "rule": "Asking Helper Live to note something about a client (\"Note that Anand Rao wants possession by March\", \"Add a note for Kiran: budget is now 2 crore\") drafts the note on a card on the Live bar, on web and mobile, naming the contact it found. Nothing is written until the member taps Save note: saying \"save it\" is answered with that, and a spoken change redrafts the note. The button saves it as the member's own note on that contact through one route, which needs a member who may write, checks the contact belongs to the workspace, and saves under the id the draft was given so a second tap or a retry adds no second note. A saved card loses its button and offers the contact, and the contact's notes on screen are refreshed. A drafted note holds up to 400 characters, so the whole of it is carried to the next turn and a spoken change never drops its end; a longer one is turned back with a request to shorten it or save it in parts. When Live cannot tell who the note is about, or was given nothing to write, it asks instead of guessing, and a read-only member is told they cannot add notes. A note costs no monthly command. An app that does not say it can show the note card has the request handed to the Helper as before.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-059]"
+            },
+            {
+              "file": "src/lib/copilot/live/note.test.ts",
+              "case": "[CPL-059]"
+            },
+            {
+              "file": "src/app/api/copilot/live/note/route.test.ts",
+              "case": "[CPL-059]"
+            },
+            {
+              "file": "src/app/api/copilot/live/route.test.ts",
+              "case": "[CPL-059]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-059]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CPL-059]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/live/note.ts",
+            "src/app/api/copilot/live/note/route.ts",
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-live.tsx",
+            "mobile/lib/copilot-live-transport.ts"
+          ]
         }
       ]
     },
@@ -12438,6 +12476,16 @@
             {
               "file": "src/lib/mobile-parity.test.ts",
               "case": "[UIX-061]"
+            }
+          ]
+        },
+        {
+          "id": "UIX-062",
+          "rule": "A mobile bottom sheet's content never touches the screen edges. BottomSheet in mobile/components/sheet.tsx pads only its title row, so every sheet insets its own content by spacing.lg to line up with the title. The Review invoice, New voice campaign, Select property, New announcement, New, Edit and Send greeting, Report to owner, Ask for property details and confidential-listing access sheets name that inset on their scrolling content, and the owner report on its load error too; before, their labels and fields ran edge to edge under an inset title.",
+          "tests": [
+            {
+              "file": "mobile/lib/sheet-content-inset.test.ts",
+              "case": "[UIX-062]"
             }
           ]
         }

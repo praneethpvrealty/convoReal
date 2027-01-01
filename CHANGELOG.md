@@ -19,12 +19,14 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
-- **A Stripe credit purchase cannot start until Stripe can confirm it.** Credits
-  bought through Stripe are added when Stripe's webhook reports the payment.
-  With a Stripe key set but no webhook secret, a buyer could pay and get
-  nothing. Checkout now answers that international payments are not yet
-  available until both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set.
-  Razorpay purchases are unchanged.
+- **Review invoice no longer runs edge to edge in the app.** The invoice
+  review sheet's labels and fields touched both sides of the screen while its
+  title sat inset. They now line up with the title, and the Buyer, Seller and
+  Both choices keep their label centred when selected. The same fix applies to
+  the New voice campaign and its property picker, New announcement, New, Edit
+  and Send greeting, Report to owner, Ask for property details and
+  confidential-listing access sheets. Mobile only; the web editor was not
+  affected.
 - **Helper Live now confirms a meeting, reminder or new record without
   leaving.** Asking Live to schedule a meeting, set a reminder, add a lead or
   a listing, or change a record used to close Live and open the Helper chat
@@ -37,6 +39,12 @@ than a written entry. Newest first.
   number and joins your answer to the request, instead of asking for it all
   in one sentence. Several drafts at once and a question of which record still open the
   Helper chat.
+- **Add a note on a client by voice in Helper Live.** "Note that Anand Rao
+  wants possession by March" or "Add a note for Kiran: budget is now 2 crore"
+  drafts the note on the Live bar with the contact's name, on web and mobile.
+  Say a change to reword it, then tap Save note: it is saved as your own note
+  on that contact, and the card offers the contact. Nothing is written by
+  voice alone, and Live asks who you mean when it cannot tell.
 - **The Helper understands "Jan 4th 11:00 a.m." as a day and time.** After the
   Helper asked "When should I put this on the calendar?", answering "Schedule on
   Jan 4th 11:00 a.m." got "I have prepared the site visit… Please confirm the
@@ -87,6 +95,12 @@ than a written entry. Newest first.
   instead of making a second one. A card with no GST now says how to add it, one
   with GST reminds you to add your GSTIN when it is missing, and the Helper knows
   the Charge GST switch on a draft works on the phone too.
+- **A Stripe credit purchase cannot start until Stripe can confirm it.** Credits
+  bought through Stripe are added when Stripe's webhook reports the payment.
+  With a Stripe key set but no webhook secret, a buyer could pay and get
+  nothing. Checkout now answers that international payments are not yet
+  available until both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set.
+  Razorpay purchases are unchanged.
 
 #### 31 December 2026
 
