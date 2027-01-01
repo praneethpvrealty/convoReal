@@ -18,6 +18,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isAgentContact } from '@/lib/inventory/showcase-audience';
 import { buyerAlertHold, runClock } from '@/lib/notifications/quiet-hours';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { lookupConversation } from '@/lib/conversations/resolve';
@@ -751,7 +752,15 @@ export async function sweepDueOutreachFollowups(
       const holdAt = holds.get(accountId) ?? (await buyerAlertHold(accountId));
       holds.set(accountId, holdAt);
       const { deliverAt } = holdAt(clock());
-      if (deliverAt) {
+      const { data: contact } = deliverAt
+        ? await admin
+            .from('contacts')
+            .select('classification')
+            .eq('id', row.contact_id)
+            .eq('account_id', accountId)
+            .maybeSingle()
+        : { data: null };
+      if (deliverAt && !isAgentContact(contact ?? {})) {
         await admin
           .from('outreach_followups')
           .update({ scheduled_for: deliverAt.toISOString() })
