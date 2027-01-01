@@ -120,8 +120,9 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   out of the text and `copilot_live_area_search` narrows the records by the
   stems of that zone's localities (`src/lib/bengaluru-zones.ts`, the matching
   engine's list) and by the other words. It returns each row's locality text,
-  and `liveZoneRowMatches` confirms the row with `rowMatchesBengaluruZone`, so
-  the engine's rule is the only one. The result carries `zones`, and the model
+  and `liveZoneRowMatches` confirms the row by the engine's `localityStems`,
+  as whole stems (the engine's bare-substring tier would read HAL into every
+  "-halli"). The result carries `zones`, and the model
   is told the part was searched whole.
 - **The model never writes names.** `agent.ts` runs at most three rounds of
   tool calls (`find_records`, `who_engaged`, `who_was_sent`) and a final step that points at

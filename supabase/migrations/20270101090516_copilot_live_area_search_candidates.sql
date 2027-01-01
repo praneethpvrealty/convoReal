@@ -7,16 +7,15 @@
 -- Indiranagar, "Electronics City Phase 1" is Electronic City), so the
 -- two disagreed about the same listing.
 --
--- This form only narrows. Each place is given as "label|stems": the
--- locality's name and the engine's own stems for it ("indiranagar|
--- indira", "electronic city|electronic"). A row is kept when its
--- locality text holds the name, or holds every stem at the start of a
--- word, which are the engine's two ways to accept it and nothing
--- looser: a short stem such as "rt" (RT Nagar) must not pass every
--- "apartment", or false rows would fill the list before it is cut.
+-- This form only narrows. Each place is given as "phrase|stems". A
+-- locality comes as the engine's own stems ("|indira", "|electronic")
+-- and a row is kept when every stem starts a word of its locality
+-- text. What the member said ("north bangalore|") comes as a phrase
+-- and must stand there as whole words. Neither is a bare substring:
+-- "rt" (RT Nagar) must not pass every "apartment", nor "hal" (HAL)
+-- every "-halli", or false rows would fill the list before it is cut.
 -- The row's locality text comes back in `matched`, and the app
--- confirms each row with the engine's rule
--- (src/lib/copilot/live/records.ts), so there is one rule.
+-- confirms each row by whole stems (src/lib/copilot/live/records.ts).
 --
 -- A contact's locality text is the areas they want: their own areas
 -- and the areas of each active requirement. An area they ruled out
@@ -51,18 +50,19 @@ SECURITY INVOKER
 SET search_path = public
 AS $$
   WITH places AS (
-    SELECT DISTINCT n.label, n.stems
+    SELECT DISTINCT n.phrase, n.stems
     FROM UNNEST(COALESCE(p_places, '{}'::TEXT[])) AS p
     CROSS JOIN LATERAL (
       SELECT
-        BTRIM(LOWER(SPLIT_PART(p, '|', 1))) AS label,
+        BTRIM(REGEXP_REPLACE(
+          LOWER(SPLIT_PART(p, '|', 1)), '[^a-z0-9]+', ' ', 'g')) AS phrase,
         ARRAY(
           SELECT s
           FROM REGEXP_SPLIT_TO_TABLE(LOWER(SPLIT_PART(p, '|', 2)), '[^a-z0-9]+') AS s
           WHERE s <> ''
         ) AS stems
     ) AS n
-    WHERE LENGTH(n.label) >= 2 OR CARDINALITY(n.stems) > 0
+    WHERE LENGTH(n.phrase) >= 2 OR CARDINALITY(n.stems) > 0
     LIMIT 200
   ),
   terms AS (
@@ -140,14 +140,16 @@ AS $$
     SELECT h.id, h.at, h.texts
     FROM hay h
     CROSS JOIN LATERAL (
-      SELECT LOWER(ARRAY_TO_STRING(h.texts, ' | ')) AS area
+      SELECT ' ' || REGEXP_REPLACE(
+        LOWER(ARRAY_TO_STRING(h.texts, ' | ')), '[^a-z0-9]+', ' ', 'g') || ' ' AS area
     ) AS a
     WHERE EXISTS (
         SELECT 1 FROM places n
-        WHERE (LENGTH(n.label) >= 2 AND POSITION(n.label IN a.area) > 0)
+        WHERE (LENGTH(n.phrase) >= 2
+            AND POSITION(' ' || n.phrase || ' ' IN a.area) > 0)
           OR (CARDINALITY(n.stems) > 0 AND NOT EXISTS (
             SELECT 1 FROM UNNEST(n.stems) AS stem
-            WHERE a.area !~ ('\m' || stem))))
+            WHERE POSITION(' ' || stem IN a.area) = 0)))
       AND NOT EXISTS (
         SELECT 1 FROM UNNEST((SELECT words FROM terms)) AS w
         WHERE POSITION(w IN LOWER(COALESCE(h.everything, ''))) = 0)
@@ -159,7 +161,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.copilot_live_area_search(UUID, TEXT, TEXT[], TEXT[], INT) IS
-  'Helper live mode: the contacts or listings whose locality text holds the name of any given place, or every stem of it at the start of a word, and that hold every other given word, with that locality text in matched for the app to confirm by the matching engine''s rule. Places are given as label|stems. SECURITY INVOKER, so the caller''s RLS policies decide what is read.';
+  'Helper live mode: the contacts or listings whose locality text holds any given place, as a whole phrase or as every stem at the start of a word, and that hold every other given word, with that locality text in matched for the app to confirm. Places are given as phrase|stems. SECURITY INVOKER, so the caller''s RLS policies decide what is read.';
 
 REVOKE ALL ON FUNCTION public.copilot_live_area_search(UUID, TEXT, TEXT[], TEXT[], INT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.copilot_live_area_search(UUID, TEXT, TEXT[], TEXT[], INT) TO authenticated;

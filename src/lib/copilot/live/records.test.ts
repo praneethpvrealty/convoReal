@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { LIVE_ENTITIES, describeLiveEntities } from './catalog';
-import { rowMatchesBengaluruZone } from '../../locality-match';
+import { bengaluruZoneLocalities } from '../../bengaluru-zones';
 import {
   findLiveRecords,
   liveSearchTerms,
@@ -138,12 +138,12 @@ describe('Helper Live records', () => {
     });
     expect(args.p_places).toEqual(
       expect.arrayContaining([
-        'hebbal|hebbal',
-        'yelahanka|yelahanka',
-        'rt nagar|rt',
-        'kalyan nagar|kalyan',
-        '|north bangalore',
-        '|north bengaluru',
+        '|hebbal',
+        '|yelahanka',
+        '|rt',
+        '|kalyan',
+        'north bangalore|',
+        'north bengaluru|',
       ])
     );
     expect(args.p_places.join(' ')).not.toContain('whitefield');
@@ -157,7 +157,7 @@ describe('Helper Live records', () => {
     ]);
   });
 
-  it('[CPL-060] reads a locality the way the matching engine does', () => {
+  it('[CPL-060] reads a locality by the matching engine’s stems, as whole stems', () => {
     const east = liveSearchZones('properties', 'east bangalore')!;
     const south = liveSearchZones('properties', 'south bengaluru')!;
     const listing = (sublocality: string, title = '') => [
@@ -167,48 +167,42 @@ describe('Helper Live records', () => {
       '',
       title,
     ];
+    expect(bengaluruZoneLocalities('East Bengaluru')).toContain('HAL');
+    expect(liveZoneRowMatches(east, listing('Indira Nagar'))).toBe(true);
+    expect(liveZoneRowMatches(east, listing('HAL 2nd Stage'))).toBe(true);
+    expect(liveZoneRowMatches(south, listing('Electronics City Phase 1'))).toBe(
+      true
+    );
     expect(
-      liveZoneRowMatches('properties', east, listing('Indira Nagar'))
-    ).toBe(true);
-    expect(
-      liveZoneRowMatches(
-        'properties',
-        south,
-        listing('Electronics City Phase 1')
-      )
-    ).toBe(true);
-    expect(
-      liveZoneRowMatches(
-        'properties',
-        south,
-        listing('', 'Flat in East Bangalore')
-      )
+      liveZoneRowMatches(south, listing('', 'Flat in East Bangalore'))
     ).toBe(false);
     expect(
-      liveZoneRowMatches(
-        'properties',
-        east,
-        listing('', 'Flat in East Bangalore')
-      )
+      liveZoneRowMatches(east, listing('', 'Flat in East Bangalore'))
     ).toBe(true);
-    expect(
-      liveZoneRowMatches('properties', east, listing('Yelahanka New Town'))
-    ).toBe(false);
-    for (const locality of ['Indiranagar', 'Whitefield', 'Marathahalli']) {
-      expect(
-        rowMatchesBengaluruZone({ sublocality: locality }, 'East Bengaluru')
-      ).toBe(liveZoneRowMatches('properties', east, listing(locality)));
+    for (const outside of [
+      'Yelahanka New Town',
+      'Uttarahalli',
+      'Dasarahalli',
+      'Nayandahalli',
+    ]) {
+      expect(liveZoneRowMatches(east, listing(outside))).toBe(false);
     }
-
     expect(
-      liveZoneRowMatches('contacts', east, ['Indira Nagar', '3 BHK under 2 Cr'])
-    ).toBe(true);
-    expect(
-      liveZoneRowMatches('contacts', east, ['Yelahanka', 'wants a villa'])
+      liveZoneRowMatches(east, listing('', 'East facing villa, Bengaluru'))
     ).toBe(false);
-    expect(
-      liveZoneRowMatches('contacts', east, ['', 'anywhere in east Bengaluru'])
-    ).toBe(true);
+
+    expect(liveZoneRowMatches(east, ['Koramangala', 'Indira Nagar'])).toBe(
+      true
+    );
+    expect(liveZoneRowMatches(east, ['Yelahanka', 'Bommanahalli'])).toBe(false);
+    expect(liveZoneRowMatches(east, ['', 'anywhere in east Bengaluru'])).toBe(
+      true
+    );
+
+    expect(east.places).toEqual(
+      expect.arrayContaining(['|hal', '|indira', 'east bangalore|'])
+    );
+    expect(east.places.every((place) => place.includes('|'))).toBe(true);
   });
 
   it('[CPL-060] says the count is a minimum when more rows than it can confirm were found', async () => {

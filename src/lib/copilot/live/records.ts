@@ -4,12 +4,7 @@ import {
   splitBengaluruZones,
   type BengaluruZone,
 } from '../../bengaluru-zones';
-import {
-  LOCALITY_MATCH_FIELDS,
-  localityStems,
-  rowMatchesBengaluruZone,
-  textContainsLocality,
-} from '../../locality-match';
+import { localityStems } from '../../locality-match';
 import { splitUnitNumber, unitNumberFilter } from '../../inventory/unit-number';
 import {
   liveEntity,
@@ -73,8 +68,8 @@ export interface LiveSearchZones {
   zones: BengaluruZone[];
   /** The zone as the member said it, for a row that names the part itself. */
   said: string[];
-  /** Each locality as "name|stems", the matching engine's two ways to read
-   *  it, to narrow the read. What was said has stems only. */
+  /** What narrows the read, as "phrase|stems": a locality as the matching
+   *  engine's stems, and what was said as a phrase. */
   places: string[];
   rest: string;
 }
@@ -111,37 +106,43 @@ export function liveSearchZones(
     said,
     places: [
       ...new Set([
-        ...localities.map(
-          (locality) =>
-            `${locality.trim().toLowerCase()}|${localityStems(locality).join(' ')}`
-        ),
-        ...said.map((phrase) => `|${phrase}`),
+        ...localities.map((locality) => {
+          const stems = localityStems(locality);
+          return stems.length ? `|${stems.join(' ')}` : `${plain(locality)}|`;
+        }),
+        ...said.map((phrase) => `${phrase}|`),
       ]),
     ],
     rest,
   };
 }
 
-/** Whether a row the area search returned is inside the part of the city,
- *  by the matching engine's own reading of a locality. `texts` is the row's
- *  locality text: a listing's five locality fields in the engine's order, or
- *  every area a contact wants. */
+/** Whether a text names the locality, by the matching engine's stems
+ *  ("Indira Nagar" is Indiranagar, "Electronics City Phase 1" is Electronic
+ *  City). Every stem has to be a whole one of the text's: the engine also
+ *  takes the bare name anywhere inside the text, which reads HAL into every
+ *  "-halli" and is left out here. */
+function textNamesZoneLocality(text: string, locality: string): boolean {
+  const wanted = localityStems(locality);
+  if (!wanted.length)
+    return ` ${plain(text)} `.includes(` ${plain(locality)} `);
+  const have = new Set(localityStems(text));
+  return wanted.every((stem) => have.has(stem));
+}
+
+/** Whether a row the area search returned is inside the part of the city.
+ *  `texts` is the row's locality text: a listing's locality fields, or every
+ *  area a contact wants. One of them has to name a locality of the part, or
+ *  the part itself as the member said it. */
 export function liveZoneRowMatches(
-  entityKey: string,
   zoned: Pick<LiveSearchZones, 'zones' | 'said'>,
   texts: string[]
 ): boolean {
   const spoken = ` ${texts.map(plain).join(' | ')} `;
   if (zoned.said.some((phrase) => spoken.includes(` ${phrase} `))) return true;
-  if (entityKey === 'properties') {
-    const row = Object.fromEntries(
-      LOCALITY_MATCH_FIELDS.map((field, index) => [field, texts[index] ?? null])
-    );
-    return zoned.zones.some((zone) => rowMatchesBengaluruZone(row, zone));
-  }
   return zoned.zones.some((zone) =>
     bengaluruZoneLocalities(zone).some((locality) =>
-      texts.some((text) => !!text && textContainsLocality(text, locality))
+      texts.some((text) => !!text && textNamesZoneLocality(text, locality))
     )
   );
 }
@@ -378,9 +379,7 @@ async function readRecords(
       total: number | string | null;
     }>;
     const rows = zoned
-      ? found.filter((row) =>
-          liveZoneRowMatches(entity.key, zoned, row.matched ?? [])
-        )
+      ? found.filter((row) => liveZoneRowMatches(zoned, row.matched ?? []))
       : found;
     for (const row of rows.slice(0, TEXT_MATCH_LIMIT)) {
       matchedById.set(row.id, zoned ? ['area'] : (row.matched ?? []));
