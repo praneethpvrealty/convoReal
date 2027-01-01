@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   db: null as unknown,
   tables: {} as Record<string, Record<string, unknown>[]>,
   broken: new Set<string>(),
+  failedChecks: 0,
   send: vi.fn(),
 }));
 
@@ -90,6 +91,10 @@ function makeDb(): SupabaseClient {
           : b;
       },
       maybeSingle: async () => {
+        if (table === 'properties' && h.failedChecks > 0) {
+          h.failedChecks -= 1;
+          return { data: null, error: { message: 'down' } };
+        }
         const { data, error } = run();
         return { data: data?.[0] ?? null, error };
       },
@@ -160,6 +165,7 @@ beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   h.broken.clear();
+  h.failedChecks = 0;
   h.send.mockReset().mockResolvedValue({ success: true, reachedMeta: true });
   db = makeDb();
   h.db = db;
@@ -458,6 +464,89 @@ describe('[SAF-005] a listing ConvoReal staff have hidden', () => {
       at('2027-01-02T07:30:00');
       expect((await drainHeldBuyerAlerts(db)).sent).toBe(1);
       expect(sentTo()).toEqual(['b-1']);
+    });
+  });
+
+  describe('direct owner property alerts', () => {
+    const buyers = [
+      contact('b-1'),
+      contact('b-2'),
+      contact('b-3'),
+      contact('c-1', { account_id: 'acc-2' }),
+    ];
+    const sweep = () => runDealModeSweep(db);
+    const cards = () =>
+      (h.tables.match_events ?? []).map((event) => event.account_id);
+    const remove = () => {
+      h.tables.properties = [];
+    };
+    const afterPoolRead = (act: () => void) => {
+      const { from } = db;
+      db.from = ((table: string) => {
+        if (table === 'contacts') {
+          act();
+          db.from = from;
+        }
+        return from(table);
+      }) as typeof from;
+    };
+
+    beforeEach(() => {
+      seed(
+        buyers.map((buyer) => ({ ...buyer })),
+        [{ id: 'acc-1' }, { id: 'acc-2' }]
+      );
+      at('2027-01-01T12:00:00');
+    });
+
+    it('reach every matched buyer when nothing changes', async () => {
+      expect(await sweep()).toMatchObject({ eventsCreated: 2, notified: 4 });
+      expect(sentTo()).toEqual(['b-1', 'b-2', 'b-3', 'c-1']);
+      expect(cards()).toEqual(['acc-1', 'acc-2']);
+    });
+
+    it.each([
+      ['hidden', hide],
+      ['deleted', remove],
+    ])(
+      'stop for everyone not reached yet when it is %s part-way',
+      async (_how, act) => {
+        h.send.mockImplementationOnce(async () => {
+          act();
+          return { success: true, reachedMeta: true };
+        });
+        expect(await sweep()).toMatchObject({ eventsCreated: 1, notified: 1 });
+        expect(sentTo()).toEqual(['b-1']);
+        expect(cards()).toEqual(['acc-1']);
+      }
+    );
+
+    it('record nothing when it is hidden before the first one, so a later sweep still sends them', async () => {
+      afterPoolRead(hide);
+      expect(await sweep()).toMatchObject({ eventsCreated: 0, notified: 0 });
+      expect(cards()).toEqual([]);
+      expect(h.send).not.toHaveBeenCalled();
+
+      lift();
+      Object.assign(h.tables.properties[0], { is_published: true });
+      expect((await sweep()).notified).toBe(4);
+    });
+
+    it('skip only the person the check failed for', async () => {
+      h.send.mockImplementationOnce(async () => {
+        h.failedChecks = 1;
+        return { success: true, reachedMeta: true };
+      });
+      expect((await sweep()).notified).toBe(3);
+      expect(sentTo()).toEqual(['b-1', 'b-3', 'c-1']);
+    });
+
+    it('leave a workspace unrecorded when the check before its card fails', async () => {
+      h.failedChecks = 1;
+      expect((await sweep()).notified).toBe(1);
+      expect(cards()).toEqual(['acc-2']);
+      expect((await sweep()).notified).toBe(3);
+      expect(sentTo()).toEqual(['c-1', 'b-1', 'b-2', 'b-3']);
     });
   });
 

@@ -39,6 +39,7 @@ import {
 } from './notify';
 import { holdBuyerAlert } from '@/lib/buyer/held-alerts';
 import { isAgentContact } from '@/lib/inventory/showcase-audience';
+import { checkListingBeforeSend } from '@/lib/moderation/listing-hold';
 import { buyerAlertHold } from '@/lib/notifications/quiet-hours';
 import { contactHandle } from '@/lib/contacts/reachability';
 
@@ -147,6 +148,8 @@ export async function runDealModeSweep(
 
   for (const property of pool as Property[]) {
     const snapshot = buildMaskedPropertySnapshot(property);
+    const checkListing = () =>
+      checkListingBeforeSend(db, property.account_id, property.id);
 
     for (const [buyerAccountId, buyerContacts] of contactsByAccount) {
       // Never match a property into its own tenant — the agency
@@ -164,6 +167,10 @@ export async function runDealModeSweep(
         continue;
       }
       if (results.length === 0) continue;
+
+      const beforeEvent = await checkListing();
+      if (beforeEvent === 'unread') continue;
+      if (beforeEvent !== 'ok') break;
 
       const targets: MatchEventTarget[] = results.map((r) => ({
         id: r.contact.id,
@@ -213,6 +220,9 @@ export async function runDealModeSweep(
             }
             continue;
           }
+          const beforeAlert = await checkListing();
+          if (beforeAlert === 'unread') continue;
+          if (beforeAlert !== 'ok') break;
           const { sent } = await sendDealModeAlert(
             db,
             buyerAccountId,

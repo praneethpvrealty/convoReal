@@ -219,7 +219,8 @@ than a written entry. Newest first.
   told why it cannot be sent if you try to share it. A broadcast or Match Radar
   alert about it stops for everyone it has not reached yet, photos and details a
   buyer asked for and a share you started stop partway, and a lead who enquired
-  about it gets no enquiry notice. The daily match digest, "Show more
+  about it gets no enquiry notice. A Deal Mode alert about it stops for the
+  buyers it has not reached. The daily match digest, "Show more
   properties" and the one-tap list after a shortlist leave it out and carry on
   with the other listings. The private deal page says
   "Your property" instead of naming it. Visit reminders still go out.
