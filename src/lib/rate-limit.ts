@@ -388,6 +388,9 @@ export const RATE_LIMITS = {
    *  over an uploaded document; re-matching an edited schedule does
    *  not count. */
   guidanceValueRead: { limit: 10, windowMs: 60_000 },
+  /** GST certificate reads, per account. Free of credits, so this is
+   *  the whole cost bound; the upload itself is stored either way. */
+  gstCertificateRead: { limit: 5, windowMs: 3_600_000 },
   /** The same reads for Portfolio users, per person per day. They have
    *  no credit wallet, so this is the whole cost bound. */
   guidanceValuePortalDaily: { limit: 10, windowMs: 86_400_000 },
