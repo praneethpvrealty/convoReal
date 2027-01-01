@@ -737,6 +737,69 @@ describe('Helper Live agent', () => {
     ).toContain('the app searches every locality it covers');
   });
 
+  it('[CPL-060] does not offer the list screen as the same list for a part of the city', async () => {
+    const { events, input } = setup(
+      [
+        '{"task":"Listings","calls":[{"tool":"find_records","args":{"entity":"properties","text":"North Bangalore","filters":{"type":"villa"}}}]}',
+        '{"final":{"title":"1 villa in North Bangalore","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        message: 'Show villas in North Bangalore',
+        records: vi.fn(async () => ({
+          ...foundListings(['Villa in Hebbal']),
+          total: 14,
+          zones: ['North Bengaluru'],
+        })),
+      }
+    );
+    await runLiveTurn(input);
+    const link = resultOf(events).groups[0].seeAll;
+    expect(link?.label).toBe('Open Inventory (not every filter carries over)');
+    expect(decodeURIComponent(link?.navigateTo ?? '')).not.toMatch(
+      /north|bangalore/i
+    );
+    expect(link?.navigateTo).toContain('search=villa');
+
+    const ruledOut = setup(
+      [
+        '{"task":"Listings","calls":[{"tool":"find_records","args":{"entity":"properties","text":"not in South Bangalore","filters":{"type":"villa"}}}]}',
+        '{"final":{"title":"Villas outside the south","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        message: 'Show villas not in South Bangalore',
+        records: vi.fn(async () => ({
+          ...foundListings(['Villa in Hebbal']),
+          total: 14,
+        })),
+      }
+    );
+    await runLiveTurn(ruledOut.input);
+    const other = resultOf(ruledOut.events).groups[0].seeAll;
+    expect(other?.label).toBe('Open Inventory (not every filter carries over)');
+    expect(decodeURIComponent(other?.navigateTo ?? '')).not.toMatch(
+      /south|bangalore/i
+    );
+
+    const locality = setup(
+      [
+        '{"task":"Listings","calls":[{"tool":"find_records","args":{"entity":"properties","text":"Hebbal"}}]}',
+        '{"final":{"title":"Listings in Hebbal","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        message: 'Show listings in Hebbal',
+        records: vi.fn(async () => ({
+          ...foundListings(['Villa in Hebbal']),
+          total: 14,
+        })),
+      }
+    );
+    await runLiveTurn(locality.input);
+    expect(resultOf(locality.events).groups[0].seeAll).toEqual({
+      navigateTo: '/inventory?search=Hebbal&list=all',
+      label: 'See all in Inventory',
+    });
+  });
+
   it('[CPL-060] does not call a cut search of a part of the city the whole answer', async () => {
     const { events, input, model } = setup(
       [

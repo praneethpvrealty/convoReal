@@ -4,6 +4,7 @@ import {
   getAuthorityService,
   localitySlug,
   publishedLocalities,
+  tenantHref,
 } from './authority';
 import type { Property } from '@/types';
 
@@ -34,5 +35,16 @@ describe('SEO authority content', () => {
     const localities = publishedLocalities(rows);
     expect(localities.get('bengaluru')?.properties).toHaveLength(2);
     expect(localities.size).toBe(1);
+  });
+
+  it('[PRP-105] keeps the workspace on every advisory link', () => {
+    expect(tenantHref('/services/property-sourcing', 'acct-1')).toBe(
+      '/services/property-sourcing?ref=acct-1'
+    );
+    expect(tenantHref('/', 'acct-1')).toBe('/?ref=acct-1');
+    expect(tenantHref('/?mode=view', 'acct-1')).toBe('/?mode=view&ref=acct-1');
+    expect(tenantHref('/services/property-sourcing', null)).toBe(
+      '/services/property-sourcing'
+    );
   });
 });

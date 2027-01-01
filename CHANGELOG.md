@@ -19,21 +19,28 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
-- **Reminders and agendas never use another workspace's people or listings.** If
-  an event was wrongly linked to another workspace's contact, liaison or
-  property, its reminders now leave them out: no call or message to them, and no
-  name, number or address in yours. Everyone else on the event is still reminded.
-  The agenda PDF, calendar feed, Google Calendar, the WhatsApp "today" and
-  schedule replies, the agenda API and portal expiry reminders leave them out too.
-- **No meeting reminder goes out once the meeting has started.** One held by quiet
-  hours, or still being retried, used to arrive up to a day late. It is now
-  dropped, for clients, liaisons and your team, and the "Message contact" button
-  says the appointment has already started. The overdue nudge still comes after.
-- **Meetings and to-dos can only be linked to your own workspace's contacts,
-  properties and liaisons.** If the person on a Helper card was merged or removed
-  before you confirm, the card now asks you to pick someone else. Merging contacts
-  and showcase enquiries no longer touch another workspace's records.
-  **Migration required:** `20270101110000_event_links_same_workspace.sql`.
+- **Service and location pages now look and behave like the showcase they
+  belong to.** A showcase's service pages and "Property consultant in …"
+  pages were white pages with no header, and on a `name.convoreal.com`
+  showcase they opened under the default workspace: the service page carried
+  another business's name and every location link answered "not found". They
+  now open in the workspace's own showcase design with its header (business
+  name, Browse properties, Portal Login), list the other services, and end
+  with the showcase footer. Every link keeps the visitor on the same
+  workspace. The Property advisory block on the showcase is drawn in the
+  showcase's colours and sits above the copyright line instead of below it.
+  A custom service's page text is now shown as plain text with its line
+  breaks; HTML typed there is no longer run as markup.
+  Web only (public showcase). Self-hosters on the wildcard Worker can also pin
+  `__tenant` on `/services/*` and `/property-consultants/*`, so a typed or
+  search-result address opens the right workspace too; see
+  `docs/domain-rehosting-guide.md`.
+- **A Helper Live area list no longer links to an empty screen.** After a
+  search such as "listings in North Bangalore", the card's link read "See all
+  in Inventory" and opened Inventory searching for the words "North
+  Bangalore", which no listing holds, so the screen was usually empty. The
+  link now leaves the part of the city out, keeps the filters the screen can
+  read, and says that not every filter carries over. Web and mobile.
 - **Review invoice no longer runs edge to edge in the app.** The invoice
   review sheet's labels and fields touched both sides of the screen while its
   title sat inset. They now line up with the title, and the Buyer, Seller and
@@ -137,6 +144,21 @@ than a written entry. Newest first.
   nothing. Checkout now answers that international payments are not yet
   available until both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set.
   Razorpay purchases are unchanged.
+- **Reminders and agendas never use another workspace's people or listings.** If
+  an event was wrongly linked to another workspace's contact, liaison or
+  property, its reminders now leave them out: no call or message to them, and no
+  name, number or address in yours. Everyone else on the event is still reminded.
+  The agenda PDF, calendar feed, Google Calendar, the WhatsApp "today" and
+  schedule replies, the agenda API and portal expiry reminders leave them out too.
+- **No meeting reminder goes out once the meeting has started.** One held by quiet
+  hours, or still being retried, used to arrive up to a day late. It is now
+  dropped, for clients, liaisons and your team, and the "Message contact" button
+  says the appointment has already started. The overdue nudge still comes after.
+- **Meetings and to-dos can only be linked to your own workspace's contacts,
+  properties and liaisons.** If the person on a Helper card was merged or removed
+  before you confirm, the card now asks you to pick someone else. Merging contacts
+  and showcase enquiries no longer touch another workspace's records.
+  **Migration required:** `20270101110000_event_links_same_workspace.sql`.
 
 #### 31 December 2026
 

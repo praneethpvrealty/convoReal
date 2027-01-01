@@ -5027,6 +5027,40 @@
               "case": "[PRP-104]"
             }
           ]
+        },
+        {
+          "id": "PRP-105",
+          "rule": "A showcase's advisory pages belong to the showcase they are reached from. The service pages (/services/[service]) and consultant location pages (/property-consultants/[city]) open in that workspace's own showcase frame: its chosen design, a header with the business name linking back to its listings, Browse properties and Portal Login, and the showcase footer with the own-portal link. The Property advisory block on the showcase sits on the showcase surface above the copyright footer, never after it. Every link in the block, in the Our Services cards and on the advisory pages themselves carries the workspace id (?ref=), because the wildcard tenant Worker forwards these paths to the main site with no tenant label; without it a tenant's service page showed the default workspace's name and its location pages answered 404. The pages also accept the Worker's ?__tenant= label, and a tenant host wins over an id in the link. The showcase home those links return to opens the workspace the link names even where a default workspace is configured; a tenant host or a listing's own workspace still wins. A seller page still shows no advisory block. A workspace's own service text is shown as text with its line breaks, never as markup: these pages are served from the origin every workspace shares.",
+          "tests": [
+            {
+              "file": "src/lib/seo/authority.test.ts",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "src/lib/seo/authority-context.test.ts",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "src/components/showcase/authority-links.test.tsx",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "src/components/showcase/public-site-shell.test.tsx",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "src/components/showcase/showcase-view.advisory-slot.test.tsx",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "src/app/services/[service]/page.test.tsx",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "src/app/(showcase)/page.audience.test.tsx",
+              "case": "[PRP-105]"
+            }
+          ]
         }
       ]
     },
@@ -9659,7 +9693,7 @@
         },
         {
           "id": "CPL-060",
-          "rule": "A Helper Live search for contacts or listings that names a part of Bengaluru (\"commercial properties in North Bangalore\", \"buyers looking in East Bengaluru\", \"office space on ORR\", \"flats in the CBD\") is answered from every locality that part covers, using the same zone list the matching engine uses, because a listing or a requirement names a locality and never the part. North covers the north-east and north-west, and south the south-east and south-west. A locality is read by the matching engine's stems (\"Indira Nagar\" is Indiranagar, \"Electronics City Phase 1\" is Electronic City), and every stem has to be a whole one of the text's, so HAL is not read into Bommanahalli or RT Nagar into an apartment. A road is named only with the word road (Rd and Main Road count), so a Brigade project is not Brigade Road and Kanakapura town is not Kanakapura Road, and never inside a longer road: Old Airport Road is not Airport Road. This is checked over the listing's locality, sublocality, location, project and title, or the areas a contact wants (their own areas and those of each active requirement, never an area they ruled out): the database narrows the rows by those stems at the start of a word, and the app confirms each one by whole stems. A row that names the part itself, as whole words, also counts, and so does one that names a part inside it (the north takes in the north-east and north-west); East Bengaluru is not read into South-East Bengaluru. Every other word asked for must still be present, looked for in the same fields as the ordinary text search, a listing in another city is left out, and the search reads under the member's own access. The model is told the part was searched whole so it does not search again by other words, and, when more rows were found than could be confirmed, that the count is a minimum and not the whole answer, also when none of the checked rows fit. A part that is ruled out (\"not South Bangalore\", \"not in South Bangalore\", \"other than the CBD\") is taken out of the words with its negating words and is not searched, also when it is the only part named. A part ruled out of the part it is inside (\"South Bangalore but not South-East Bangalore\") leaves its localities and its name out of what is searched, and the model is told so. A locality name, a bare direction (\"east facing\") and every other kind of record are searched as before.",
+          "rule": "A Helper Live search for contacts or listings that names a part of Bengaluru (\"commercial properties in North Bangalore\", \"buyers looking in East Bengaluru\", \"office space on ORR\", \"flats in the CBD\") is answered from every locality that part covers, using the same zone list the matching engine uses, because a listing or a requirement names a locality and never the part. North covers the north-east and north-west, and south the south-east and south-west. A locality is read by the matching engine's stems (\"Indira Nagar\" is Indiranagar, \"Electronics City Phase 1\" is Electronic City), and every stem has to be a whole one of the text's, so HAL is not read into Bommanahalli or RT Nagar into an apartment. A road is named only with the word road (Rd and Main Road count), so a Brigade project is not Brigade Road and Kanakapura town is not Kanakapura Road, and never inside a longer road: Old Airport Road is not Airport Road. This is checked over the listing's locality, sublocality, location, project and title, or the areas a contact wants (their own areas and those of each active requirement, never an area they ruled out): the database narrows the rows by those stems at the start of a word, and the app confirms each one by whole stems. A row that names the part itself, as whole words, also counts, and so does one that names a part inside it (the north takes in the north-east and north-west); East Bengaluru is not read into South-East Bengaluru. Every other word asked for must still be present, looked for in the same fields as the ordinary text search, a listing in another city is left out, and the search reads under the member's own access. The model is told the part was searched whole so it does not search again by other words, and, when more rows were found than could be confirmed, that the count is a minimum and not the whole answer, also when none of the checked rows fit. A part that is ruled out (\"not South Bangalore\", \"not in South Bangalore\", \"other than the CBD\") is taken out of the words with its negating words and is not searched, also when it is the only part named. A part ruled out of the part it is inside (\"South Bangalore but not South-East Bangalore\") leaves its localities and its name out of what is searched, and the model is told so. A locality name, a bare direction (\"east facing\") and every other kind of record are searched as before. The list screens do not read a part of the city, so the card's link to Inventory or Contacts leaves out a part that was asked for or ruled out and says that not every filter carries over: it never offers that screen as the same list.",
           "tests": [
             {
               "file": "src/lib/bengaluru-zones.test.ts",
