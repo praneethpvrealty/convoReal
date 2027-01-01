@@ -28,11 +28,7 @@ export function GstCertificateField({ onUse }: GstCertificateFieldProps) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
-  const {
-    data: certificate,
-    isError,
-    refetch,
-  } = useQuery({
+  const { data: certificate, refetch } = useQuery({
     queryKey: QUERY_KEY,
     retry: false,
     queryFn: async (): Promise<GstCertificateFile> => {
@@ -77,14 +73,15 @@ export function GstCertificateField({ onUse }: GstCertificateFieldProps) {
   async function view() {
     const tab = window.open('', '_blank');
     if (tab) tab.opener = null;
-    const { data } = await refetch();
-    if (!data?.url) {
+    const fresh = await refetch();
+    const url = fresh.isError ? null : fresh.data?.url;
+    if (!url) {
       tab?.close();
       toast.error('Could not open the certificate. Try again.');
       return;
     }
-    if (tab) tab.location.href = data.url;
-    else window.location.assign(data.url);
+    if (tab) tab.location.href = url;
+    else window.location.assign(url);
   }
 
   async function remove() {
@@ -104,7 +101,7 @@ export function GstCertificateField({ onUse }: GstCertificateFieldProps) {
     }
   }
 
-  if (isError || !certificate) return null;
+  if (!certificate) return null;
 
   const details = hasGstCertificateDetails(certificate.details)
     ? certificate.details
