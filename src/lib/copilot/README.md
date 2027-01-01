@@ -115,6 +115,12 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   which also searches tags, notes, areas and requirement profiles. A new
   feature joins Live by adding one catalogue entry and one branch in that
   function.
+- **A part of the city (CPL-060).** When the words for contacts or listings
+  name a Bengaluru zone ("North Bangalore", "ORR"), `liveSearchZones` takes it
+  out of the text and `copilot_live_area_search` finds the records that name
+  any locality of that zone (`src/lib/bengaluru-zones.ts`, the matching
+  engine's list) as a whole word and still hold the other words. The result
+  carries `zones`, and the model is told the part was searched whole.
 - **The model never writes names.** `agent.ts` runs at most three rounds of
   tool calls (`find_records`, `who_engaged`, `who_was_sent`) and a final step that points at
   rows by handle (`r1`, `r2.3`). The server builds the card from the rows.

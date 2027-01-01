@@ -9473,6 +9473,30 @@
             "mobile/components/copilot-live.tsx",
             "mobile/lib/copilot-live-transport.ts"
           ]
+        },
+        {
+          "id": "CPL-060",
+          "rule": "A Helper Live search for contacts or listings that names a part of Bengaluru (\"commercial properties in North Bangalore\", \"buyers looking in East Bengaluru\", \"office space on ORR\", \"flats in the CBD\") is answered from every locality that part covers, using the same zone list the matching engine uses, because a listing or a requirement names a locality and never the part. North covers the north-east and north-west, and south the south-east and south-west. A locality must appear as a whole word in the listing's locality, location, project or title, or in the contact's areas and requirement, every other word asked for must still be present, a listing in another city is left out, and the search reads under the member's own access. The model is told the part was searched whole so it does not search again by other words. A locality name, a bare direction (\"east facing\"), an excluded part (\"except North Bangalore\") and every other kind of record are searched as before.",
+          "tests": [
+            {
+              "file": "src/lib/bengaluru-zones.test.ts",
+              "case": "[CPL-060]"
+            },
+            {
+              "file": "src/lib/copilot/live/records.test.ts",
+              "case": "[CPL-060]"
+            },
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-060]"
+            }
+          ],
+          "guards": [
+            "src/lib/bengaluru-zones.ts",
+            "src/lib/copilot/live/records.ts",
+            "src/lib/copilot/live/agent.ts",
+            "supabase/migrations/20270101081804_copilot_live_area_search.sql"
+          ]
         }
       ]
     },

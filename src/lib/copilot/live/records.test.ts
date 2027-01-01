@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { LIVE_ENTITIES, describeLiveEntities } from './catalog';
-import { findLiveRecords, liveSearchTerms } from './records';
+import { findLiveRecords, liveSearchTerms, liveSearchZones } from './records';
 
 function fakeSupabase(rows: Record<string, unknown>[], count = rows.length) {
   const calls: Array<[string, ...unknown[]]> = [];
@@ -79,6 +81,93 @@ describe('Helper Live records', () => {
       matched: ['tag'],
     });
     expect(result.ignored).toEqual(['nonsense']);
+  });
+
+  it('[CPL-060] searches a part of the city by the localities it covers', async () => {
+    const fake = fakeSupabase([
+      { id: 'p1', title: 'Shop in Hebbal', status: 'available' },
+    ]);
+    const result = await findLiveRecords(
+      { supabase: fake.client, accountId: 'acct-1' },
+      {
+        entity: 'properties',
+        text: 'commercial North Bangalore',
+        filters: { listing_type: 'sale' },
+      }
+    );
+    if ('error' in result) throw new Error(result.error);
+    expect(fake.rpc).toHaveBeenCalledTimes(1);
+    const [name, args] = fake.rpc.mock.calls[0] as unknown as [
+      string,
+      { p_places: string[]; p_terms: string[] },
+    ];
+    expect(name).toBe('copilot_live_area_search');
+    expect(args).toMatchObject({
+      p_account_id: 'acct-1',
+      p_entity: 'properties',
+      p_terms: ['commercial'],
+    });
+    expect(args.p_places).toEqual(
+      expect.arrayContaining([
+        'Hebbal',
+        'Yelahanka',
+        'Hennur',
+        'north bangalore',
+        'north bengaluru',
+      ])
+    );
+    expect(args.p_places).not.toContain('Whitefield');
+    expect(fake.calls).toContainEqual(['eq', 'account_id', 'acct-1']);
+    expect(fake.calls).toContainEqual(['in', 'id', ['p1']]);
+    expect(result.zones).toEqual(['North Bengaluru']);
+    expect(result.records).toHaveLength(1);
+  });
+
+  it('[CPL-060] says which part was searched when nothing is there, and leaves other searches as they were', async () => {
+    const none = fakeSupabase([]);
+    expect(
+      await findLiveRecords(
+        { supabase: none.client, accountId: 'a' },
+        { entity: 'contacts', text: 'east bangalore' }
+      )
+    ).toMatchObject({ records: [], total: 0, zones: ['East Bengaluru'] });
+    expect(none.rpc).toHaveBeenCalledWith(
+      'copilot_live_area_search',
+      expect.objectContaining({ p_entity: 'contacts', p_terms: [] })
+    );
+
+    expect(liveSearchZones('properties', 'Whitefield')).toBeNull();
+    expect(liveSearchZones('deals', 'north bangalore')).toBeNull();
+    expect(liveSearchZones('properties', undefined)).toBeNull();
+    const deals = fakeSupabase([{ id: 'd1', title: 'Deal' }]);
+    const found = await findLiveRecords(
+      { supabase: deals.client, accountId: 'a' },
+      { entity: 'deals', text: 'north bangalore' }
+    );
+    if ('error' in found) throw new Error(found.error);
+    expect(deals.rpc).toHaveBeenCalledWith(
+      'copilot_live_text_search',
+      expect.objectContaining({ p_terms: ['north', 'bangalore'] })
+    );
+    expect(found.zones).toBeUndefined();
+  });
+
+  it('[CPL-060] the area search reads under the member’s own access and matches whole locality names', () => {
+    const sql = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20270101081804_copilot_live_area_search.sql'
+      ),
+      'utf8'
+    );
+    expect(sql).toContain('SECURITY INVOKER');
+    expect(sql).not.toContain('SECURITY DEFINER');
+    expect(sql).toContain("SELECT DISTINCT ' ' || n.name || ' '");
+    expect(sql).toContain('c.account_id = p_account_id');
+    expect(sql).toContain('p.account_id = p_account_id');
+    expect(sql).toContain(
+      'REVOKE ALL ON FUNCTION public.copilot_live_area_search(UUID, TEXT, TEXT[], TEXT[], INT) FROM PUBLIC, anon;'
+    );
   });
 
   it('[CPL-020] refuses a record kind outside the catalogue and caps the list at 25', async () => {

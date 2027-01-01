@@ -682,6 +682,34 @@ describe('Helper Live agent', () => {
     expect(result?.type === 'result' && result.result.groups[0].total).toBe(40);
   });
 
+  it('[CPL-060] tells the model a part of the city was searched by its localities', async () => {
+    const { input, model } = setup(
+      [
+        '{"task":"Listings","calls":[{"tool":"find_records","args":{"entity":"properties","text":"North Bangalore","filters":{"type":"commercial"}}}]}',
+        '{"final":{"title":"1 commercial listing in North Bangalore","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        message: 'Show commercial properties in North Bangalore',
+        records: vi.fn(async () => ({
+          ...foundListings(['Shop in Hebbal']),
+          zones: ['North Bengaluru'],
+        })),
+      }
+    );
+    await runLiveTurn(input);
+    expect(input.records).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(model.mock.calls[1])).toContain(
+      'North Bengaluru was searched by every locality it covers'
+    );
+    expect(
+      buildLiveSystemPrompt({
+        pathname: '/inventory',
+        languageName: 'English',
+        now: new Date('2027-01-01T06:00:00Z'),
+      })
+    ).toContain('the app searches every locality it covers');
+  });
+
   it('[CPL-020] adds its own caveat when a list came from a capped set', async () => {
     const { events, input } = setup(
       [

@@ -255,21 +255,50 @@ export function bengaluruZoneLocalities(value: string): readonly string[] {
   return BENGALURU_ZONES[zone];
 }
 
+const ZONE_PHRASE =
+  /\b(?:(north(?:[\s-]?(?:east|west))?|south(?:[\s-]?(?:east|west))?|east|west|central)\s+(?:bangalore|bengaluru)(?:\s+zone)?|cbd(?:\s*(?:&|and)\s*off[\s-]?cbd)?|off[\s-]?cbd|sbd|orr|outer ring road|pbd[\s-]?(?:east|south|north))\b/gi;
+
+function zonePhrases(text: string): RegExpMatchArray[] {
+  return [...text.matchAll(ZONE_PHRASE)].filter((match) => {
+    const preceding = text.slice(
+      Math.max(0, (match.index ?? 0) - 24),
+      match.index
+    );
+    return !/\b(?:not|except|excluding|exclude|avoid|no)\s*$/i.test(preceding);
+  });
+}
+
 export function extractBengaluruZones(text: string): BengaluruZone[] {
-  const matches = text.matchAll(
-    /\b(?:(north(?:[\s-]?(?:east|west))?|south(?:[\s-]?(?:east|west))?|east|west|central)\s+(?:bangalore|bengaluru)(?:\s+zone)?|cbd(?:\s*(?:&|and)\s*off[\s-]?cbd)?|off[\s-]?cbd|sbd|orr|outer ring road|pbd[\s-]?(?:east|south|north))\b/gi
-  );
-  const zones = [...matches]
-    .filter((match) => {
-      const preceding = text.slice(
-        Math.max(0, (match.index ?? 0) - 24),
-        match.index
-      );
-      return !/\b(?:not|except|excluding|exclude|avoid|no)\s*$/i.test(
-        preceding
-      );
-    })
+  const zones = zonePhrases(text)
     .map((match) => canonicalBengaluruZone(match[0]))
     .filter((zone): zone is BengaluruZone => zone !== null);
   return [...new Set(zones)];
+}
+
+/** The zones a search names, the words used for them, and the text left
+ *  once those words are taken out. */
+export function splitBengaluruZones(text: string): {
+  zones: BengaluruZone[];
+  said: string[];
+  rest: string;
+} {
+  const phrases = zonePhrases(text).filter((match) =>
+    canonicalBengaluruZone(match[0])
+  );
+  let rest = text;
+  for (const match of [...phrases].reverse()) {
+    const start = match.index ?? 0;
+    rest = `${rest.slice(0, start)} ${rest.slice(start + match[0].length)}`;
+  }
+  return {
+    zones: [
+      ...new Set(
+        phrases.map(
+          (match) => canonicalBengaluruZone(match[0]) as BengaluruZone
+        )
+      ),
+    ],
+    said: [...new Set(phrases.map((match) => match[0].toLowerCase()))],
+    rest: rest.replace(/\s+/g, ' ').trim(),
+  };
 }

@@ -1,4 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  bengaluruZoneLocalities,
+  splitBengaluruZones,
+} from '../../bengaluru-zones';
 import { splitUnitNumber, unitNumberFilter } from '../../inventory/unit-number';
 import {
   liveEntity,
@@ -42,6 +46,8 @@ export interface LiveRecordResult {
   partial: boolean;
   /** No listing carries the site or unit number that was asked for. */
   missingUnit?: string;
+  /** The parts of the city the words named, searched by their localities. */
+  zones?: string[];
 }
 
 interface RecordContext {
@@ -51,6 +57,31 @@ interface RecordContext {
 
 const STOP_WORDS =
   /^(?:the|a|an|of|in|at|on|for|to|and|or|with|from|by|all|any|my|our|is|are)$/i;
+
+const ZONED_ENTITIES = new Set(['contacts', 'properties']);
+
+/** A part of the city named in a search ("North Bangalore", "ORR"), as the
+ *  localities it covers, with the rest of the words. Contacts and listings
+ *  name a locality, never the part, so the words as said match nothing. */
+export function liveSearchZones(
+  entityKey: string,
+  value: unknown
+): { zones: string[]; places: string[]; rest: string } | null {
+  if (typeof value !== 'string' || !ZONED_ENTITIES.has(entityKey)) return null;
+  const { zones, said, rest } = splitBengaluruZones(value);
+  if (!zones.length) return null;
+  return {
+    zones,
+    places: [
+      ...new Set([
+        ...zones.flatMap((zone) => [zone, ...bengaluruZoneLocalities(zone)]),
+        ...said,
+        ...said.map((phrase) => phrase.replace(/bangalore/g, 'bengaluru')),
+      ]),
+    ],
+    rest,
+  };
+}
 
 export function liveSearchTerms(value: unknown): string[] {
   if (typeof value !== 'string') return [];
@@ -253,20 +284,29 @@ async function readRecords(
     Math.max(Math.trunc(toNumber(input.limit) ?? ceiling), 1),
     ceiling
   );
-  const terms = liveSearchTerms(input.text);
+  const zoned = liveSearchZones(entity.key, input.text);
+  const terms = liveSearchTerms(zoned ? zoned.rest : input.text);
   const filterEntries = Object.entries(input.filters ?? {}).filter(
     ([, value]) => value != null && value !== ''
   );
 
   const matchedById = new Map<string, string[]>();
   let textTotal: number | null = null;
-  if (terms.length) {
-    const { data, error } = await ctx.supabase.rpc('copilot_live_text_search', {
-      p_account_id: ctx.accountId,
-      p_entity: entity.key,
-      p_terms: terms,
-      p_limit: TEXT_MATCH_LIMIT,
-    });
+  if (terms.length || zoned) {
+    const { data, error } = zoned
+      ? await ctx.supabase.rpc('copilot_live_area_search', {
+          p_account_id: ctx.accountId,
+          p_entity: entity.key,
+          p_places: zoned.places,
+          p_terms: terms,
+          p_limit: TEXT_MATCH_LIMIT,
+        })
+      : await ctx.supabase.rpc('copilot_live_text_search', {
+          p_account_id: ctx.accountId,
+          p_entity: entity.key,
+          p_terms: terms,
+          p_limit: TEXT_MATCH_LIMIT,
+        });
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as Array<{
       id: string;
@@ -276,7 +316,14 @@ async function readRecords(
     for (const row of rows) matchedById.set(row.id, row.matched ?? []);
     textTotal = Number(rows[0]?.total ?? 0);
     if (!rows.length) {
-      return { entity, records: [], total: 0, ignored: [], partial: false };
+      return {
+        entity,
+        records: [],
+        total: 0,
+        ignored: [],
+        partial: false,
+        ...(zoned ? { zones: zoned.zones } : {}),
+      };
     }
   }
 
@@ -341,7 +388,14 @@ async function readRecords(
       : (count ?? records.length);
   const partial =
     capped && (filtered || !!sortColumn || !!ids || scopedOut > 0);
-  return { entity, records, total, ignored, partial };
+  return {
+    entity,
+    records,
+    total,
+    ignored,
+    partial,
+    ...(zoned ? { zones: zoned.zones } : {}),
+  };
 }
 
 export async function findLiveChats(
