@@ -2467,7 +2467,7 @@
         },
         {
           "id": "CAL-027",
-          "rule": "A voice-note appointment reminder queued before the workspace's client quiet hours and reached by the worker after they began is not sent: the worker checks before rendering and again before each send, and hands the reminder back to the reminder cron, which sends it once the quiet hours end.",
+          "rule": "A voice-note appointment reminder queued before the workspace's client quiet hours and reached by the worker after they began is not sent: the worker checks before rendering and again before each send, and hands the reminder back to the reminder cron, which sends it once the quiet hours end if the appointment has not started (CAL-030).",
           "tests": [
             {
               "file": "src/lib/voice/reminder-audio-worker.test.ts",
@@ -2523,6 +2523,34 @@
             "src/lib/calendar/member-events.ts",
             "src/app/api/v1/agenda/route.ts",
             "src/lib/portals/expiry-reminders.ts"
+          ]
+        },
+        {
+          "id": "CAL-030",
+          "rule": "No appointment reminder is sent once the appointment has started. One held by quiet hours or still being retried is dropped: the client and liaison reminder and reminder call, a queued voice note (checked before rendering and again before each send, with its render refunded), and the WhatsApp and push copy of a member's own reminder. The 'Message contact' button sends nothing and tells the agent the appointment has already started. The overdue nudge and booking alerts are not reminders and still go out.",
+          "tests": [
+            {
+              "file": "src/lib/appointments/reminder.test.ts",
+              "case": "[CAL-030]"
+            },
+            {
+              "file": "src/lib/voice/reminder-audio-worker.test.ts",
+              "case": "[CAL-030]"
+            },
+            {
+              "file": "src/lib/notifications/create.recipient.test.ts",
+              "case": "[CAL-030]"
+            },
+            {
+              "file": "src/lib/calendar/agent-reminder-actions.test.ts",
+              "case": "[CAL-030]"
+            }
+          ],
+          "guards": [
+            "src/lib/appointments/reminder.ts",
+            "src/lib/voice/reminder-audio-worker.ts",
+            "src/lib/notifications/create.ts",
+            "src/lib/calendar/agent-reminder-actions.ts"
           ]
         }
       ]

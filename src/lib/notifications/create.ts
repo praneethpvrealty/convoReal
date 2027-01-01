@@ -283,6 +283,23 @@ interface DeferredNotificationDelivery {
   link: string | null;
 }
 
+/** Whether a held meeting reminder is too late: the meeting has started or
+ *  is gone. Other alerts, the overdue nudge included, never are. */
+async function isLateReminder(
+  row: DeferredNotificationDelivery,
+  now: Date
+): Promise<boolean> {
+  if (row.notification_type !== 'appointment_reminder') return false;
+  const { data, error } = await supabaseAdmin()
+    .from('appointments')
+    .select('start_time')
+    .eq('id', row.entity_id)
+    .eq('account_id', row.account_id)
+    .maybeSingle();
+  if (error) throw error;
+  return !data || new Date(data.start_time) <= now;
+}
+
 export async function deliverDeferredNotifications(
   now: Date = new Date()
 ): Promise<number> {
@@ -320,13 +337,15 @@ export async function deliverDeferredNotifications(
 
     let recipient: Recipient | null;
     try {
-      recipient = await resolveRecipient(
-        row.account_id,
-        row.user_id,
-        row.notification_type
-      );
+      recipient = (await isLateReminder(row, now))
+        ? null
+        : await resolveRecipient(
+            row.account_id,
+            row.user_id,
+            row.notification_type
+          );
     } catch (err) {
-      console.error('[notify] deferred recipient lookup failed:', err);
+      console.error('[notify] deferred delivery lookup failed:', err);
       continue;
     }
 

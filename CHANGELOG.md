@@ -25,6 +25,10 @@ than a written entry. Newest first.
   name, number or address in yours. Everyone else on the event is still reminded.
   The agenda PDF, calendar feed, Google Calendar, the WhatsApp "today" and
   schedule replies, the agenda API and portal expiry reminders leave them out too.
+- **No meeting reminder goes out once the meeting has started.** One held by quiet
+  hours, or still being retried, used to arrive up to a day late. It is now
+  dropped, for clients, liaisons and your team, and the "Message contact" button
+  says the appointment has already started. The overdue nudge still comes after.
 - **Meetings and to-dos can only be linked to your own workspace's contacts,
   properties and liaisons.** If the person on a Helper card was merged or removed
   before you confirm, the card now asks you to pick someone else. Merging contacts

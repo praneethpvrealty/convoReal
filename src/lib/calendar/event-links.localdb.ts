@@ -358,6 +358,31 @@ describe('appointment reminders', () => {
     ]);
   });
 
+  it.each([
+    ['a minute before the start', -1, 1],
+    ['at the start', 0, 0],
+    ['after the start', 60, 0],
+  ])(
+    '[CAL-030] a first run %s (%i min) sends %i',
+    async (_when, late, sent) => {
+      await addEvent(OWN);
+      await checkAndSendAppointmentReminders(
+        new Date(new Date(START).getTime() + late * MINUTE)
+      );
+      expect(reminded()).toHaveLength(sent);
+      expect(mocks.template).toHaveBeenCalledTimes(sent);
+      expect(await log()).toHaveLength(sent * 2);
+    }
+  );
+
+  it('[CAL-030] a failed send is not tried again after the start', async () => {
+    await addEvent(OWN);
+    mocks.send.mockResolvedValue({ success: false, error: 'refused' });
+    await checkAndSendAppointmentReminders(NOW);
+    await checkAndSendAppointmentReminders(at(31 * MINUTE));
+    expect(reminded()).toEqual([OWN.contact]);
+  });
+
   it('two runs at once send one reminder', async () => {
     vi.setSystemTime((await rows('SELECT now() AS t'))[0].t);
     await addEvent(OWN);

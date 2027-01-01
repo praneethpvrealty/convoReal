@@ -1019,7 +1019,6 @@ export async function checkAndSendAppointmentReminders(
   const { endIso: dayEndIso } = istDayWindow(now);
   const dayEndMs = new Date(dayEndIso).getTime();
   const morningWindowOpen = istHourOf(now) >= 7;
-  const quietLookback = new Date(now.getTime() - 24 * HOUR_MS);
 
   // One fetch covers both passes: everything left today (IST) plus
   // anything inside the 1h window that spills past IST midnight.
@@ -1034,7 +1033,7 @@ export async function checkAndSendAppointmentReminders(
     )
     .eq('status', 'scheduled')
     .neq('event_type', 'call')
-    .gt('start_time', quietLookback.toISOString())
+    .gt('start_time', now.toISOString())
     .lte('start_time', horizonIso)
     .or('reminder_morning_sent.eq.false,reminder_1h_sent.eq.false');
 
@@ -1093,6 +1092,8 @@ export async function checkAndSendAppointmentReminders(
       end: appt.account?.client_quiet_hours_end ?? defaults.end,
     });
     if (quiet.isQuiet) continue;
+    // A long run can reach an appointment after it has started.
+    if (new Date(appt.start_time) <= clock()) continue;
     if (appt.reschedule_requested_at) continue;
 
     const msUntilStart = new Date(appt.start_time).getTime() - now.getTime();

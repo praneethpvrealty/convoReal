@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sendWhatsAppMessageAndPersist = vi.fn();
 const loadTemplateForContact = vi.fn();
@@ -88,7 +88,9 @@ function makeAdmin(options: { claimError?: Row | null; property?: Row } = {}) {
   };
 }
 
+afterEach(() => vi.useRealTimers());
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-08-17T04:00:00Z'), toFake: ['Date'] });
   sendWhatsAppMessageAndPersist
     .mockReset()
     .mockImplementation((args: Row) =>
@@ -203,6 +205,27 @@ describe('agent reminder contact actions', () => {
         conversationId: 'agent-conversation',
         kind: 'text',
         text: expect.stringContaining('tracked in the Inbox'),
+      })
+    );
+  });
+
+  it('[CAL-030] sends no reminder once the appointment has started', async () => {
+    vi.setSystemTime('2026-08-17T04:30:00Z');
+    const admin = makeAdmin();
+    await handleAgentMessageContactReply({
+      admin: admin as never,
+      accountId: 'account-1',
+      ownerUserId: 'owner-1',
+      agentContactId: 'agent-contact-1',
+      agentConversationId: 'agent-conversation-1',
+      replyId: buildAgentMessageContactReplyId('appointment-1', 'contact-1'),
+      senderPhone: '919900277111',
+    });
+    expect(admin._inserts).toEqual([]);
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        kind: 'text',
+        text: expect.stringContaining('already started'),
       })
     );
   });

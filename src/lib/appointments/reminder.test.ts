@@ -597,18 +597,37 @@ describe('checkAndSendAppointmentReminders', () => {
     expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
   });
 
-  it('releases a held client reminder when quiet hours end', async () => {
-    const quietEnd = new Date('2026-08-02T02:30:00Z');
-    tables.appointments = [
-      {
-        ...appointment('a-visit', 'site_visit', 'c-visit'),
-        start_time: '2026-08-01T17:30:00Z',
-      },
-    ];
+  it.each([
+    ['later that morning', '2026-08-02T02:45:00Z', 1],
+    ['as quiet hours end', '2026-08-02T02:30:00Z', 0],
+    ['during quiet hours', '2026-08-01T17:30:00Z', 0],
+  ])(
+    '[CAL-030] a reminder held by quiet hours for a visit %s (%s) is sent %i times',
+    async (_when, start_time, sent) => {
+      tables.appointments = [
+        { ...appointment('a-visit', 'site_visit', 'c-visit'), start_time },
+      ];
+      await checkAndSendAppointmentReminders(new Date('2026-08-02T02:30:00Z'));
+      expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(sent);
+    }
+  );
 
-    await checkAndSendAppointmentReminders(quietEnd);
-
-    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(1);
+  it('[CAL-030] sends nothing for a visit that starts while the run is under way', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    try {
+      tables.appointments = ['a-first', 'a-second'].map((id) => ({
+        ...appointment(id, 'site_visit', 'c-visit'),
+        start_time: '2026-08-01T06:01:00Z',
+      }));
+      sendWhatsAppMessageAndPersist.mockImplementation(async () => {
+        vi.setSystemTime(NOW.getTime() + 60_000);
+        return { success: true };
+      });
+      await checkAndSendAppointmentReminders(NOW);
+      expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('[CAL-021] sends no reminder to anyone on an appointment whose client asked to reschedule', async () => {

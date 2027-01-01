@@ -130,6 +130,13 @@ export async function handleAgentMessageContactReply(args: {
       return true;
     }
 
+    if (new Date(appointment.start_time) <= new Date()) {
+      await ack(
+        'This appointment has already started, so no reminder was sent.'
+      );
+      return true;
+    }
+
     const recipientIds = new Set(appointment.contact_ids || []);
     if (appointment.contact_id) recipientIds.add(appointment.contact_id);
     if (!recipientIds.has(action.contactId)) {
