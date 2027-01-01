@@ -90,6 +90,163 @@ describe('Helper Live records', () => {
     expect(result.ignored).toEqual(['nonsense']);
   });
 
+  it('[CPL-062] reads invoices by status, with unpaid meaning issued or sent', async () => {
+    const invoices = LIVE_ENTITIES.find(({ key }) => key === 'invoices')!;
+    expect(invoices.select).toContain('customer:bill_to->>name');
+    expect(`${invoices.select} ${invoices.words}`).not.toMatch(
+      /phone|email|bill_to(?!->>name)|issuer|signature|pdf_path/i
+    );
+    expect(describeLiveEntities()).toContain(
+      'status (text: unpaid | draft | issued | sent | paid | cancelled)'
+    );
+
+    const fake = fakeSupabase([
+      {
+        id: 'i1',
+        deal_id: 'd1',
+        invoice_number: 'INV/26-27/004',
+        invoice_date: '2026-12-12',
+        status: 'sent',
+        grand_total: 420000,
+        customer: 'Anand Rao',
+      },
+      {
+        id: 'i2',
+        deal_id: 'd2',
+        invoice_number: null,
+        invoice_date: '2026-12-26',
+        status: 'draft',
+        grand_total: 180000,
+        customer: null,
+        contact: { name: 'Kiran', second_name: 'Shetty' },
+      },
+      {
+        id: 'i3',
+        deal_id: null,
+        invoice_number: 'INV/26-27/001',
+        status: 'paid',
+      },
+    ]);
+    const result = await findLiveRecords(
+      { supabase: fake.client, accountId: 'acct-1' },
+      {
+        entity: 'invoices',
+        filters: { status: 'Unpaid', amount: { min: 100000 } },
+      }
+    );
+    if ('error' in result) throw new Error(result.error);
+    expect(fake.rpc).not.toHaveBeenCalled();
+    expect(fake.calls).toContainEqual(['eq', 'account_id', 'acct-1']);
+    expect(fake.calls).toContainEqual(['in', 'status', ['issued', 'sent']]);
+    expect(fake.calls).toContainEqual(['gte', 'grand_total', 100000]);
+    expect(result.ignored).toEqual([]);
+    expect(result.records).toEqual([
+      {
+        id: 'i1',
+        title: 'INV/26-27/004 · Anand Rao',
+        subtitle: 'Unpaid · sent · ₹4.2 L · 12 Dec',
+        navigateTo: '/deals/d1?tab=invoices',
+        matched: [],
+      },
+      {
+        id: 'i2',
+        title: 'Draft invoice · Kiran Shetty',
+        subtitle: 'Draft · ₹1.8 L · 26 Dec',
+        navigateTo: '/deals/d2?tab=invoices&invoice=i2',
+        matched: [],
+      },
+      {
+        id: 'i3',
+        title: 'INV/26-27/001',
+        subtitle: 'Paid',
+        navigateTo: '/pipelines',
+        matched: [],
+      },
+    ]);
+
+    const one = fakeSupabase([{ id: 'i1', status: 'paid' }]);
+    await findLiveRecords(
+      { supabase: one.client, accountId: 'acct-1' },
+      { entity: 'invoices', filters: { status: 'paid' } }
+    );
+    expect(one.calls).toContainEqual(['ilike', 'status', '%paid%']);
+  });
+
+  it('[CPL-062] finds an invoice by the words on it, inside the account', async () => {
+    const rows = [
+      {
+        id: 'i1',
+        invoice_number: 'INV/26-27/004',
+        customer: 'Anand Rao',
+        deal: { title: 'Prestige villa' },
+      },
+      { id: 'i2', invoice_number: 'INV/26-27/005', customer: 'Kiran Shetty' },
+    ];
+    const fake = fakeSupabase(rows);
+    const result = await findLiveRecords(
+      { supabase: fake.client, accountId: 'acct-1' },
+      { entity: 'invoices', text: 'the invoice for Anand villa' }
+    );
+    if ('error' in result) throw new Error(result.error);
+    expect(fake.rpc).not.toHaveBeenCalled();
+    expect(fake.calls.filter(([method]) => method === 'eq')).toEqual([
+      ['eq', 'account_id', 'acct-1'],
+      ['eq', 'account_id', 'acct-1'],
+    ]);
+    expect(fake.calls).toContainEqual(['in', 'id', ['i1']]);
+
+    const none = fakeSupabase(rows);
+    expect(
+      await findLiveRecords(
+        { supabase: none.client, accountId: 'acct-1' },
+        { entity: 'invoices', text: 'i2 Whitefield' }
+      )
+    ).toMatchObject({ records: [], total: 0 });
+    expect(none.calls.filter(([method]) => method === 'select')).toHaveLength(
+      1
+    );
+  });
+
+  it('[CPL-062] matches an invoice by its values only and says when the search was cut', async () => {
+    const keys = fakeSupabase([
+      { id: 'i1', invoice_number: 'B-004', customer: 'Anand Rao' },
+    ]);
+    expect(
+      await findLiveRecords(
+        { supabase: keys.client, accountId: 'acct-1' },
+        { entity: 'invoices', text: 'customer deal' }
+      )
+    ).toMatchObject({ records: [], total: 0, partial: false });
+
+    const many = fakeSupabase(
+      Array.from({ length: 500 }, (_, index) => ({
+        id: `i${index}`,
+        invoice_number: `B-${index}`,
+        customer: 'Kiran Shetty',
+      }))
+    );
+    expect(
+      await findLiveRecords(
+        { supabase: many.client, accountId: 'acct-1' },
+        { entity: 'invoices', text: 'Anand' }
+      )
+    ).toMatchObject({ records: [], total: 0, partial: true });
+
+    const cut = fakeSupabase(
+      Array.from({ length: 120 }, (_, index) => ({
+        id: `i${index}`,
+        invoice_number: `B-${index}`,
+        customer: 'Kiran Shetty',
+      }))
+    );
+    const result = await findLiveRecords(
+      { supabase: cut.client, accountId: 'acct-1' },
+      { entity: 'invoices', text: 'Kiran' }
+    );
+    if ('error' in result) throw new Error(result.error);
+    expect(result.partial).toBe(true);
+  });
+
   it('[CPL-060] narrows a part of the city by its localities and lets the matching engine confirm each row', async () => {
     const fake = fakeSupabase([
       { id: 'p1', title: 'Shop in Hebbal', status: 'available' },
@@ -526,6 +683,7 @@ describe('Helper Live records', () => {
       'broadcasts',
       'liaisons',
       'automations',
+      'invoices',
     ]);
   });
 

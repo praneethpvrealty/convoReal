@@ -682,6 +682,19 @@ describe('Helper Live agent', () => {
     expect(result?.type === 'result' && result.result.groups[0].total).toBe(40);
   });
 
+  it('[CPL-062] tells the model to read invoices that exist and never to claim one was sent', () => {
+    const prompt = buildLiveSystemPrompt({
+      pathname: '/pipelines',
+      languageName: 'English',
+      now: new Date('2027-01-01T06:00:00Z'),
+    });
+    expect(prompt).toContain('- invoices: Brokerage invoices raised on deals');
+    expect(prompt).toContain(
+      'Use find_records on invoices (status "unpaid" covers issued and sent'
+    );
+    expect(prompt).toContain('Never say an invoice was sent, issued or paid.');
+  });
+
   it('[CPL-061] tells the model a request to call someone is answered with their row', () => {
     const prompt = buildLiveSystemPrompt({
       pathname: '/contacts',

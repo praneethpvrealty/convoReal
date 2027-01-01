@@ -21,6 +21,7 @@ const AREA_CANDIDATE_LIMIT = 300;
 export const LIVE_ID_LIMIT = 100;
 const MAX_TERMS = 6;
 const NUMBERED_LIMIT = 300;
+const WORDED_LIMIT = 500;
 
 export interface LiveRecordQuery {
   entity: string;
@@ -299,6 +300,10 @@ function applyFilter<Q extends Query>(
     if (typeof value !== 'string' || !likeValue(value)) {
       return { query, applied: false };
     }
+    const group = filter.groups?.[value.trim().toLowerCase()];
+    if (group) {
+      return { query: query.in(filter.column, [...group]) as Q, applied: true };
+    }
     return {
       query: query.ilike(filter.column, `%${likeValue(value)}%`) as Q,
       applied: true,
@@ -346,6 +351,42 @@ function toRecord(
       .join(' · '),
     navigateTo: entity.href(row),
     matched,
+  };
+}
+
+/** A worded search over a kind of record the shared text search does not
+ *  cover, read in the app: the newest rows, kept when every word is in one. */
+function rowWords(value: unknown): string {
+  if (value == null) return '';
+  if (typeof value !== 'object') return String(value);
+  return Object.values(value).map(rowWords).join(' ');
+}
+
+/** The rows of a kind searched by words in the app, that hold every word in
+ *  one of their values. `cut` when there were more rows than it reads or more
+ *  matches than it keeps, so the answer may not be the whole one. */
+async function wordedIds(
+  ctx: RecordContext,
+  entity: LiveEntity,
+  terms: string[]
+): Promise<{ ids: string[]; cut: boolean }> {
+  const { data, error } = await ctx.supabase
+    .from(entity.table)
+    .select(entity.words!)
+    .eq('account_id', ctx.accountId)
+    .order('created_at', { ascending: false })
+    .limit(WORDED_LIMIT);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as unknown as LiveRow[];
+  const matched = rows
+    .filter((row) => {
+      const said = rowWords({ ...row, id: null }).toLowerCase();
+      return terms.every((term) => said.includes(term));
+    })
+    .map((row) => String(row.id));
+  return {
+    ids: matched.slice(0, TEXT_MATCH_LIMIT),
+    cut: rows.length >= WORDED_LIMIT || matched.length > TEXT_MATCH_LIMIT,
   };
 }
 
@@ -427,7 +468,18 @@ async function readRecords(
   const matchedById = new Map<string, string[]>();
   let textTotal: number | null = null;
   let areaCut = false;
-  if (terms.length || zoned) {
+  let wordsCut = false;
+  const worded = entity.words
+    ? terms.filter((term) => term.replace(/s$/, '') !== entity.singular)
+    : [];
+  if (entity.words && worded.length) {
+    const found = await wordedIds(ctx, entity, worded);
+    wordsCut = found.cut;
+    if (!found.ids.length) {
+      return { entity, records: [], total: 0, ignored: [], partial: wordsCut };
+    }
+    for (const id of found.ids) matchedById.set(id, []);
+  } else if (!entity.words && (terms.length || zoned)) {
     const { data, error } = zoned
       ? await ctx.supabase.rpc('copilot_live_area_search', {
           p_account_id: ctx.accountId,
@@ -528,7 +580,9 @@ async function readRecords(
       ? Math.max((textTotal ?? 0) - scopedOut, records.length)
       : (count ?? records.length);
   const partial =
-    areaCut || (capped && (filtered || !!sortColumn || !!ids || scopedOut > 0));
+    areaCut ||
+    wordsCut ||
+    (capped && (filtered || !!sortColumn || !!ids || scopedOut > 0));
   return {
     entity,
     records,

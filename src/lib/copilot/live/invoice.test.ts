@@ -53,6 +53,12 @@ describe('Helper Live invoice requests', () => {
     'I want to raise an invoice for Ravi',
     'I need an invoice for Ravi, 5 lakh',
     'Invoice for Ravi, 2% of 80 lakh',
+    'Issue an invoice to Ravi for his purchase',
+    'Issue his invoice at 2 percent',
+    'Issue his invoice for 5 lakh',
+    'Issue the invoice for Ravi at 1.5%',
+    'Raise an invoice for Anand and issue it',
+    'Create an invoice for Ravi, then issue it to him',
   ])('[CPL-052] takes "%s" as a request', (message) => {
     expect(isLiveInvoice(message)).toBe(true);
   });
@@ -69,6 +75,20 @@ describe('Helper Live invoice requests', () => {
   ])('[CPL-052] leaves "%s" to the Helper', (message) => {
     expect(isLiveInvoice(message)).toBe(false);
   });
+
+  it.each([
+    'Issue the invoice for Anand',
+    'Please issue that invoice',
+    'Issue the invoice INV-2026-014',
+    'Issue the invoice for Anand raised on 5 Jan',
+    'Issue the invoice for plot 27',
+    'Issue it',
+  ])(
+    '[CPL-062] reads "%s" as an invoice that exists, not a new draft',
+    (message) => {
+      expect(isLiveInvoice(message)).toBe(false);
+    }
+  );
 
   it('[CPL-052] accepts only ids and sane figures from the app', () => {
     expect(readLiveInvoice({ contactId: 'x' })).toBeNull();
