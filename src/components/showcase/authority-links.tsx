@@ -1,19 +1,21 @@
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import {
-  AUTHORITY_SERVICES,
+  advisoryServiceLinks,
   publishedLocalities,
   tenantHref,
 } from '@/lib/seo/authority';
-import type { Property } from '@/types';
+import type { AgencyService, Property } from '@/types';
 
 export function AuthorityLinks({
   businessName,
   properties,
+  services,
   accountId,
 }: {
   businessName: string;
   properties: Property[];
+  services: AgencyService[];
   accountId: string;
 }) {
   const localities = Array.from(
@@ -41,7 +43,7 @@ export function AuthorityLinks({
           <div>
             <h3 className="text-sm font-bold text-white">Services</h3>
             <ul className="mt-3 text-sm">
-              {AUTHORITY_SERVICES.map((service) => (
+              {advisoryServiceLinks(services).map((service) => (
                 <li key={service.slug}>
                   <Link
                     className="hover:text-primary flex min-h-11 items-center justify-between gap-3 border-t border-slate-900 py-2 font-semibold text-slate-200 transition-colors"

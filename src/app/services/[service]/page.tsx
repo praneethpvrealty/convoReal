@@ -5,7 +5,7 @@ import { BRANDING } from '@/config/branding';
 import { ChevronRight } from 'lucide-react';
 import { PublicSiteShell } from '@/components/showcase/public-site-shell';
 import {
-  AUTHORITY_SERVICES,
+  advisoryServiceLinks,
   getAuthorityService,
   tenantHref,
 } from '@/lib/seo/authority';
@@ -103,20 +103,14 @@ export default async function ServicePage({ params, searchParams }: PageProps) {
     ? dbService.description
     : (authService?.summary ?? '');
   const homeHref = tenantHref('/', context.accountId);
-  const whatsAppPhone =
+  const whatsAppPhone = (
     context.engineWhatsAppPhone ||
-    context.settings?.contact_phone?.replace(/[^0-9]/g, '');
-  const otherServices = [
-    ...context.services
-      .filter((service) => service.slug)
-      .map((service) => ({
-        slug: service.slug as string,
-        name: service.title,
-      })),
-    ...AUTHORITY_SERVICES.filter(
-      (service) => !context.services.some((s) => s.slug === service.slug)
-    ).map((service) => ({ slug: service.slug, name: service.name })),
-  ].filter((service) => service.slug !== slug);
+    context.settings?.contact_phone ||
+    ''
+  ).replace(/[^0-9]/g, '');
+  const otherServices = advisoryServiceLinks(context.services).filter(
+    (service) => service.slug !== slug
+  );
 
   const structuredData = [
     realEstateAgentJsonLd({
