@@ -256,6 +256,23 @@ describe('runCopilotCommandReplacing', () => {
     });
   });
 
+  it('[CPL-058] counts a draft the member saved while its correction was being read', async () => {
+    const first = await run();
+    const waiting = row(first.actions[0].id)!;
+    parseEventsFromInput.mockImplementationOnce(async () => {
+      expect(waiting.metered).toBe(false);
+      waiting.status = 'confirmed';
+      return [visit];
+    });
+    const second = await correct(first.actions[0].id);
+    expect(second.actions).toHaveLength(1);
+    expect(waiting).toMatchObject({ status: 'confirmed', metered: true });
+    expect(row(second.actions[0].id)).toMatchObject({ metered: true });
+    expect(
+      tables.copilot_commands.filter((entry) => entry.metered === true)
+    ).toHaveLength(2);
+  });
+
   it('[CPL-058] leaves a saved draft and another member’s draft alone, and counts the new one', async () => {
     const first = await run();
     const saved = row(first.actions[0].id)!;
