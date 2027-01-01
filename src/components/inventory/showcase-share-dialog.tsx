@@ -33,6 +33,7 @@ import {
   Filter,
 } from 'lucide-react';
 import type { MessageTemplate, Property, ShowcaseSettings } from '@/types';
+import { propertyListRequest } from '@/lib/inventory/near-search-request';
 import type {
   ShareCategory,
   ShareScope,
@@ -297,7 +298,8 @@ Best regards`;
       params.set('status', 'Available');
       params.set('is_published', 'true');
 
-      const firstResponse = await fetch(`/api/properties?${params}`);
+      const firstPage = propertyListRequest(params);
+      const firstResponse = await fetch(firstPage.path, firstPage.init);
       if (!firstResponse.ok) throw new Error('Could not load search results');
       const first = (await firstResponse.json()) as {
         data: Property[];
@@ -310,7 +312,8 @@ Best regards`;
         Array.from({ length: totalPages - 1 }, async (_, index) => {
           const pageParams = new URLSearchParams(params);
           pageParams.set('page', String(index + 1));
-          const response = await fetch(`/api/properties?${pageParams}`);
+          const { path, init } = propertyListRequest(pageParams);
+          const response = await fetch(path, init);
           if (!response.ok) throw new Error('Could not load search results');
           return ((await response.json()) as { data: Property[] }).data;
         })

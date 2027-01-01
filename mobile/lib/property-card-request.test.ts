@@ -27,6 +27,31 @@ describe('cardListRequest', () => {
   });
 });
 
+describe('[PRP-105] a near search from the phone', () => {
+  it('goes in the body, marked as a read, with the card and sync settings', () => {
+    const { path, init } = cardListRequest(
+      new URLSearchParams({ near_lat: '12.34', near_lng: '56.78', page: '1' })
+    );
+    expect(path).toBe('/api/properties/search');
+    expect(init).toEqual({
+      method: 'POST',
+      readOnly: true,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-inventory-sync': 'client',
+      },
+      body: JSON.stringify({
+        params: {
+          near_lat: '12.34',
+          near_lng: '56.78',
+          page: '1',
+          fields: 'card',
+        },
+      }),
+    });
+  });
+});
+
 describe('syncImportedListings', () => {
   it('[PRP-072] reloads the list only when the sync imported something', () => {
     expect(syncImportedListings({ data: { imported: 2, matched: 3 } })).toBe(

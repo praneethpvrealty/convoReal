@@ -192,9 +192,11 @@ None of these is "processed ephemerally":
   questions are saved, with no scheduled deletion. Property search text
   is not saved as a history, but it travels in request URLs.
 - **Location.** "Near me" sends the position the phone gives it in the
-  request URL. The app's database does not store it, and it is only sent when the
-  user taps "Near me". Whether Vercel, Supabase or Cloudflare logs keep
-  request URLs, and for how long, is not confirmed.
+  body of a request (PRP-105). App versions from before that change still
+  send it in the request URL. The app's database does not store it, and it
+  is only sent when the user taps "Near me". Whether Vercel, Supabase or
+  Cloudflare logs keep request URLs or bodies, and for how long, is not
+  confirmed, so moving it to the body does not change the answer above.
 - **Helper questions and other content.** Listings, notes, deals and
   requirements are saved in the workspace. Helper questions are saved
   when they ask for something we do not offer, or when the answer can be

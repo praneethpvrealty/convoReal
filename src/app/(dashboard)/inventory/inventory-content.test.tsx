@@ -661,11 +661,19 @@ describe('inventory sort while a location filter is on', () => {
       screen.getByLabelText('Sort listings').hasAttribute('disabled')
     ).toBe(true);
     await waitFor(() => {
-      const params = new URLSearchParams(
-        propertiesCalls(fetchMock).at(-1)!.split('?')[1]
-      );
-      expect(params.get('near_lat')).toBe('12.93');
+      const [, init] = fetchMock.mock.calls.findLast(
+        ([url]) => url === '/api/properties/search'
+      )!;
+      expect(JSON.parse(init.body).params).toMatchObject({
+        near_lat: '12.93',
+        near_lng: '77.62',
+        fields: 'card',
+      });
+      expect(init.headers['x-inventory-sync']).toBe('client');
     });
+    for (const [url] of fetchMock.mock.calls) {
+      expect(String(url)).not.toMatch(/near_l|12\.93|77\.62/);
+    }
   });
 });
 

@@ -172,3 +172,46 @@ describe('[PRP-085] sharing a project from a contact record', () => {
     expect(plain.queryByRole('button', { name: /A project/ })).toBeNull();
   });
 });
+
+describe('[PRP-105] sharing a Near me search', () => {
+  it('resolves every page of it without the position in a URL', async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== '/api/properties/search') {
+        return Response.json({ data: { token: 't1' } });
+      }
+      const { page } = JSON.parse(String(init?.body)).params;
+      return Response.json({
+        data: [{ id: `listing-${page}`, property_code: `L${page}` }],
+        pagination: { totalPages: 2 },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ShowcaseShareDialog
+          open
+          onOpenChange={vi.fn()}
+          accountId="a1"
+          showcaseSettings={null}
+          activeSearchParams="near_lat=12.34&near_lng=56.78&radius_km=5"
+          activeSearchLabel="Near me within 5 km"
+        />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => {
+      const pages = fetchMock.mock.calls
+        .filter(([url]) => url === '/api/properties/search')
+        .map(([, init]) => JSON.parse(String(init?.body)).params);
+      expect(pages.map(({ page }) => page).sort()).toEqual(['0', '1']);
+      expect(pages[1]).toMatchObject({
+        near_lat: '12.34',
+        status: 'Available',
+        is_published: 'true',
+      });
+    });
+    for (const [url] of fetchMock.mock.calls) {
+      expect(String(url)).not.toMatch(/near_l|12\.34|56\.78/);
+    }
+  });
+});

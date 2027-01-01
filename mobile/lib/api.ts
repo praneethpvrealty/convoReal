@@ -166,7 +166,11 @@ export function apiBase(): string {
  * budget abandons them while the server is still sending, so the agent
  * reads "did not respond" for messages that were on their way.
  */
-export type ApiRequestInit = RequestInit & { timeoutMs?: number };
+export type ApiRequestInit = RequestInit & {
+  timeoutMs?: number;
+  /** A POST that changes nothing, so it can be repeated like a GET. */
+  readOnly?: boolean;
+};
 
 export async function apiFetch<T>(
   path: string,
@@ -176,16 +180,17 @@ export async function apiFetch<T>(
   // 204 No Content (e.g. DELETE /api/properties/[id]) has an empty body —
   // res.json() would throw and turn a successful call into an error dialog.
   if (res.status === 204) return undefined as T;
-  return (await readJson(res, !isReadOnly(init?.method), init?.timeoutMs)) as T;
+  const mayHaveSaved = !(init?.readOnly ?? isReadOnly(init?.method));
+  return (await readJson(res, mayHaveSaved, init?.timeoutMs)) as T;
 }
 
 export async function apiResponse(
   path: string,
   init?: ApiRequestInit
 ): Promise<Response> {
-  const { signal: callerSignal, timeoutMs, ...rest } = init ?? {};
+  const { signal: callerSignal, timeoutMs, readOnly, ...rest } = init ?? {};
   // Replaying a body is only safe when the call has no side effect.
-  const isIdempotent = isReadOnly(rest.method);
+  const isIdempotent = readOnly ?? isReadOnly(rest.method);
 
   const {
     data: { session },

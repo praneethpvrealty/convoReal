@@ -4519,6 +4519,7 @@
           ],
           "guards": [
             "src/app/api/properties/route.ts",
+            "src/lib/inventory/list-properties.ts",
             "mobile/lib/property-filters.ts"
           ]
         },
@@ -4573,6 +4574,7 @@
           ],
           "guards": [
             "src/app/api/properties/route.ts",
+            "src/lib/inventory/list-properties.ts",
             "src/lib/inventory/list-scope.ts",
             "src/lib/inventory/earns-rent.ts",
             "mobile/lib/property-filters.ts",
@@ -4949,6 +4951,54 @@
               "file": "src/lib/inventory/tag-suggestions.test.ts",
               "case": "[PRP-104]"
             }
+          ]
+        },
+        {
+          "id": "PRP-105",
+          "rule": "A near search, around the device's own position or a picked place, never puts coordinates in a URL that current ConvoReal code builds. The web Inventory list and map, the mobile Properties list and map, and the search-results showcase share on both send it as POST /api/properties/search with the search in the body, built by one shared helper; every other list stays GET /api/properties. The server passes the search box to the database as arguments of properties_in_bounds in a POST body, for both routes. That function runs with the caller's own rights, so row-level security applies, and is limited to the caller's account in code as well. Both routes run the same list code, so filters, ranking, paging and permissions are identical. GET /api/properties still accepts near_lat and near_lng, because app builds already installed send them there: their position stays in the app-to-server URL until they update. A body without a valid position is refused without being logged or echoed. A search around the device's own position, with the distances it returned, is never written to the phone's offline cache or the browser's stored one, and leaves the phone's memory about five minutes after it was last shown; a picked place is still kept.",
+          "tests": [
+            {
+              "file": "src/app/api/properties/search/route.test.ts",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "src/lib/inventory/near-search-request.test.ts",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "src/lib/migrations/properties-in-bounds.test.ts",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "src/lib/query/cache-persistence.test.ts",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "src/components/inventory/showcase-share-dialog.test.tsx",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "mobile/lib/near-me-cache.test.ts",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "mobile/lib/property-card-request.test.ts",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "mobile/lib/api.test.ts",
+              "case": "[PRP-105]"
+            }
+          ],
+          "guards": [
+            ".github/workflows/eas-update.yml",
+            "src/lib/inventory/list-properties.ts",
+            "src/lib/inventory/near-search-request.ts",
+            "supabase/migrations/20261230180943_properties_in_bounds.sql"
           ]
         }
       ]

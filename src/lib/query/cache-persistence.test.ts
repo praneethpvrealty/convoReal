@@ -111,6 +111,23 @@ describe('[ACC-011] web query cache persistence', () => {
     stop();
   });
 
+  it('[PRP-105] never writes a search around the device position', async () => {
+    const client = newClient();
+    const stop = startQueryCachePersistence(client, 'user-1', 'build-a');
+    await flushPersister();
+    client.setQueryData(
+      ['inventory', 'list', 'page=0&near_lat=12.34&near_lng=56.78'],
+      { data: [{ distance_km: 1.4 }] }
+    );
+    client.setQueryData(['inventory', 'list', 'page=0'], { data: [] });
+    await flushPersister();
+
+    expect(
+      stored('user-1')?.clientState.queries.map((q) => q.queryKey)
+    ).toEqual([['inventory', 'list', 'page=0']]);
+    stop();
+  });
+
   it('restores a stored copy for the same user and build, and nothing for another build', async () => {
     const first = newClient();
     const stopFirst = startQueryCachePersistence(first, 'user-1', 'build-a');

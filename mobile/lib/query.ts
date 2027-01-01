@@ -10,6 +10,7 @@ import { AppState, Platform } from 'react-native';
 
 import { CONTACT_PHOTO_QUERY } from '@shared/lib/contacts/photo-ref';
 import { LIVE_HISTORY_QUERY } from '@shared/lib/copilot/live/results';
+import { holdsDevicePosition } from '@shared/lib/inventory/near-search-request';
 
 /**
  * Query cache persisted to AsyncStorage = the offline READ story
@@ -45,12 +46,14 @@ export const asyncStoragePersister = createAsyncStoragePersister({
 });
 
 /** Contact photo links expire within the hour, so a stored one would only
- *  ever be restored dead. Saved Helper results stay on the server. */
+ *  ever be restored dead. Saved Helper results stay on the server. A
+ *  search around the device's own position is not written to the device. */
 export function keepsOffline(query: Query): boolean {
   return (
     defaultShouldDehydrateQuery(query) &&
     query.queryKey[0] !== CONTACT_PHOTO_QUERY &&
-    query.queryKey[0] !== LIVE_HISTORY_QUERY
+    query.queryKey[0] !== LIVE_HISTORY_QUERY &&
+    !holdsDevicePosition(query.queryKey)
   );
 }
 

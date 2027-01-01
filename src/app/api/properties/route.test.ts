@@ -79,7 +79,10 @@ vi.mock('@/lib/auth/account', () => ({
     accountId: 'account-1',
     role: callerRole,
     userId: 'user-1',
-    supabase: { from: () => propertiesQuery() },
+    supabase: {
+      from: () => propertiesQuery(),
+      rpc: () => propertiesQuery(),
+    },
   }),
   toErrorResponse: (error: unknown) =>
     Response.json(

@@ -93,6 +93,8 @@ import { usePullRefresh } from '@/lib/use-pull-refresh';
 import { appendLocationFilters } from '@/lib/property-location-query';
 import {
   cardListRequest,
+  listRequest,
+  nearSearchCacheOptions,
   syncImportedListings,
 } from '@/lib/property-card-request';
 import { queryClient } from '@/lib/query';
@@ -157,9 +159,18 @@ export async function fetchPropertyPage(
   filters: PropertyFilters = EMPTY_PROPERTY_FILTERS,
   locations: readonly string[] = []
 ): Promise<PropertiesResponse> {
-  return apiFetch<PropertiesResponse>(
-    `/api/properties?${buildPropertyParams(page, search, listing, near, includeUnavailable, filters, locations).toString()}`
+  const { path, init } = listRequest(
+    buildPropertyParams(
+      page,
+      search,
+      listing,
+      near,
+      includeUnavailable,
+      filters,
+      locations
+    )
   );
+  return apiFetch<PropertiesResponse>(path, init);
 }
 
 export async function fetchPropertyCardPage(
@@ -328,6 +339,7 @@ export default function PropertiesScreen() {
     // Keep showing the previous results while a new search loads —
     // otherwise every keystroke wipes the list to skeletons.
     placeholderData: keepPreviousData,
+    ...nearSearchCacheOptions(near),
   });
   const pull = usePullRefresh(() => {
     void syncSharedListings();

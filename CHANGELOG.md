@@ -155,6 +155,13 @@ than a written entry. Newest first.
 
 #### 30 December 2026
 
+- **"Near me" no longer puts your position in a web address.** On web and mobile the
+  search now travels in the body of the request, both to ConvoReal and on to its
+  database, and a search around your own position is no longer saved on the phone or in
+  the browser. Results, filters and order are unchanged. App versions installed before
+  this keep sending the position in the address until they update. **Migration
+  required, before deploying:** `20261230180943_properties_in_bounds.sql`.
+
 - **Every new payment is now saved with its amount and references.** Until now a
   plan payment could lose its amount, an add-on or a Stripe top-up was saved
   without one, and the currency and Razorpay's invoice ID were never kept. Each

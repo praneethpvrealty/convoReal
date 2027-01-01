@@ -16,6 +16,7 @@ import {
   EMPTY_INVENTORY_STATS,
   parseInventoryOverview,
 } from '@/lib/inventory/overview';
+import { propertyListRequest } from '@/lib/inventory/near-search-request';
 import { INVENTORY_SYNC_HEADER } from '@/lib/inventory/card-columns';
 import { showLiveOpenRecord } from '@/lib/copilot/live/open-record';
 import { readShareContactIds } from '@/lib/inventory/share-prefill';
@@ -520,9 +521,11 @@ export default function InventoryPage() {
   const propertiesQuery = useQuery({
     queryKey: ['inventory', 'list', listParams],
     queryFn: async () => {
-      const response = await fetch(`/api/properties?${listParams}`, {
-        headers: CLIENT_SYNC_HEADERS,
-      });
+      const { path, init } = propertyListRequest(
+        new URLSearchParams(listParams),
+        CLIENT_SYNC_HEADERS
+      );
+      const response = await fetch(path, init);
       if (!response.ok) throw new Error('Failed to fetch properties');
       return (await response.json()) as {
         data: Property[];
@@ -559,9 +562,11 @@ export default function InventoryPage() {
     queryKey: ['inventory', 'map', mapParams],
     enabled: view === 'map',
     queryFn: async () => {
-      const response = await fetch(`/api/properties?${mapParams}`, {
-        headers: CLIENT_SYNC_HEADERS,
-      });
+      const { path, init } = propertyListRequest(
+        new URLSearchParams(mapParams),
+        CLIENT_SYNC_HEADERS
+      );
+      const response = await fetch(path, init);
       if (!response.ok) throw new Error('Failed to fetch properties');
       return (await response.json()) as {
         data: Property[];
