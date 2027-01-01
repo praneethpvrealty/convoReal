@@ -19,6 +19,13 @@ import {
 } from '@/lib/billing/paid-subscription';
 import { recordRefund, toRazorpayRefund } from '@/lib/billing/payment-refunds';
 import { isPaymentDue } from '@/lib/billing/plan-config';
+import {
+  savePayment,
+  settleTopupOrder,
+  toRazorpayPayment,
+  type PaymentFacts,
+  type PaymentOwner,
+} from '@/lib/billing/received-payments';
 import { creditPurchase } from '@/lib/credits/grant';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
 
@@ -43,12 +50,30 @@ function verifyRazorpaySignature(
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-// Maps Razorpay plan IDs back to our internal plan name.
-// Built from the same env vars used in create-subscription.
+/** The last step for a payment, so a failure here holds nothing back from the
+ *  customer. It answers 500, and when Razorpay sends the event again every
+ *  earlier step is skipped or repeats harmlessly. */
+async function acknowledgePayment(
+  admin: ReturnType<typeof supabaseAdmin>,
+  owner: PaymentOwner,
+  payment: PaymentFacts | null
+): Promise<NextResponse> {
+  if (payment) {
+    try {
+      await savePayment(admin, owner, payment);
+    } catch (err) {
+      console.error('[razorpay-webhook] payment not saved:', err);
+      return NextResponse.json({ error: 'Payment not saved' }, { status: 500 });
+    }
+  }
+  return NextResponse.json({ received: true });
+}
+
 async function handleMarketplacePayment(
   admin: ReturnType<typeof supabaseAdmin>,
   orderId: string,
-  paymentId: string
+  paymentId: string,
+  payment: PaymentFacts | null
 ): Promise<NextResponse | null> {
   const { data: accountItem, error: lookupError } = await admin
     .from('account_marketplace_items')
@@ -63,6 +88,10 @@ async function handleMarketplacePayment(
   }
 
   if (!accountItem) return null;
+  const owner: PaymentOwner = {
+    accountId: accountItem.account_id,
+    kind: 'marketplace',
+  };
 
   // Razorpay sends both payment.captured and order.paid, and may redeliver
   // either. The buyer may have paused or deleted the flow since.
@@ -70,7 +99,7 @@ async function handleMarketplacePayment(
     accountItem.status === 'enabled' &&
     accountItem.razorpay_payment_id === paymentId
   ) {
-    return NextResponse.json({ received: true });
+    return acknowledgePayment(admin, owner, payment);
   }
 
   // Every step can run again, so a failure answers 500 for Razorpay to retry.
@@ -127,16 +156,19 @@ async function handleMarketplacePayment(
     '[razorpay-webhook] Marketplace item enabled for order:',
     orderId
   );
-  return NextResponse.json({ received: true });
+  return acknowledgePayment(admin, owner, payment);
 }
 
-/** Adds the credits, then marks the order paid, which is what Admin → Billing
- *  counts as revenue. Both can run again, so a failure answers 500 for Razorpay
- *  to retry. Null when the order is not a top-up. */
+/** Adds the credits, saves the payment, then marks the order paid, which is
+ *  what Admin → Billing counts as revenue. Each can run again, so a failure
+ *  answers 500 for Razorpay to retry. A payment already saved with different
+ *  details leaves the order open and is not worth a retry. Null when the order
+ *  is not a top-up. */
 async function handleCreditTopupPayment(
   admin: ReturnType<typeof supabaseAdmin>,
   orderId: string,
-  paymentId: string
+  paymentId: string,
+  payment: PaymentFacts | null
 ): Promise<NextResponse | null> {
   const { data: order, error: lookupError } = await admin
     .from('razorpay_orders')
@@ -158,12 +190,16 @@ async function handleCreditTopupPayment(
       gatewayPaymentId: paymentId,
       currency: order.currency,
     });
-    const { error: paidError } = await admin
-      .from('razorpay_orders')
-      .update({ status: 'paid', payment_id: paymentId })
-      .eq('order_id', orderId);
-    if (paidError) throw new Error(`order not saved: ${paidError.message}`);
-    console.log('[razorpay-webhook] credit top-up:', { orderId, ...result });
+    const settled = await settleTopupOrder(
+      admin,
+      { accountId: order.account_id, orderId },
+      payment
+    );
+    console.log('[razorpay-webhook] credit top-up:', {
+      orderId,
+      settled,
+      ...result,
+    });
   } catch (err) {
     console.error('[razorpay-webhook] credit top-up failed:', err);
     return NextResponse.json({ error: 'Top-up failed' }, { status: 500 });
@@ -171,6 +207,8 @@ async function handleCreditTopupPayment(
   return NextResponse.json({ received: true });
 }
 
+// Maps Razorpay plan IDs back to our internal plan name.
+// Built from the same env vars used in create-subscription.
 function planFromRazorpayPlanId(rzPlanId: string): Plan | null {
   const plans: Plan[] = ['solo_pro', 'team', 'agency'];
   const cycles = ['monthly', 'quarterly', 'annual'];
@@ -272,10 +310,11 @@ export async function POST(request: NextRequest) {
     // order's notes to its payment.
     const orderId = String(payment.order_id ?? '');
     const paymentId = String(payment.id ?? '');
+    const facts = toRazorpayPayment(payment);
     const handled =
       orderId &&
-      ((await handleCreditTopupPayment(admin, orderId, paymentId)) ??
-        (await handleMarketplacePayment(admin, orderId, paymentId)));
+      ((await handleCreditTopupPayment(admin, orderId, paymentId, facts)) ??
+        (await handleMarketplacePayment(admin, orderId, paymentId, facts)));
     if (handled) return handled;
     // A subscription's charge has an invoice and arrives as its own event.
     if (!payment.invoice_id) {
@@ -301,10 +340,16 @@ export async function POST(request: NextRequest) {
   // it repeats across renewals and would drop a legitimate later charge.
   const paymentId = payment?.id ? String(payment.id) : null;
   const dedupRef = event.id || paymentId;
+  // An activation can come with a payment that only authorised the card.
+  const charge =
+    eventType === 'subscription.charged' ||
+    (eventType === 'subscription.activated' && payment?.status === 'captured')
+      ? toRazorpayPayment(payment, rzSubId)
+      : null;
   if (dedupRef) {
     const { data: existingEvent } = await admin
       .from('subscription_events')
-      .select('id')
+      .select('id, account_id')
       .eq('razorpay_event_id', dedupRef)
       .maybeSingle();
 
@@ -312,7 +357,11 @@ export async function POST(request: NextRequest) {
       console.log(
         `[razorpay-webhook] Subscription event ${dedupRef} already processed.`
       );
-      return NextResponse.json({ received: true });
+      return acknowledgePayment(
+        admin,
+        { accountId: existingEvent.account_id, kind: 'subscription' },
+        charge
+      );
     }
   }
 
@@ -378,7 +427,11 @@ export async function POST(request: NextRequest) {
       if (auditError) {
         console.error('[razorpay-webhook] audit row not saved:', auditError);
       }
-      return NextResponse.json({ received: true });
+      return acknowledgePayment(
+        admin,
+        { accountId: checkout.accountId, kind: 'subscription' },
+        charge
+      );
     } catch (err) {
       console.error('[razorpay-webhook] activation failed:', err);
       return NextResponse.json({ error: 'Activation failed' }, { status: 500 });
@@ -540,5 +593,9 @@ export async function POST(request: NextRequest) {
       console.log('[razorpay-webhook] Unhandled event:', eventType);
   }
 
-  return NextResponse.json({ received: true });
+  return acknowledgePayment(
+    admin,
+    { accountId: account_id, kind: 'subscription' },
+    charge
+  );
 }
