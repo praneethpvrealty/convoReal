@@ -2084,6 +2084,14 @@ describe('mobile/lib/share-message.ts mirrors share-message-builder', () => {
     expect(source).toContain('Guide price *${band}*');
     expect(source).toContain('teaserTitle(property)');
   });
+
+  it('[PRP-106] decides a guarded location with the same rule the web does', () => {
+    const source = mobileSource('lib/share-message.ts');
+    expect(source).toContain(
+      "import { isLocationGuarded } from '@shared/lib/inventory/location-privacy';"
+    );
+    expect(source).not.toMatch(/function isLocationGuarded/);
+  });
 });
 
 describe('mobile/lib/owner-details-request.ts mirrors details-request', () => {

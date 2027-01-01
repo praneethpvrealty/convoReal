@@ -11,6 +11,7 @@ import type { Property } from '@/lib/types';
 import { propertyMapPin } from '@/lib/map-links';
 import { formatCurrency } from '@shared/lib/format/currency';
 import { floorLabel } from '@shared/lib/inventory/floor-label';
+import { isLocationGuarded } from '@shared/lib/inventory/location-privacy';
 
 export type ShareAudience = 'client' | 'agent';
 export type ShareDetailLevel = 'quick' | 'standard' | 'complete';
@@ -108,13 +109,11 @@ function priceLine(property: Property, currency: string): string {
 }
 
 function locationLine(property: Property): string {
-  return (
-    [property.sublocality, property.city, property.state]
-      .filter(Boolean)
-      .join(', ') ||
-    property.location ||
-    ''
-  );
+  const locality = [property.sublocality, property.city, property.state]
+    .filter(Boolean)
+    .join(', ');
+  if (locality) return locality;
+  return isLocationGuarded(property) ? '' : property.location || '';
 }
 
 function areaParts(property: Property): string[] {
@@ -241,8 +240,9 @@ function completeBody(
     );
   }
 
-  if (withMap && property.google_map_link)
+  if (withMap && property.google_map_link && !isLocationGuarded(property)) {
     lines.push(`🗺 Map: ${property.google_map_link}`);
+  }
 
   return lines.join('\n');
 }
@@ -303,11 +303,15 @@ export function buildPropertyShareMessage(input: ShareMessageInput): string {
   }
 
   if (detail === 'complete') {
+    const mapLine =
+      property.google_map_link && !isLocationGuarded(property)
+        ? `🗺 Map: ${property.google_map_link}`
+        : '';
     return [
       intro(input),
       completeBody(property, currency, { withMap: false }),
       `📸 Photos & full details:\n${url}`,
-      property.google_map_link ? `🗺 Map: ${property.google_map_link}` : '',
+      mapLine,
       [outro(input), signOff(input)].filter(Boolean).join('\n\n'),
     ]
       .filter(Boolean)

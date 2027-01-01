@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Sharing a listing from the app keeps a protected location private.** For a
+  listing set to show only its area, which villas, houses and land do by default,
+  the app's "Complete" share message still included the Google Maps link. With no
+  area, city or state saved, every message length also named the street address.
+  The app now leaves both out, as the web already did. Details sent for an
+  approved enquiry still include them.
 - **The Helper understands "Jan 4th 11:00 a.m." as a day and time.** After the
   Helper asked "When should I put this on the calendar?", answering "Schedule on
   Jan 4th 11:00 a.m." got "I have prepared the site visit… Please confirm the
