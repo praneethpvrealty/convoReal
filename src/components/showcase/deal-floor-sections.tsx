@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  ChevronRight,
   IndianRupee,
   Loader2,
   LocateFixed,
@@ -39,11 +40,13 @@ import {
   MATCH_REPORT_SHORTLIST,
   type DealFloorKindCount,
 } from '@/lib/showcase/deal-floor';
+import type { ShowcaseSpeciality } from '@/lib/showcase/specialities';
 import { ListingPhoto } from '@/components/showcase/listing-photo';
 import { fullWidthPhotoSizes } from '@/lib/storage/photo-sizes';
 
 interface DealFloorHeroProps {
   siteName: string;
+  introduction?: string | null;
   fontClassName?: string;
   total: number;
   kinds: DealFloorKindCount[];
@@ -334,6 +337,7 @@ function LocalityBlank({
 
 export const DealFloorHero = memo(function DealFloorHero({
   siteName,
+  introduction,
   fontClassName,
   total,
   kinds,
@@ -359,9 +363,12 @@ export const DealFloorHero = memo(function DealFloorHero({
     : 'All';
   return (
     <section className="df-hero" aria-label="Find a property">
-      <span className="df-eyebrow">
-        {total} live {total === 1 ? 'listing' : 'listings'} · {siteName}
-      </span>
+      <div className="df-hero-lead">
+        <span className="df-eyebrow">
+          {total} live {total === 1 ? 'listing' : 'listings'} · {siteName}
+        </span>
+        {introduction && <p className="df-hero-intro">{introduction}</p>}
+      </div>
       <h1 className="df-serif df-hero-title">
         Show me{' '}
         <Blank
@@ -703,6 +710,47 @@ export const DealFloorRefine = memo(function DealFloorRefine({
       )}
       {nearbyNote && <p className="df-refine-note">{nearbyNote}</p>}
     </div>
+  );
+});
+
+interface DealFloorSpecialitiesProps {
+  specialities: ShowcaseSpeciality[];
+  activeLabel: string | null;
+  onSelect: (label: string) => void;
+}
+
+export const DealFloorSpecialities = memo(function DealFloorSpecialities({
+  specialities,
+  activeLabel,
+  onSelect,
+}: DealFloorSpecialitiesProps) {
+  const headingId = useId();
+  if (specialities.length === 0) return null;
+  return (
+    <section className="df-specialities" aria-labelledby={headingId}>
+      <span className="df-eyebrow">Our specialities</span>
+      <h2 id={headingId} className="df-serif df-specialities-title">
+        Start with what we know best
+      </h2>
+      <div className="df-speciality-row">
+        {specialities.map((speciality) => (
+          <button
+            key={speciality.label}
+            type="button"
+            className="df-speciality"
+            aria-pressed={activeLabel === speciality.label}
+            onClick={() => onSelect(speciality.label)}
+          >
+            <span className="df-speciality-count">
+              <span className="df-mono">{speciality.count}</span>
+              <span>{speciality.count === 1 ? 'listing' : 'listings'}</span>
+            </span>
+            <span className="df-speciality-name">{speciality.label}</span>
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+    </section>
   );
 });
 

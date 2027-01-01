@@ -125,18 +125,34 @@ const settings = {
 
 function renderDealFloor(
   style: 'deal-floor' | 'quiet-luxury' = 'deal-floor',
-  disableSavedState = true
+  disableSavedState = true,
+  profile: Partial<ShowcaseSettings> = {}
 ) {
   window.history.replaceState({}, '', '/');
   render(
     <ShowcaseView
       properties={[villa, plot, building, rental]}
-      settings={settings}
+      settings={{ ...settings, ...profile }}
       accountId="acct-1"
       siteName="Aryavarta Ventures"
       showcaseStyle={style}
       designFontClassName="df-fonts"
       disableSavedState={disableSavedState}
+    />
+  );
+}
+
+function renderDealFloorAt(url: string, profile: Partial<ShowcaseSettings>) {
+  window.history.replaceState({}, '', url);
+  render(
+    <ShowcaseView
+      properties={[villa, plot, building, rental]}
+      settings={{ ...settings, ...profile }}
+      accountId="acct-1"
+      siteName="Aryavarta Ventures"
+      showcaseStyle="deal-floor"
+      designFontClassName="df-fonts"
+      disableSavedState
     />
   );
 }
@@ -586,5 +602,113 @@ describe('Deal Floor showcase design [PRP-020]', () => {
     expect(
       screen.getByText('No listings in Hebbal, so these are the nearest.')
     ).toBeTruthy();
+  });
+});
+
+describe('[PRP-106] Deal Floor introduction and specialities', () => {
+  const profile = {
+    public_business_description:
+      'Land and income property specialists in Bengaluru.',
+    public_property_expertise: ['Residential villas', 'Warehouses'],
+  };
+
+  it('introduces the business above the search and lists its specialities with counts', () => {
+    renderDealFloor('deal-floor', true, profile);
+    const hero = within(
+      screen.getByRole('region', { name: 'Find a property' })
+    );
+    expect(
+      hero.getByText('Land and income property specialists in Bengaluru.')
+    ).toBeTruthy();
+    const section = within(
+      screen.getByRole('region', { name: 'Start with what we know best' })
+    );
+    expect(
+      section.getByRole('button', { name: /1\s*listing\s*Residential villas/ })
+    ).toBeTruthy();
+    expect(section.queryByRole('button', { name: /Warehouses/ })).toBeNull();
+  });
+
+  it('shows the listings a speciality counted, whatever was chosen before, and lets go on a second tap', () => {
+    renderDealFloor('deal-floor', true, profile);
+    pick('Property kind', 'commercial buildings');
+    expect(screen.getByRole('button', { name: /See 1 match$/ })).toBeTruthy();
+    const card = screen.getByRole('button', { name: /Residential villas/ });
+    fireEvent.click(card);
+    expect(card.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: /See 1 match$/ })).toBeTruthy();
+    const grid = within(screen.getByLabelText('Property listings'));
+    expect(grid.getByText(villa.title)).toBeTruthy();
+    expect(grid.queryByText(building.title)).toBeNull();
+    fireEvent.click(card);
+    expect(card.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: /See 4 matches/ })).toBeTruthy();
+  });
+
+  it('adds nothing for a workspace that has written neither', () => {
+    renderDealFloor();
+    expect(
+      screen.queryByRole('region', { name: 'Start with what we know best' })
+    ).toBeNull();
+    expect(document.querySelector('.df-hero-intro')).toBeNull();
+  });
+
+  it('adds nothing on a seller page', () => {
+    window.history.replaceState({}, '', '/');
+    render(
+      <ShowcaseView
+        properties={[villa, plot, building, rental]}
+        settings={{ ...settings, ...profile }}
+        accountId="acct-1"
+        siteName="Aryavarta Ventures"
+        showcaseStyle="deal-floor"
+        designFontClassName="df-fonts"
+        sellerPageSlug="asha-rao"
+        disableSavedState
+      />
+    );
+    expect(
+      screen.getByRole('combobox', { name: 'Property kind' })
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('region', { name: 'Start with what we know best' })
+    ).toBeNull();
+    expect(document.querySelector('.df-hero-intro')).toBeNull();
+  });
+
+  it('adds nothing on a hand-picked share link', () => {
+    window.history.replaceState({}, '', '/');
+    render(
+      <ShowcaseView
+        properties={[villa, plot, building, rental]}
+        settings={{ ...settings, ...profile }}
+        accountId="acct-1"
+        siteName="Aryavarta Ventures"
+        showcaseStyle="deal-floor"
+        designFontClassName="df-fonts"
+        initialIds={['CR-101', 'CR-103']}
+        disableSavedState
+      />
+    );
+    expect(
+      screen.queryByRole('region', { name: 'Start with what we know best' })
+    ).toBeNull();
+    expect(document.querySelector('.df-hero-intro')).toBeNull();
+    cleanup();
+
+    renderDealFloorAt('/?ids=CR-101,CR-103', profile);
+    expect(
+      screen.queryByRole('region', { name: 'Start with what we know best' })
+    ).toBeNull();
+    expect(document.querySelector('.df-hero-intro')).toBeNull();
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('adds nothing on another design', () => {
+    renderDealFloor('quiet-luxury', true, profile);
+    expect(
+      screen.queryByRole('region', { name: 'Start with what we know best' })
+    ).toBeNull();
+    expect(document.querySelector('.df-hero-intro')).toBeNull();
   });
 });

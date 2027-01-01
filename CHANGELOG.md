@@ -44,6 +44,14 @@ than a written entry. Newest first.
   property matching and Match Radar, inventory search near a place, the
   showcase's nearby search, the "other listings in your area" reply to a lead
   and Helper Live's part-of-city search.
+- **The Deal Floor showcase introduces the business before the search.**
+  The About text a workspace writes under Settings → Showcase → Public
+  business profile now also appears above the search, and the specialities
+  listed there appear as cards under it, each with the number of matching
+  listings. Tapping a card searches for that speciality and shows exactly
+  those listings. A workspace that has written neither sees no change. Web
+  only (public showcase); the two fields are already editable on web and
+  mobile.
 - **A listing in Bommanahalli is no longer matched to a buyer who asked for
   East Bengaluru.** A buyer's part of the city is matched through the
   localities it covers, and a locality's name was looked for anywhere inside

@@ -53,6 +53,9 @@ vi.mock('@/lib/whatsapp/template-language', () => ({
 vi.mock('@/lib/appointments/claim-confirm', () => ({
   confirmClaimSent: async () => undefined,
 }));
+vi.mock('@/lib/notifications/quiet-hours', () => ({
+  resolveQuietPeriod: async () => ({ isQuiet: false, deliverAt: null }),
+}));
 vi.mock('@/lib/voice/announcement-worker', () => ({
   synthesizeVoiceNoteOgg: (...args: unknown[]) => h.synthesize(...args),
 }));
