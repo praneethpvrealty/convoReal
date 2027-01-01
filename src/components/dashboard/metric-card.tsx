@@ -1,12 +1,16 @@
 import { ArrowDown, ArrowUp, Minus } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { cn } from '@/lib/utils';
+import { AnimatedCounter, formatCount } from '@/components/ui/animated-counter';
 import { InfoHint } from '@/components/ui/info-hint';
 
 interface MetricCardProps {
   title: string;
-  /** Pre-formatted value for display (e.g. "42" or "$1,250"). */
-  value: string;
+  /** Pre-formatted value for display (e.g. "42" or "$1,250"), or a
+   *  number, which counts up to its value and rolls when it changes. */
+  value: string | number;
+  /** How a numeric `value` is written. Defaults to a grouped count. */
+  format?: (value: number) => string;
   icon: ComponentType<{ className?: string }>;
   /**
    * Delta-mode secondary row: arrow + "N more/fewer than yesterday".
@@ -27,6 +31,7 @@ interface MetricCardProps {
 export function MetricCard({
   title,
   value,
+  format = formatCount,
   icon: Icon,
   delta,
   subtitle,
@@ -55,7 +60,16 @@ export function MetricCard({
         </div>
       </div>
       <p className="relative z-10 mt-4 text-[26px] leading-none font-black tracking-tight text-white tabular-nums transition-colors duration-500">
-        {value}
+        {typeof value === 'number' ? (
+          <AnimatedCounter
+            value={value}
+            format={format}
+            duration={650}
+            fromZero
+          />
+        ) : (
+          value
+        )}
       </p>
       <div className="relative z-10">
         {delta ? (

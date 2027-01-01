@@ -2,20 +2,20 @@ import { describe, expect, it } from 'vitest';
 
 import { addAwakeTime, consentSchedule } from './consent-clock';
 
-const CLIENT = { enabled: true, start: '21:00', end: '08:00' };
+const CLIENT = { enabled: true, start: '21:00', end: '07:30' };
 const ist = (iso: string) => new Date(`${iso}+05:30`);
 
 describe('consentSchedule', () => {
-  it('[PRP-067] does not run the clock overnight: a 06:08 ask is reminded at 10:00 and closes at 12:00', () => {
+  it('[PRP-067] does not run the clock overnight: a 06:08 ask is reminded at 09:30 and closes at 11:30', () => {
     const { remindAt, deadlineAt } = consentSchedule(
       ist('2026-11-17T06:08:00'),
       CLIENT
     );
     expect(remindAt.toISOString()).toBe(
-      ist('2026-11-17T10:00:00').toISOString()
+      ist('2026-11-17T09:30:00').toISOString()
     );
     expect(deadlineAt.toISOString()).toBe(
-      ist('2026-11-17T12:00:00').toISOString()
+      ist('2026-11-17T11:30:00').toISOString()
     );
   });
 
@@ -38,10 +38,10 @@ describe('consentSchedule', () => {
       CLIENT
     );
     expect(remindAt.toISOString()).toBe(
-      ist('2026-11-18T09:00:00').toISOString()
+      ist('2026-11-18T08:30:00').toISOString()
     );
     expect(deadlineAt.toISOString()).toBe(
-      ist('2026-11-18T11:00:00').toISOString()
+      ist('2026-11-18T10:30:00').toISOString()
     );
   });
 
@@ -54,7 +54,7 @@ describe('consentSchedule', () => {
       ist('2026-11-17T19:00:00').toISOString()
     );
     expect(deadlineAt.toISOString()).toBe(
-      ist('2026-11-18T08:00:00').toISOString()
+      ist('2026-11-18T07:30:00').toISOString()
     );
   });
 

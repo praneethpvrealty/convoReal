@@ -649,16 +649,18 @@ are written only by the service role.
   it is erased, so change it with this table. RLS on, no policies: service role
   only.
 
-### Group N: Payment refunds (migration 20261228121500)
+### Group N: Payment refunds (migrations 20261228121500, 20261230182500, 20261230182600)
 
-- `payment_refunds`: one row per Razorpay refund, written by the webhook
-  (`razorpay_refund_id` unique, `razorpay_payment_id`, `razorpay_order_id`,
-  `kind`, `status` with the time Razorpay reported it in `status_at`, `amount`
-  and `payment_amount` in paise, `refunded_at`, `credits_removed` with who and
-  when). `account_id` is **nullable**: a refund of a payment no workspace here
-  is known for has kind `unmatched`. `/privacy` says what is kept when that is
-  because the workspace was deleted, so change it with this table. RLS on, no
-  policies: service role only.
+- `payment_refunds`: one row per Razorpay or Stripe refund, written by that
+  gateway's webhook: `gateway`, `razorpay_refund_id` (unique),
+  `razorpay_payment_id`, `razorpay_order_id`, `kind`, `status` with the time the
+  gateway reported it in `status_at`, `amount` and `payment_amount` in the
+  currency's smallest unit, `refunded_at`, `credits_removed` with who and when.
+  For Stripe the `razorpay_*` columns hold its refund, payment intent and
+  checkout session ids. `account_id` is **nullable**: a refund of a payment no
+  workspace here is known for has kind `unmatched`. `/privacy` says what is kept
+  when that is because the workspace was deleted, so change it with this table.
+  RLS on, no policies: service role only.
 - `refund_unused_credits(refund)` returns what is left of the credits the
   refunded payment bought, per bucket, counting the oldest credits as used
   first. `remove_refunded_credits(refund, admin)` takes exactly those back and
@@ -671,10 +673,31 @@ are written only by the service role.
   can pay: `account_id`, the unique `order_id`, `package_key`, `amount` in
   paise, `currency`, `status` and the `payment_id` once paid. The webhook reads
   what was bought from it and sets `status` to `paid`, which is what
-  Admin → Billing counts as top-up revenue. Members can read their workspace's
+  Admin → Billing counts as top-up revenue. That happens only once the payment
+  is in `billing_payments` for this workspace and order, with the details
+  reported. An order whose credits were added but whose payment was not saved, or
+  is saved with different details, is still open. Members can read their workspace's
   rows; only the server writes them.
 
-### Group P: Payment records after a workspace is deleted (migration 20261230093000)
+### Group P: Payments received (migration 20261230182500)
+
+- `billing_payments`: one row per payment a workspace makes to us, unique on
+  `gateway` and `payment_id`: `kind` (subscription, credit_topup or
+  marketplace), `order_id`, `subscription_id`, `invoice_id` (Razorpay's invoice
+  for a plan charge, not one of ours), `amount` in the currency's smallest unit,
+  `currency` and `paid_at`. Each fact is what the gateway reported and stays
+  NULL when it reported none. `save_billing_payment(...)` is the only way to
+  write a row, for the service role too: the first report decides whose payment
+  it is, later ones only fill what is NULL, and one that contradicts the row
+  changes nothing and returns the names of what differed. A wrong first record
+  can be corrected only by the database owner; the manual credit grant for its
+  order then finishes the order. Payments made before this
+  migration have no row. Admin → Billing does not read it: revenue
+  still comes from `subscription_events` and `razorpay_orders`. `/privacy` says
+  what a row holds, so change it with this table. RLS on, no policies: service
+  role only.
+
+### Group Q: Payment records after a workspace is deleted (migration 20261230093000)
 
 - `deleted_workspace_payments`: what a deleted workspace had paid
   ConvoReal, one row per payment and per processed Razorpay refund (`entry`

@@ -2,12 +2,24 @@ import { describe, expect, it } from 'vitest';
 import {
   createLiveEventReader,
   encodeLiveEvent,
+  liveNextHint,
   liveResultToText,
   parseLiveEventLine,
   type LiveEvent,
 } from './protocol';
 
 describe('Helper Live protocol', () => {
+  it('[CPL-038] says under an open card how the next words carry on from it', () => {
+    const card = { title: 'Done', groups: [], notes: [] };
+    expect(liveNextHint(card)).toBe('Ask a follow-up or start the next task.');
+    expect(liveNextHint({ ...card, pick: { task: 'Send it' } })).toBe(
+      'Name the one you mean, or tap it.'
+    );
+    expect(
+      liveNextHint({ ...card, invoice: { contactId: 'c1', percent: 1 } })
+    ).toBe('Ask for a change, like “add 18% GST”.');
+  });
+
   it('[CPL-020] reassembles events split across network chunks', () => {
     const events: LiveEvent[] = [];
     const reader = createLiveEventReader((event) => events.push(event));

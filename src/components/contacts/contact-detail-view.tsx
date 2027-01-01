@@ -2229,17 +2229,20 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
               onValueChange={(v) => setActiveTab(String(v))}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <TabsList className="mx-0 mt-3 w-full scrollbar-none flex-nowrap justify-start overflow-x-auto rounded-none border-b border-slate-700 bg-slate-800/50 px-4">
+              <TabsList
+                indicatorClassName="bg-slate-800 shadow-none"
+                className="mx-0 mt-3 w-full scrollbar-none flex-nowrap justify-start overflow-x-auto rounded-none border-b border-slate-700 bg-slate-800/50 px-4"
+              >
                 <TabsTrigger
                   value="details"
-                  className="data-active:text-primary shrink-0 text-slate-400 data-active:bg-slate-800"
+                  className="data-active:text-primary shrink-0 text-slate-400"
                 >
                   Details
                 </TabsTrigger>
                 {collectsBuyerRequirements && (
                   <TabsTrigger
                     value="requirements"
-                    className="data-active:text-primary shrink-0 text-slate-400 data-active:bg-slate-800"
+                    className="data-active:text-primary shrink-0 text-slate-400"
                   >
                     Requirements
                   </TabsTrigger>
@@ -2254,38 +2257,38 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                 ].includes(editClassification) && (
                   <TabsTrigger
                     value="properties"
-                    className="data-active:text-primary shrink-0 text-slate-400 data-active:bg-slate-800"
+                    className="data-active:text-primary shrink-0 text-slate-400"
                   >
                     Properties
                   </TabsTrigger>
                 )}
                 <TabsTrigger
                   value="tags"
-                  className="data-active:text-primary shrink-0 text-slate-400 data-active:bg-slate-800"
+                  className="data-active:text-primary shrink-0 text-slate-400"
                 >
                   Tags
                 </TabsTrigger>
                 <TabsTrigger
                   value="notes"
-                  className="data-active:text-primary shrink-0 text-slate-400 data-active:bg-slate-800"
+                  className="data-active:text-primary shrink-0 text-slate-400"
                 >
                   Notes
                 </TabsTrigger>
                 <TabsTrigger
                   value="journey"
-                  className="data-active:text-primary shrink-0 text-slate-400 data-active:bg-slate-800"
+                  className="data-active:text-primary shrink-0 text-slate-400"
                 >
                   Journey
                 </TabsTrigger>
                 <TabsTrigger
                   value="deals"
-                  className="data-active:text-primary shrink-0 text-slate-400 data-active:bg-slate-800"
+                  className="data-active:text-primary shrink-0 text-slate-400"
                 >
                   Deals
                 </TabsTrigger>
                 <TabsTrigger
                   value="calls"
-                  className="data-active:text-primary shrink-0 text-slate-400 data-active:bg-slate-800"
+                  className="data-active:text-primary shrink-0 text-slate-400"
                 >
                   Calls
                 </TabsTrigger>

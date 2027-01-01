@@ -872,7 +872,9 @@ const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(
                 type="linear"
                 dataKey={category}
                 stackId={stacked ? 'stack' : undefined}
-                isAnimationActive={false}
+                isAnimationActive="auto"
+                animationDuration={450}
+                animationEasing="ease-out"
                 fill=""
                 shape={(props: any) =>
                   renderShape(props, activeBar, activeLegend, layout)

@@ -4,6 +4,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useEffect, useState } from 'react';
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
+import { ProgressFill } from '@/components/motion';
 import { SectionLabel } from '@/components/ui';
 import { apiFetch, ApiError } from '@/lib/api';
 import { attachmentFilename, attachmentMimeType } from '@/lib/attachments';
@@ -316,6 +317,14 @@ export function PropertyVideoEditor({
           </Pressable>
         ) : null}
       </View>
+      {busy === 'upload' ? (
+        <ProgressFill
+          fraction={(uploadProgress ?? 0) / 100}
+          color={colors.primary}
+          trackColor={colors.glassBorder}
+          style={{ marginHorizontal: spacing.xs }}
+        />
+      ) : null}
       <AppDialog {...dialogProps} />
     </View>
   );

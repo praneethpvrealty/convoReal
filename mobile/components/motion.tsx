@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -102,6 +102,157 @@ export function EnterRow({
   const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
 
   return <Animated.View style={style}>{children}</Animated.View>;
+}
+
+/**
+ * A selection landing: the content springs up to size on mount. Mount it
+ * only while selected, so moving the selection plays it on the new spot.
+ */
+export function PopIn({
+  children,
+  style,
+}: {
+  children?: React.ReactNode;
+  style?: ViewStyle | ViewStyle[];
+}) {
+  const scale = useSharedValue(0.6);
+
+  useEffect(() => {
+    scale.value = withSpring(1, { damping: 14, stiffness: 220 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const animated = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View style={[StyleSheet.flatten(style), animated]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/**
+ * A row arriving in a list that was already on screen: it fades and
+ * springs up into place after `delay` ms. Stagger the delays so a run
+ * of rows lands one after another. Fades through an animated style and
+ * never Reanimated's `entering` prop, for the reason EnterRow gives.
+ */
+export function RevealRow({
+  delay = 0,
+  children,
+}: {
+  delay?: number;
+  children: React.ReactNode;
+}) {
+  const shown = useSharedValue(0);
+
+  useEffect(() => {
+    shown.value = withDelay(
+      delay,
+      withSpring(1, { damping: 18, stiffness: 240 })
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const animated = useAnimatedStyle(() => ({
+    opacity: Math.min(1, Math.max(0, shown.value)),
+    transform: [
+      { translateY: (1 - shown.value) * 10 },
+      { scale: 0.94 + 0.06 * shown.value },
+    ],
+  }));
+
+  return <Animated.View style={animated}>{children}</Animated.View>;
+}
+
+/**
+ * True for a moment after `flash()`: a finished state (a tick on an
+ * upload) that clears itself. `reset()` drops it at once when the next
+ * run starts.
+ */
+export function useSettledFlash(holdMs = 1400) {
+  const [settled, setSettled] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const reset = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    setSettled(false);
+  }, []);
+
+  const flash = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    setSettled(true);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      setSettled(false);
+    }, holdMs);
+  }, [holdMs]);
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    []
+  );
+
+  return { settled, flash, reset };
+}
+
+/**
+ * Determinate progress that springs to each new value rather than
+ * stepping, so a batch of uploads reads as one bar filling.
+ */
+export function ProgressFill({
+  fraction,
+  color,
+  trackColor,
+  height = 4,
+  style,
+}: {
+  /** 0–1. */
+  fraction: number;
+  color: string;
+  trackColor: string;
+  height?: number;
+  style?: ViewStyle;
+}) {
+  const target = Math.min(1, Math.max(0, fraction || 0));
+  const value = useSharedValue(0);
+
+  useEffect(() => {
+    value.value = withSpring(target, { damping: 20, stiffness: 180 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
+
+  const fill = useAnimatedStyle(() => ({
+    width: `${Math.min(100, Math.max(0, value.value * 100))}%`,
+  }));
+
+  return (
+    <View
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(target * 100) }}
+      style={[
+        {
+          height,
+          borderRadius: height / 2,
+          backgroundColor: trackColor,
+          overflow: 'hidden',
+        },
+        style,
+      ]}
+    >
+      <Animated.View
+        style={[
+          { height, borderRadius: height / 2, backgroundColor: color },
+          fill,
+        ]}
+      />
+    </View>
+  );
 }
 
 /**

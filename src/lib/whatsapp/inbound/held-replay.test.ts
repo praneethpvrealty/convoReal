@@ -208,7 +208,7 @@ describe('[INB-063] the bot answers what it held back while paused', () => {
     expect(held.at(-1)?.content_text).toBe('q5');
   });
 
-  it('runs a held line through the inbound chain as a text message', async () => {
+  it('[RDR-005] runs a held line through the inbound chain as a text message, in quiet hours too', async () => {
     respond = (call) => {
       if (call.table === 'conversations')
         return {
@@ -253,6 +253,7 @@ describe('[INB-063] the bot answers what it held back while paused', () => {
         };
       return { data: null, error: null };
     };
+    quiet.mockResolvedValue({ isQuiet: true });
     const replayed = await replayHeldInbound(
       'acc-1',
       'conv-1',
@@ -260,6 +261,7 @@ describe('[INB-063] the bot answers what it held back while paused', () => {
       NOW
     );
     expect(replayed).toBe(1);
+    expect(quiet).not.toHaveBeenCalled();
     expect(chain).toHaveBeenCalledTimes(1);
     const [payload, info, accountId, token] = chain.mock.calls[0];
     expect(payload.message).toMatchObject({

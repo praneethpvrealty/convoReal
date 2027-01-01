@@ -38,7 +38,29 @@ vi.mock('@/lib/radar/queries', () => ({
 }));
 
 vi.mock('@/components/radar/manual-contact-picker', () => ({
-  ManualContactPicker: () => null,
+  ManualContactPicker: ({
+    onChange,
+  }: {
+    onChange: (contacts: unknown[]) => void;
+  }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onChange([
+          {
+            id: 'manual-1',
+            name: 'Added',
+            second_name: 'Person',
+            name_tag: null,
+            phone: '+910000000001',
+            classification: 'Buyer',
+          },
+        ])
+      }
+    >
+      mock add contact
+    </button>
+  ),
 }));
 
 vi.mock('@/components/radar/direct-owner-card', () => ({
@@ -291,6 +313,75 @@ describe('Match Radar target selection', () => {
     expect(screen.getByText('Send Match Alert (6)')).toBeTruthy();
   });
 
+  it('[MOT-005] folds the targets past six into a stack of initials that opens into rows and closes again', async () => {
+    radar.loadMatchEvents.mockResolvedValue([
+      scoredEvent('e1', [99, 95, 90, 88, 85, 82, 70, 60, 50]),
+    ]);
+    renderRadar(newClient());
+
+    await screen.findByText('Buyer 0');
+    const stack = screen.getByRole('button', { name: 'Show all 9' });
+    expect(stack.getAttribute('aria-expanded')).toBe('false');
+    expect(
+      stack.querySelectorAll('[data-slot="avatar-stack-face"]')
+    ).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: 'Show fewer' })).toBeNull();
+
+    fireEvent.click(stack);
+
+    const rows = screen.getAllByRole('checkbox');
+    expect(rows).toHaveLength(9);
+    expect(rows[5].className).not.toContain('animate-pop-in');
+    for (const [offset, delay] of [
+      [0, '0ms'],
+      [1, '40ms'],
+      [2, '80ms'],
+    ] as const) {
+      const row = rows[6 + offset];
+      expect(row.className).toContain('animate-pop-in');
+      expect(row.className).toContain('motion-reduce:animate-none');
+      expect(row.style.animationDelay).toBe(delay);
+    }
+
+    const fewer = screen.getByRole('button', { name: 'Show fewer' });
+    expect(fewer.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(fewer);
+
+    expect(screen.getAllByRole('checkbox')).toHaveLength(6);
+    expect(screen.getByRole('button', { name: 'Show all 9' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show fewer' })).toBeNull();
+    expect(screen.getByText('Send Match Alert (6)')).toBeTruthy();
+  });
+
+  it('[MOT-005] opens the list when a contact is added by hand, so the new row is not left in the stack', async () => {
+    radar.loadMatchEvents.mockResolvedValue([
+      scoredEvent('e1', [99, 95, 90, 88, 85, 82, 70, 60]),
+    ]);
+    renderRadar(newClient());
+
+    await screen.findByText('Buyer 0');
+    expect(screen.getAllByRole('checkbox')).toHaveLength(6);
+
+    fireEvent.click(screen.getByRole('button', { name: 'mock add contact' }));
+
+    expect(screen.getAllByRole('checkbox')).toHaveLength(9);
+    expect(screen.getByText('Added Person')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
+    expect(screen.getByText('Send Match Alert (7)')).toBeTruthy();
+  });
+
+  it('[MOT-005] draws no stack when every target fits the preview', async () => {
+    radar.loadMatchEvents.mockResolvedValue([
+      scoredEvent('e1', [99, 95, 90, 88, 85, 82]),
+    ]);
+    renderRadar(newClient());
+
+    await screen.findByText('Buyer 0');
+    expect(screen.getAllByRole('checkbox')).toHaveLength(6);
+    expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show fewer' })).toBeNull();
+  });
+
   it('labels dismiss as hiding the alert, dates the card unambiguously and flags an implausible sale price', async () => {
     const event = scoredEvent('e1', [100]);
     event.property = {
@@ -312,7 +403,9 @@ describe('Match Radar target selection', () => {
       screen.getByRole('button', { name: 'Dismiss' }).getAttribute('title')
     ).toBe('Hide this alert');
     expect(
-      screen.getByText(/^\d{1,2} [A-Z][a-z]{2}, \d{1,2}:\d{2} (am|pm)$/)
+      screen.getByText(
+        /^\d{1,2} [A-Z][a-z]{2}(?: \d{4})?, \d{1,2}:\d{2} (am|pm)$/
+      )
     ).toBeTruthy();
   });
 });

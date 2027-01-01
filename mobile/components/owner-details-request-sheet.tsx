@@ -283,7 +283,10 @@ export function OwnerDetailsRequestSheet({
       <ScrollView
         style={sheetScrollArea}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ gap: spacing.md }}
+        contentContainerStyle={{
+          gap: spacing.md,
+          paddingHorizontal: spacing.lg,
+        }}
       >
         <Text
           style={{ fontSize: 12.5, color: colors.textMuted, lineHeight: 18 }}

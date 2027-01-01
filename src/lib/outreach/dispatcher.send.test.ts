@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Row = Record<string, unknown>;
 
 const h = vi.hoisted(() => ({
+  classification: 'Buyer',
   rows: [] as Record<string, unknown>[],
   send: vi.fn(),
   lease: 'run' as 'run' | 'busy' | 'lookup_failed',
@@ -90,6 +91,7 @@ function fakeAdmin() {
                 id: 'contact-1',
                 name: 'Asha',
                 phone: '919800000001',
+                classification: h.classification,
                 do_not_call: false,
                 is_merged: false,
               },
@@ -104,6 +106,9 @@ function fakeAdmin() {
               data: { last_customer_message_at: h.lastCustomerMessageAt },
               error: null,
             };
+          }
+          if (table === 'accounts') {
+            return { data: {}, error: null };
           }
           if (table === 'profiles') {
             return { data: { user_id: 'owner-1' }, error: null };
@@ -163,6 +168,7 @@ function addRow(overrides: Row = {}): OutreachFollowupRow {
 
 beforeEach(() => {
   h.rows = [];
+  h.classification = 'Buyer';
   h.send.mockReset();
   h.send.mockResolvedValue({ success: true });
   h.lease = 'run';
@@ -280,5 +286,51 @@ describe('sweepDueOutreachFollowups', () => {
     const summary = await sweepDueOutreachFollowups();
 
     expect(summary).toMatchObject({ due: 1, deferred: 1, completed: 0 });
+  });
+});
+
+describe('[RDR-005] post-call check-ins wait for the sending hours, answers do not', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+
+  const sweepAt = (iso: string) => {
+    vi.setSystemTime(new Date(iso));
+    return sweepDueOutreachFollowups();
+  };
+
+  it('moves a check-in due after 9 PM to 7:30 AM and sends it once', async () => {
+    h.lastCustomerMessageAt = '2026-09-14T14:00:00.000Z';
+    const due = '2026-09-14T15:00:00.000Z';
+    addRow({ action: 'checkin', scheduled_for: due });
+
+    expect(await sweepAt('2026-09-14T15:30:00.000Z')).toMatchObject({
+      due: 1,
+      deferred: 1,
+    });
+    expect((await sweepAt('2026-09-15T01:59:59.000Z')).due).toBe(0);
+    expect(h.send).not.toHaveBeenCalled();
+    expect(h.rows[0]).toMatchObject({
+      status: 'pending',
+      scheduled_for: '2026-09-15T02:00:00.000Z',
+    });
+
+    expect((await sweepAt('2026-09-15T02:00:00.000Z')).completed).toBe(1);
+    expect((await sweepAt('2026-09-15T02:30:00.000Z')).due).toBe(0);
+    expect(h.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not hold a fellow agent', async () => {
+    h.classification = 'Agent';
+    h.lastCustomerMessageAt = '2026-09-14T14:00:00.000Z';
+    addRow({ action: 'checkin', scheduled_for: '2026-09-14T15:00:00.000Z' });
+    expect((await sweepAt('2026-09-14T16:30:00.000Z')).completed).toBe(1);
+    expect(h.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('still retries at night the answer to a call the lead just had', async () => {
+    h.lastCustomerMessageAt = '2026-09-14T16:00:00.000Z';
+    addRow({ action: 'handoff', scheduled_for: '2026-09-14T16:25:00.000Z' });
+    expect((await sweepAt('2026-09-14T16:30:00.000Z')).completed).toBe(1);
+    expect(h.send).toHaveBeenCalledTimes(1);
   });
 });

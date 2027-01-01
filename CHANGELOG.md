@@ -17,22 +17,182 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 1 January 2027
+
+- **Review invoice no longer runs edge to edge in the app.** The invoice
+  review sheet's labels and fields touched both sides of the screen while its
+  title sat inset. They now line up with the title, and the Buyer, Seller and
+  Both choices keep their label centred when selected. The same fix applies to
+  the New voice campaign and its property picker, New announcement, New, Edit
+  and Send greeting, Report to owner, Ask for property details and
+  confidential-listing access sheets. Mobile only; the web editor was not
+  affected.
+- **Helper Live now confirms a meeting, reminder or new record without
+  leaving.** Asking Live to schedule a meeting, set a reminder, add a lead or
+  a listing, or change a record used to close Live and open the Helper chat
+  for the confirm card, so a spoken correction started over. The draft now
+  shows on the Live bar with its own button, on web and mobile. Saying a
+  correction while a meeting, to-do or new record waits ("make it 11 am", "no,
+  it is with Mr Reddy") redrafts the card from everything said so far. Nothing
+  is saved until the button is tapped: saying "confirm" only reminds you to
+  tap it. "Add lead name Prajwal Kumar" with no phone number now asks for the
+  number and joins your answer to the request, instead of asking for it all
+  in one sentence. Several drafts at once and a question of which record still open the
+  Helper chat.
+- **Add a note on a client by voice in Helper Live.** "Note that Anand Rao
+  wants possession by March" or "Add a note for Kiran: budget is now 2 crore"
+  drafts the note on the Live bar with the contact's name, on web and mobile.
+  Say a change to reword it, then tap Save note: it is saved as your own note
+  on that contact, and the card offers the contact. Nothing is written by
+  voice alone, and Live asks who you mean when it cannot tell.
+- **The Helper understands "Jan 4th 11:00 a.m." as a day and time.** After the
+  Helper asked "When should I put this on the calendar?", answering "Schedule on
+  Jan 4th 11:00 a.m." got "I have prepared the site visit… Please confirm the
+  details on the card", with no card. Dates said month first ("Jan 4th", "January
+  4"), with "of" ("4th of January") or with a dotted "a.m." or "p.m." are now read
+  as the time, so the answer joins your instruction and the confirm card appears.
+  An instruction that opens with "Sir," is read too. A written answer that points to
+  a card it says it prepared is replaced with a plain statement that nothing was
+  saved. In the Helper chat and Helper Live, on web and mobile.
+- **Your GST certificate now has a home in ConvoReal.** Owners and admins can
+  upload the agency's GST registration certificate as a PDF or photo, up to 4 MB.
+  It is kept privately with the agency's invoice details, and ConvoReal reads the
+  firm name, address, GSTIN, PAN and state from it. The details are shown for you
+  to check: nothing prints on an invoice until you save them. Reading costs no
+  credits. On the web it is in Settings → Profile → Invoicing; in the app, under
+  More → GST certificate & agency details, where the firm name, address, GSTIN
+  and PAN can now be edited too. The Helper points here when asked about a GST
+  certificate. **Migration required:** `20270101073000_gst_certificate.sql`.
+- **The Helper no longer says it noted or selected something it did not.** Telling
+  the Helper chat "10 am to 5 pm available" got "I have noted your availability",
+  and asking to message a listing's buyers got "I have selected that property for
+  you", though nothing was saved or chosen. A written answer that claims to have
+  noted, saved, recorded, stored, selected or set something is now replaced with a
+  plain statement that nothing was sent, saved or changed, as one claiming a send
+  or a change already was. On web and mobile.
+- **A Helper Live result now sits on the mic bar.** The result card opens as
+  the top of the Live bar on web and mobile instead of as a separate panel at
+  the top of the screen, so the answer and the microphone are one surface. With
+  a card open the bar reads "Tap the mic to continue" and says what to ask
+  next, such as "add 18% GST" on an invoice draft. A long result scrolls inside
+  the card, which never grows past the screen.
+- **Buyer alerts keep to 7:30 AM – 9 PM (IST).** New-listing alerts, the daily
+  match digest, the "did it match" question, showcase check-ins, deal status
+  notices, scheduled post-call check-ins, Deal Mode alerts, sold and status
+  updates and offer outcomes wait for those hours instead of going out at night,
+  and go once. News that changes overnight is dropped rather than sent late.
+  Contacts filed as Agent are not held: they still get these messages at any hour. Replies to someone who messages you are not affected, and neither are
+  your own notifications.
+- **Client quiet hours now end at 7:30 AM by default.** Workspaces on the old
+  9 PM – 8 AM hours move to 9 PM – 7:30 AM; any other hours you set are kept, and
+  stricter ones also hold buyer alerts. Switching client quiet hours off in
+  Settings → Notifications switches the buyer alert hours off too.
+- **Tell Helper Live the GST for an invoice.** Asking for "18% GST" on an invoice
+  card did nothing: the card kept saying "No GST, as set in your invoice settings",
+  and the Helper chat sent you to the desktop to change settings. Say "add 18% GST"
+  or "without GST" and the card is worked out again with it, for that invoice only.
+  If you already made the draft, Create draft invoice puts the GST on that draft
+  instead of making a second one. A card with no GST now says how to add it, one
+  with GST reminds you to add your GSTIN when it is missing, and the Helper knows
+  the Charge GST switch on a draft works on the phone too.
+- **A Stripe credit purchase cannot start until Stripe can confirm it.** Credits
+  bought through Stripe are added when Stripe's webhook reports the payment.
+  With a Stripe key set but no webhook secret, a buyer could pay and get
+  nothing. Checkout now answers that international payments are not yet
+  available until both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set.
+  Razorpay purchases are unchanged.
+
+#### 31 December 2026
+
+- **The message box in a mobile chat uses the full width.** The box shared one row
+  with four tools and the mic, so on most phones it was a few letters wide and
+  "Type a message" broke over three lines. It now has its own row and grows as you
+  type, with the tools and Send in a row under it.
+
+- **Ask Helper Live for a greeting card.** Say "Create a New Year card for my
+  clients" and Live opens Greetings, starts composing by itself and shows the
+  message and card, for the usual 10 credits. You still choose who gets it and press
+  Send. It knows every occasion in Greetings and works in the languages Live
+  understands. The Helper chat gives a link to the same place. On web and mobile.
+
+- **Greeting cards carry your own banner.** The brand card from Settings → Showcase
+  now sits under the festive artwork, or your agency's name when you have not added
+  one. New Year cards and messages name the year being welcomed.
+
+- **Match Radar folds extra targets into a stack you can open.** A card with more
+  than six matching targets now shows the rest as a small stack of initials with a
+  count. Tap or click it and they open as rows, one after another; Show fewer folds
+  them back. This is new on mobile, where a long list used to push the Send button
+  far down the card. Adding a contact by hand opens the list, so the new row is
+  never hidden. Which targets are ticked does not change when the list opens or
+  closes.
+
+- **Figures roll and bars move when the numbers change.** The four headline figures
+  on the web dashboard count up as they load and roll when they refresh, as they
+  already did on mobile. In Team analytics and Lead sources, switching the range
+  keeps the old figures on screen, dimmed, until the new ones arrive, then rolls the
+  tiles and moves the bars to them.
+
+- **Uploads show how far they have got.** Adding photos or documents to a listing
+  now fills a bar file by file, and a walkthrough video fills it as it sends. When
+  the upload finishes, a tick appears beside the number of files that went through,
+  and each new photo springs into the list. On web and mobile.
+
+- **Voice notes show a waveform.** A voice note in a chat now has a waveform that
+  fills as it plays, on web and mobile. Click or tap anywhere on it to jump, and
+  play it at 1.5× or 2×. The bars mark progress; they are drawn from the clip's
+  address, not from its sound.
+
+- **Switching views slides instead of jumping.** The highlight under a tab, the
+  Pipeline / Journeys / Closing records switch on Deals and the selected day in the
+  team calendar's week strip now glide to the option you pick and settle with a slight
+  spring. On mobile the Deals switch is one control with a sliding pill, and the day
+  you tap in the calendar springs into place. Nothing moves if your device asks for
+  reduced motion.
+
+- **Shared document links have stronger passwords.** The suggested password now
+  has six digits, and a link takes 50 password attempts in all. After that it
+  stays closed and you send a new one.
+
+- **The send buttons on Share portal link are back in reach.** With a long invite
+  the sheet ran past the bottom of the phone and would not scroll, so neither
+  WhatsApp button could be tapped. The message now scrolls and the buttons stay
+  on screen. The Portfolio invite, Check latest interest, Add a brief and lost
+  deal reason sheets are fixed the same way, and so are these windows on the web
+  when the browser is short.
+
+- **Sign-ups opened from the mobile app no longer reach Meta.** The sign-up page
+  can carry ConvoReal's Meta Pixel to measure ads. It now stays off when the page
+  was opened from the app's login screen, directly or through the Help Centre, and
+  for a day afterwards in that browser. Visits from ads and the website are still
+  measured as before.
+
 #### 30 December 2026
 
-- **Deleting a workspace keeps a short record of what it paid ConvoReal.** One
-  line per payment, and per Razorpay refund, stays for tax, accounting and
-  disputes: the date, amount and currency where we stored them, what was bought,
-  the payment provider's reference numbers and the workspace's internal ID. It
-  holds no names or contact details, but it can still be matched to the payment
-  provider's records and to the separate administrator log. Each record is due to
-  be erased after 31 March, seven years after the financial year of the payment,
-  or later while a tax or legal matter needs it. That period is provisional, so
-  nothing is erased until it has been confirmed. **Migration required:**
-  `20261230093000_deleted_workspace_payments.sql`.
-- **The privacy page and the delete prompt now say what a deletion leaves
-  behind.** They cover the few files that stay, beta invitations, payment records
-  and the administrator log. They also tell owners to save any invoices, client
-  payments and other records they must keep, because those go with the workspace.
+- **Every new payment is now saved with its amount and references.** Until now a
+  plan payment could lose its amount, an add-on or a Stripe top-up was saved
+  without one, and the currency and Razorpay's invoice ID were never kept. Each
+  payment for a plan, credits or an add-on now has one record with what Razorpay
+  or Stripe reported. Nothing on screen changes yet, and earlier payments are not
+  filled in. Stripe refunds are now recorded and listed in Admin → Billing too,
+  with the same notice to platform admins as Razorpay ones. A saved payment never
+  moves to another workspace or changes: if it is reported again with different
+  details, the first record stays and platform admins are told. A top-up whose
+  payment could not be saved, or is saved with different details, still gets its
+  credits, but its order stays open until that is put right. The privacy policy
+  says what is kept.
+  **Migration required, before the app update:**
+  `20261230182500_billing_payments.sql`; then, after it,
+  `20261230182600_refunded_credits_gateway.sql`.
+  **Self-hosters using Stripe:** add `refund.created`, `refund.updated`,
+  `refund.failed` and `checkout.session.async_payment_succeeded` to the Stripe
+  webhook, on API version 2024-10-28 or later (Stripe Dashboard → Developers →
+  Webhooks).
+
+- **The public showcase no longer breaks when a visitor translates it.** With the
+  page translated by the browser, scrolling down replaced the whole showcase with an
+  error page.
+
 - **You can archive enquiries in Showcase Pulse.** Archive one you have dealt with,
   or clear everything with no activity for 30 days in one step; requests still
   awaiting approval stay. Archived ones move to their own list, where you can restore

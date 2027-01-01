@@ -44,9 +44,22 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async () =>
-      Response.json({ items: [{ id: 'pay_1', status: 'captured' }] })
+      Response.json({
+        items: [
+          { id: 'pay_0', status: 'failed', amount: 49900 },
+          {
+            id: 'pay_1',
+            order_id: 'order_1',
+            status: 'captured',
+            amount: 49900,
+            currency: 'INR',
+            created_at: 1_798_000_000,
+          },
+        ],
+      })
     )
   );
+  store.billing_payments = [];
   store.razorpay_orders = [
     {
       id: 'row-1',
@@ -80,5 +93,24 @@ describe('[BIL-010] Verify Payments', () => {
 
     expect((await verify()).status).toBe(404);
     expect(store.razorpay_orders[0].status).toBe('created');
+  });
+});
+
+describe('[BIL-012] what Razorpay says was paid, confirmed by Verify Payments', () => {
+  it('is saved once, whichever of it and the webhook comes first', async () => {
+    await verify();
+    await verify();
+    expect(store.billing_payments).toEqual([
+      expect.objectContaining({
+        account_id: 'acc-1',
+        kind: 'credit_topup',
+        gateway: 'razorpay',
+        payment_id: 'pay_1',
+        order_id: 'order_1',
+        amount: 49900,
+        currency: 'INR',
+        paid_at: new Date(1_798_000_000_000).toISOString(),
+      }),
+    ]);
   });
 });

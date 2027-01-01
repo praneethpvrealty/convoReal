@@ -73,8 +73,9 @@ describe('mobile Helper Live', () => {
     expect(liveDockBottom('/deals', 0)).toBe(16);
   });
 
-  it('[CPL-048] shrinks to a button above a composer on a screen opened from it', () => {
-    expect(liveTuckedBottom('/conversation/v1', 34)).toBe(138);
+  it('[CPL-048] [INB-074] shrinks to a button above a composer on a screen opened from it', () => {
+    expect(liveTuckedBottom('/conversation/v1', 34)).toBe(188);
+    expect(liveTuckedBottom('/property/p1', 34)).toBe(138);
     expect(liveTuckedBottom('/contacts', 34)).toBe(
       liveDockBottom('/contacts', 34)
     );

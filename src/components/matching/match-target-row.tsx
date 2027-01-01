@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { CheckSquare, Square } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -33,6 +33,9 @@ interface MatchTargetRowProps {
   sharedLabel?: string | null;
   /** Compact rows sit two-up in Radar's feed; the dialog runs full width. */
   density?: 'comfortable' | 'compact';
+  /** Extra classes for the row itself, e.g. an entrance animation. */
+  className?: string;
+  style?: CSSProperties;
 }
 
 const TONE_CLASS: Record<MatchTargetTone, string> = {
@@ -54,6 +57,8 @@ export function MatchTargetRow({
   onToggle,
   sharedLabel = null,
   density = 'comfortable',
+  className,
+  style,
 }: MatchTargetRowProps) {
   const compact = density === 'compact';
   return (
@@ -75,8 +80,10 @@ export function MatchTargetRow({
         selected
           ? 'bg-primary/5 border-primary/45 ring-primary/10 ring-1'
           : 'hover:border-slate-750 border-slate-800 bg-slate-900/50',
-        sharedLabel && !selected && 'opacity-50 hover:opacity-80'
+        sharedLabel && !selected && 'opacity-50 hover:opacity-80',
+        className
       )}
+      style={style}
     >
       <button
         type="button"
