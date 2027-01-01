@@ -187,6 +187,7 @@ beforeEach(() => {
       phone: '919812345610',
       last_inquired_property_id: null,
       name_tag: null,
+      is_merged: false,
     },
   ];
   tables.properties = [];
@@ -432,6 +433,25 @@ describe('confirmCopilotCommand', () => {
     expect(saved.replayed).toBe(false);
     expect(tables.appointments).toHaveLength(1);
   });
+
+  it.each([
+    ['merged', { is_merged: true }],
+    ['moved out of reach', { account_id: 'account-2' }],
+  ])(
+    '[CPL-058] asks for another person when the contact was %s since',
+    async (_what, change) => {
+      const request = await proposed();
+      Object.assign(tables.contacts[0], change);
+      await expect(confirmCopilotCommand(ctx(), request)).rejects.toMatchObject(
+        {
+          status: 409,
+          message: expect.stringContaining('Change the person'),
+        }
+      );
+      expect(tables.appointments ?? []).toHaveLength(0);
+      expect(tables.copilot_commands[0].status).toBe('proposed');
+    }
+  );
 
   it('refuses to cancel what was already saved', async () => {
     const request = await proposed();

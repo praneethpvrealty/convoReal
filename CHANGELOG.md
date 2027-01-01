@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Meetings and to-dos can only be linked to your own workspace's contacts.**
+  If the person on a Helper card was merged or removed before you confirm, the
+  card now asks you to pick someone else. **Migration required:**
+  `20270101073000_event_contacts_same_workspace.sql`.
 - **The Helper no longer says it noted or selected something it did not.** Telling
   the Helper chat "10 am to 5 pm available" got "I have noted your availability",
   and asking to message a listing's buyers got "I have selected that property for

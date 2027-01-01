@@ -38,6 +38,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:local-db": "vitest run --config vitest.localdb.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "prepare": "husky install",
     "worker": "tsx src/scripts/queue-worker.ts",

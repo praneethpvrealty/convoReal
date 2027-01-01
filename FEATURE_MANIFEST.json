@@ -8083,6 +8083,24 @@
           "guards": ["src/lib/copilot/command-drafts.ts"]
         },
         {
+          "id": "CPL-058",
+          "rule": "A meeting or to-do is linked only to contacts of its own workspace. Confirming a calendar card checks its contact again and, when that contact was merged, deleted or is no longer visible to the member, saves nothing and asks for another person; the card stays changeable. The database refuses any write, service role included, that adds a contact of another workspace to an appointment or to-do, while a row that already holds such a link can still be changed.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/command-store.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/lib/migrations/event-contacts-same-workspace.test.ts",
+              "case": "[CPL-058]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/command-store.ts",
+            "supabase/migrations/20270101073000_event_contacts_same_workspace.sql"
+          ]
+        },
+        {
           "id": "CPL-057",
           "rule": "The title, date, time, person and place on an unsaved calendar card change by tapping them on web and mobile. PATCH /api/copilot/actions stores the change on the member's own proposal and writes no calendar record; it refuses another member's card, one that is saved, cancelled or expired, and a contact that is merged or in another workspace. A new start keeps the event's length. Confirm waits while a change is open, a stored change clears the message of an earlier failed save, and a change that lands while a confirm is starting makes that confirm fail rather than save the older card.",
           "tests": [

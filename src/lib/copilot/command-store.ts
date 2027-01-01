@@ -656,6 +656,22 @@ export async function cancelCopilotCommand(
   };
 }
 
+/** A live contact of this workspace that the member may see. */
+async function findLinkableContact(
+  ctx: AccountContext,
+  contactId: string
+): Promise<{ id: string; name: string | null } | null> {
+  const { data, error } = await ctx.supabase
+    .from('contacts')
+    .select('id, name')
+    .eq('id', contactId)
+    .eq('account_id', ctx.accountId)
+    .eq('is_merged', false)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data as { id: string; name: string | null } | null;
+}
+
 /** Changes a calendar card before it is saved. The card stays the stored
  *  proposal: confirming still writes only what is held here. */
 export async function editCopilotCommand(
@@ -677,16 +693,8 @@ export async function editCopilotCommand(
 
   let contact: { id: string; name: string } | null = null;
   if (request.changes.contactId) {
-    const { data, error } = await ctx.supabase
-      .from('contacts')
-      .select('id, name')
-      .eq('id', request.changes.contactId)
-      .eq('account_id', ctx.accountId)
-      .eq('is_merged', false)
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!data) throw new CommandError('That contact was not found.', 404);
-    const found = data as { id: string; name: string | null };
+    const found = await findLinkableContact(ctx, request.changes.contactId);
+    if (!found) throw new CommandError('That contact was not found.', 404);
     contact = { id: found.id, name: found.name?.trim() || 'Unnamed contact' };
   }
   const changed = changeEventPayload(payload, request.changes, contact);
@@ -767,6 +775,19 @@ export async function confirmCopilotCommand(
   const payload = readEventCommandPayload(row.payload);
   if (!payload) {
     throw new CommandError('This card can no longer be saved.', 409);
+  }
+
+  // The contact may have been merged, deleted or reassigned since the card was
+  // made. A card picked up again after a crash may already be saved as it was.
+  if (
+    row.status === 'proposed' &&
+    payload.contact_id &&
+    !(await findLinkableContact(ctx, payload.contact_id))
+  ) {
+    throw new CommandError(
+      'That contact is no longer available. Change the person on the card, then try again.',
+      409
+    );
   }
 
   const entityId = await claimCommand(ctx, row);
