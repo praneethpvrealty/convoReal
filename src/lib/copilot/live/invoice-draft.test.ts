@@ -343,6 +343,26 @@ describe('an invoice asked for in Helper Live', () => {
     await createLiveInvoice(ctx, { ...ASKED, gst: 18 }, 'web', REQUEST, NOW);
     expect(writes).toEqual([]);
 
+    tables.invoices = [
+      {
+        ...made,
+        gst_mode: 'inter',
+        gst_rate: 18,
+        issuer: {},
+        place_of_supply_code: null,
+      },
+    ];
+    await createLiveInvoice(ctx, { ...ASKED, gst: 12 }, 'web', REQUEST, NOW);
+    expect(writes[0].row).toMatchObject({
+      gst_mode: 'inter',
+      gst_rate: 12,
+      cgst: 0,
+      sgst: 0,
+      igst: 96000,
+      grand_total: 896000,
+    });
+
+    writes = [];
     tables.invoices = [{ ...made, status: 'issued' }];
     expect(
       await createLiveInvoice(ctx, { ...ASKED, gst: 18 }, 'web', REQUEST, NOW)

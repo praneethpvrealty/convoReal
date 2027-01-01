@@ -523,7 +523,7 @@ async function applyAskedGst(
       gst_rate,
       ...recalculate({
         line_items: draft.line_items ?? [],
-        gst_mode: gst > 0 ? 'intra' : 'nil',
+        gst_mode: gst > 0 ? (charged ? draft.gst_mode : 'intra') : 'nil',
         gst_rate,
         issuer: draft.issuer,
         place_of_supply_code: draft.place_of_supply_code,
