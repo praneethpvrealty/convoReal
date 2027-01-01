@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **A Stripe credit purchase cannot start until Stripe can confirm it.** Credits
+  bought through Stripe are added when Stripe's webhook reports the payment.
+  With a Stripe key set but no webhook secret, a buyer could pay and get
+  nothing. Checkout now answers that international payments are not yet
+  available until both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set.
+  Razorpay purchases are unchanged.
 - **Helper Live now confirms a meeting, reminder or new record without
   leaving.** Asking Live to schedule a meeting, set a reminder, add a lead or
   a listing, or change a record used to close Live and open the Helper chat
