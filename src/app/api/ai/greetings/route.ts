@@ -11,7 +11,6 @@ import { newBurnKey, refundBurn } from '@/lib/credits/refund-burn';
 import { AI_FEATURE_COSTS } from '@/lib/credits/types';
 import { generateText } from '@/lib/ai/gemini';
 import {
-  generateAiImage,
   hasImageProvider,
   IMAGE_PROVIDER_UNAVAILABLE,
 } from '@/lib/ai/image-gen';
@@ -87,16 +86,15 @@ export async function POST(request: Request) {
       // generator (Hugging Face free path, Imagen fallback). Image
       // failure never fails the request — the text greeting still ships.
       if (generateImage) {
-        const imagePrompt = getImagePromptForOccasion(occasion);
-        console.log(
-          `[Greetings AI] Generating card image with prompt: "${imagePrompt}"`
-        );
         try {
-          imageResult = await generateAiImage({
-            prompt: imagePrompt,
-            provider: 'huggingface',
-            feature: 'greetings_image',
+          const { designGreetingCard } = await import('@/lib/greetings/card');
+          const card = await designGreetingCard({
+            db: ctx.supabase,
+            accountId: ctx.accountId,
+            agencyName: ctx.account.name,
+            occasionLabel: String(occasion),
           });
+          imageResult = `data:${card.mimeType};base64,${card.buffer.toString('base64')}`;
         } catch (imgErr) {
           console.error(
             '[Greetings AI] Image generation failed, returning text only:',
@@ -124,24 +122,4 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
-}
-
-function getImagePromptForOccasion(occasion: string): string {
-  const cleanOccasion = occasion.toLowerCase().trim();
-  if (cleanOccasion.includes('ganesh')) {
-    return 'A premium artistic greeting card for Ganesh Chaturthi, featuring Lord Ganesha, festive lights, diyas, vibrant colors, gold accents, elegant layout, high resolution, professional digital art, 4k';
-  }
-  if (cleanOccasion.includes('new year')) {
-    return 'A premium elegant greeting card for New Year, with glowing gold sparkles, abstract fireworks, dark luxury background, gold ribbon, festive, high resolution, professional design, 4k';
-  }
-  if (cleanOccasion.includes('xmas') || cleanOccasion.includes('christmas')) {
-    return 'A premium beautiful greeting card for Christmas, featuring a decorated christmas tree, glowing lights, soft snow, warm festive atmosphere, elegant layout, high resolution, professional design, 4k';
-  }
-  if (
-    cleanOccasion.includes('birthday') ||
-    cleanOccasion.includes('birth day')
-  ) {
-    return 'A premium elegant birthday greeting card, with warm golden balloons, minimalist design, elegant confetti, high resolution, professional layout, 4k';
-  }
-  return `A premium artistic festive greeting card for ${occasion}, elegant layout, warm glowing lighting, vibrant colors, high resolution, professional graphic design, 4k`;
 }

@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
+import { PopIn, ProgressFill, useSettledFlash } from '@/components/motion';
 import { SectionLabel } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
@@ -97,6 +98,8 @@ export function PropertyPhotoEditor({
     photo: string;
     index: number;
   } | null>(null);
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
+  const added = useSettledFlash();
   const { show, close, dialogProps } = useAppDialog();
   const busy = progress !== null;
 
@@ -108,18 +111,23 @@ export function PropertyPhotoEditor({
 
   async function uploadBase64s(items: string[]) {
     setProgress({ done: 0, total: items.length });
+    added.reset();
     onBusyChange?.(true);
     haptic.tap();
     const result = await uploadEach(
       items,
       uploadAsset,
       (done, total) => setProgress({ done, total }),
-      (path) => onChange((prev) => [...prev, path])
+      (path) => {
+        setFresh((prev) => new Set(prev).add(path));
+        onChange((prev) => [...prev, path]);
+      }
     );
     setProgress(null);
     onBusyChange?.(false);
     if (result.failed.length === 0) {
       haptic.success();
+      added.flash();
       return;
     }
     haptic.warn();
@@ -182,6 +190,7 @@ export function PropertyPhotoEditor({
 
   function remove(index: number) {
     haptic.tap();
+    setFresh(new Set());
     setRemoved({ photo: images[index], index });
     onChange((prev) => prev.filter((_, i) => i !== index));
   }
@@ -196,6 +205,7 @@ export function PropertyPhotoEditor({
   function setCover(index: number) {
     if (index === 0) return;
     haptic.tap();
+    setFresh(new Set());
     onChange((prev) => [prev[index], ...prev.filter((_, i) => i !== index)]);
   }
 
@@ -208,7 +218,7 @@ export function PropertyPhotoEditor({
         contentContainerStyle={{ gap: spacing.sm }}
       >
         {images.map((img, i) => (
-          <View key={`${img}-${i}`} style={styles.thumbWrap}>
+          <PhotoTile key={`${img}-${i}`} fresh={fresh.has(img)}>
             <Image
               source={{ uri: storagePublicUrl(img) }}
               style={styles.thumb}
@@ -245,7 +255,7 @@ export function PropertyPhotoEditor({
             >
               <Ionicons name="close" size={14} color="#fff" />
             </Pressable>
-          </View>
+          </PhotoTile>
         ))}
         <Pressable
           onPress={addPhotos}
@@ -272,6 +282,31 @@ export function PropertyPhotoEditor({
                 }}
               >
                 {uploadProgressLabel(progress.done, progress.total)}
+              </Text>
+              <ProgressFill
+                fraction={progress.done / progress.total}
+                color={colors.primary}
+                trackColor={colors.glassBorder}
+                style={styles.addProgress}
+              />
+            </>
+          ) : added.settled ? (
+            <>
+              <PopIn>
+                <Ionicons
+                  name="checkmark-circle"
+                  size={26}
+                  color={colors.success}
+                />
+              </PopIn>
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontFamily: f.semibold,
+                  color: colors.primary,
+                }}
+              >
+                Added
               </Text>
             </>
           ) : (
@@ -322,6 +357,20 @@ export function PropertyPhotoEditor({
       </Text>
       <AppDialog {...dialogProps} />
     </View>
+  );
+}
+
+function PhotoTile({
+  fresh,
+  children,
+}: {
+  fresh: boolean;
+  children: React.ReactNode;
+}) {
+  return fresh ? (
+    <PopIn style={styles.thumbWrap}>{children}</PopIn>
+  ) : (
+    <View style={styles.thumbWrap}>{children}</View>
   );
 }
 
@@ -376,4 +425,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
   },
+  addProgress: { width: 64, marginTop: 2 },
 });

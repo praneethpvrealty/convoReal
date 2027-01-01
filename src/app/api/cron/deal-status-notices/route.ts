@@ -1,13 +1,18 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { drainHeldBuyerAlerts } from '@/lib/buyer/held-alerts-drain';
 import { drainDealStatusNoticesForConnectedAccounts } from '@/lib/deals/status-notices';
+
+export const maxDuration = 300;
+const SENDS_STOP_MS = 240 * 1000;
 
 /**
  * Deal status notices cron — for every connected account, completes the
  * open todos whose deal closed, journey branch dropped or property left
  * the market, then sends the counterpart notices the database triggers
- * queued in `deal_status_notifications`.
+ * queued in `deal_status_notifications`. Then sends the buyer alerts
+ * held overnight in `held_buyer_alerts`.
  *
  * Registered in vercel.json every 15 minutes. Quiet hours and a closed
  * 24-hour session leave a row pending for the next run; a failed send
@@ -37,9 +42,14 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const startedAt = Date.now();
   try {
-    const result =
-      await drainDealStatusNoticesForConnectedAccounts(supabaseAdmin());
+    const db = supabaseAdmin();
+    const notices = await drainDealStatusNoticesForConnectedAccounts(db);
+    const result = {
+      ...notices,
+      heldAlerts: await drainHeldBuyerAlerts(db, startedAt + SENDS_STOP_MS),
+    };
     console.log('[deal-status-notices]', JSON.stringify(result));
     return NextResponse.json(result);
   } catch (err) {

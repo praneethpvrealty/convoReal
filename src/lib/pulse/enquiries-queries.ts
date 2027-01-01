@@ -5,6 +5,7 @@ import {
   type GateFunnel,
   type GateFunnelRow,
   type GateSurface,
+  pulseEnquiryArchiveBefore,
   pulseEnquiryCountsSince,
   tallyPulseEnquiryCounts,
   type PulseEnquiryCursor,
@@ -16,17 +17,48 @@ export async function loadPulseEnquiries(
   db: SupabaseClient,
   accountId: string,
   cursor: PulseEnquiryCursor | null = null,
-  kind: PulseEnquiryKind | null = null
+  kind: PulseEnquiryKind | null = null,
+  archived = false
 ): Promise<PulseEnquiryRow[]> {
-  const { data, error } = await db.rpc('pulse_enquiries', {
+  const { data, error } = await db.rpc('pulse_enquiry_feed', {
     p_account_id: accountId,
     p_before: cursor?.before ?? null,
     p_before_id: cursor?.beforeId ?? null,
     p_limit: PULSE_ENQUIRY_PAGE_SIZE,
     p_kind: kind,
+    p_archived: archived,
   });
   if (error) throw error;
   return (data ?? []) as PulseEnquiryRow[];
+}
+
+export async function setPulseEnquiryArchived(
+  db: SupabaseClient,
+  accountId: string,
+  row: Pick<PulseEnquiryRow, 'kind' | 'id'>,
+  archived: boolean
+): Promise<void> {
+  const { error } = await db.rpc('set_pulse_enquiry_archived', {
+    p_account_id: accountId,
+    p_kind: row.kind,
+    p_id: row.id,
+    p_archived: archived,
+  });
+  if (error) throw error;
+}
+
+export async function archiveOldPulseEnquiries(
+  db: SupabaseClient,
+  accountId: string,
+  kind: PulseEnquiryKind | null = null
+): Promise<number> {
+  const { data, error } = await db.rpc('archive_old_pulse_enquiries', {
+    p_account_id: accountId,
+    p_before: pulseEnquiryArchiveBefore(),
+    p_kind: kind,
+  });
+  if (error) throw error;
+  return Number(data) || 0;
 }
 
 export async function loadPulseEnquiryCounts(

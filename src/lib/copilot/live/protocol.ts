@@ -49,9 +49,19 @@ export interface LiveFollowUp {
   listing?: { id: string; title: string };
 }
 
-/** The app's own Share screen, opened with the listing and people picked. */
+/** The app's own Share screen, opened with the listing and people picked, or
+ *  another screen that does the sending. */
 export interface LiveShare {
   navigateTo: string;
+  /** The screen's name, when it is not Share. */
+  screen?: string;
+  /** The member asked for the greeting to be made, so the screen starts
+   *  composing at once. Only the fresh result does this, never a saved one. */
+  compose?: boolean;
+}
+
+export function liveShareScreen(share: LiveShare): string {
+  return share.screen ?? 'Share';
 }
 
 /** An invoice worked out for review. Nothing exists until the member taps
@@ -68,6 +78,9 @@ export interface LiveInvoice {
   amount?: number;
   side?: 'buyer' | 'seller';
   discount?: number;
+  /** The GST rate the member asked for on this invoice, 0 for none. Left
+   *  out, the invoice settings decide. */
+  gst?: number;
   /** The share of the deal's brokerage on the card, so pressing twice
    *  bills the same amount. */
   share?: number;
@@ -88,7 +101,7 @@ export interface LiveResult {
   notes: string[];
   broadcast?: LiveBroadcast;
   followUp?: LiveFollowUp;
-  /** Opens the Share screen at once; nothing is sent from the card. */
+  /** Opens that screen at once; nothing is sent from the card. */
   share?: LiveShare;
   invoice?: LiveInvoice;
   /** The broadcast the card is about, so "send it from my WhatsApp" is a
@@ -161,6 +174,17 @@ export function createLiveEventReader(onEvent: (event: LiveEvent) => void): {
     },
     end: () => flush(true),
   };
+}
+
+export const LIVE_IDLE_LABEL = 'Tap the mic to speak';
+export const LIVE_NEXT_LABEL = 'Tap the mic to continue';
+
+/** What the bar says under an open card: the next thing said carries on
+ *  from it. */
+export function liveNextHint(result: LiveResult): string {
+  if (result.invoice) return 'Ask for a change, like “add 18% GST”.';
+  if (result.pick) return 'Name the one you mean, or tap it.';
+  return 'Ask a follow-up or start the next task.';
 }
 
 export function liveResultToText(result: LiveResult): string {

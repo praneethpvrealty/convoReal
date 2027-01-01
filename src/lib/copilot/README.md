@@ -132,6 +132,12 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   `src/lib/broadcasts/prefill.ts`, in memory, for one navigation. Live never
   calls the send route. A cut-off model reply still yields the broadcast, with
   a plain default draft.
+- **Greeting cards (CPL-054).** `readGreetingRequest` (`greeting-request.ts`)
+  spots "create a New Year card for my clients" without the model; another
+  language reaches the same `buildLiveGreeting` through the model's `greeting`
+  reply. The result opens the Greetings screen, and because composing spends
+  credits the go-ahead travels in memory (`src/lib/greetings/live-compose.ts`),
+  for that one navigation, never in the address. Sending stays on that screen.
 - **Who gets a message (CPL-041 to CPL-043).** The model only names lists;
   the server decides. `readLiveAudience` (`live/people.ts`) reads the role out
   of the member's own words ("the buyers", "not the agents"), with the model's
@@ -228,8 +234,10 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   before the request, because a later one is blocked as a pop-up. Pulse's
   Shared links view (`pulse_shared_links`, PLS-017) reads the result.
 - **No invented actions (CPL-035).** The Helper's written answer can only
-  guide. `honest-reply.ts` replaces a reply that claims something was sent or
-  changed, and that reply is not cached.
+  guide. `honest-reply.ts` replaces a reply that claims something was sent,
+  changed, noted, saved or selected, and that reply is not cached. A cached
+  answer that makes such a claim is treated as a miss. A command card's reply
+  returns before the guard, so it is never checked.
 - **Clients.** Web: `src/components/copilot/copilot-live.tsx`. Mobile:
   `mobile/components/copilot-live.tsx`. Both share `client.ts` (stream
   reader) and `voice-activity.ts` (pause detection, listening window).

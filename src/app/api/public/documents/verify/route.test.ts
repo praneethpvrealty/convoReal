@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state: { request: Record<string, unknown>; views: number } = {
   request: {},
@@ -22,17 +22,21 @@ vi.mock('@/lib/documents/track-view', () => ({
   },
 }));
 
+import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { POST } from './route';
 
-const open = () =>
+const open = (password = 'secret', ip = '10.0.0.1') =>
   POST(
     new Request('http://test/api/public/documents/verify', {
       method: 'POST',
-      body: JSON.stringify({ token: 'k'.repeat(48), password: 'secret' }),
+      headers: { 'x-forwarded-for': ip },
+      body: JSON.stringify({ token: 'k'.repeat(48), password }),
     })
   );
 
 beforeEach(() => {
+  vi.stubEnv('REDIS_URL', '');
+  __resetRateLimitForTests();
   state.views = 0;
   state.request = {
     id: 'req-1',
@@ -53,6 +57,11 @@ beforeEach(() => {
       floor_plans: [],
     },
   };
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe('[DOC-004] POST /api/public/documents/verify', () => {
@@ -76,5 +85,58 @@ describe('[DOC-004] POST /api/public/documents/verify', () => {
     state.request.share_token_expires_at = null;
     expect((await open()).status).toBe(410);
     expect(state.views).toBe(0);
+  });
+});
+
+describe('[DOC-006] password attempts on a document link', () => {
+  const HOUR = 3_600_000;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    state.request.access_password = '483926';
+    state.request.share_token_expires_at = new Date(
+      Date.now() + 48 * HOUR
+    ).toISOString();
+  });
+
+  const refusedOf = async (tries: number, from: (n: number) => string) => {
+    let refused = 0;
+    for (let n = 0; n < tries; n += 1) {
+      const { status } = await open('wrong', from(n));
+      if (status === 401) refused += 1;
+      else expect(status).toBe(429);
+    }
+    return refused;
+  };
+
+  it('are 50 for one address, however long it waits between them', async () => {
+    const refused = await refusedOf(200, (n) => {
+      if (n > 0 && n % 5 === 0) vi.advanceTimersByTime(HOUR);
+      return '10.0.0.1';
+    });
+    expect(refused).toBe(50);
+  });
+
+  it('are 50 for all addresses together', async () => {
+    expect(await refusedOf(200, (n) => `10.0.0.${n}`)).toBe(50);
+  });
+
+  it('do not open it once used up, and leave other links alone', async () => {
+    await refusedOf(50, (n) => `10.0.0.${n}`);
+    const res = await open('483926', '10.0.1.1');
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toMatch(/ask .* new link/i);
+    expect(state.views).toBe(0);
+
+    state.request.id = 'req-2';
+    expect((await open('483926', '10.0.1.1')).status).toBe(200);
+  });
+
+  it('leave room for a recipient who mistypes and comes back', async () => {
+    expect(await refusedOf(3, () => '10.0.0.1')).toBe(3);
+    for (let visit = 0; visit < 20; visit += 1) {
+      vi.advanceTimersByTime(HOUR);
+      expect((await open(' 483926 ')).status).toBe(200);
+    }
   });
 });

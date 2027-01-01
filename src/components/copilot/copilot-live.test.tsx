@@ -17,6 +17,7 @@ import {
   clearBroadcastPrefill,
   pendingBroadcastPrefill,
 } from '@/lib/broadcasts/prefill';
+import { takeGreetingCompose } from '@/lib/greetings/live-compose';
 
 const push = vi.fn();
 const stopLive = vi.fn();
@@ -496,6 +497,40 @@ describe('CopilotLive', () => {
     expect(onSent).not.toHaveBeenCalled();
   });
 
+  it('[CPL-038] attaches the card to the bar and says the next words carry on from it', async () => {
+    respondWith([
+      {
+        type: 'result',
+        result: {
+          title: 'Invoice draft for Ravi',
+          groups: [],
+          notes: [],
+          invoice: { contactId: 'c1', percent: 1 },
+        },
+      },
+      { type: 'done' },
+    ]);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    expect(screen.getByText('Type a task')).toBeTruthy();
+    typeTask('Raise an invoice for Ravi');
+    const card = await screen.findByRole('dialog', { name: 'Helper result' });
+    const bar = document.querySelector('[data-tour="copilot-live-bar"]');
+    expect(bar?.contains(card)).toBe(true);
+    expect(bar?.firstElementChild).toBe(card);
+    expect(
+      bar?.contains(screen.getByRole('button', { name: 'End Helper Live' }))
+    ).toBe(true);
+    expect(
+      screen.getByText('Ask for a change, like “add 18% GST”.')
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close result' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText(/Ask for a change/)).toBeNull();
+    expect(screen.getByText('Type a task')).toBeTruthy();
+  });
+
   it('[CPL-048] warns before a client list is shared and keeps the card while the next task runs', async () => {
     const share = vi.fn(async () => {});
     Object.defineProperty(window.navigator, 'share', {
@@ -527,7 +562,7 @@ describe('CopilotLive', () => {
       'fetch',
       vi.fn(() => new Promise(() => {}))
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Type a task' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Type a task/ }));
     typeTask('Which of them called');
     expect(screen.getByText('Two buyers')).toBeTruthy();
     Reflect.deleteProperty(navigator, 'share');
@@ -815,7 +850,7 @@ describe('CopilotLive', () => {
       expect(live).toBe(0);
       typeTask('List my buyers');
       await screen.findByText('Done', {}, { timeout: 4000 });
-      await screen.findByText('Tap the mic to speak');
+      await screen.findByText('Tap the mic to continue');
       expect(opened).toBe(1);
       expect(live).toBe(0);
 
@@ -988,6 +1023,31 @@ describe('CopilotLive', () => {
       expect(document.querySelector('.fixed.bottom-5.z-40')).not.toBeNull()
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('[CPL-054] opens Greetings and hands over the ask, so the card starts composing there', async () => {
+    const navigateTo =
+      '/broadcasts?tab=greetings&greeting=new_year&copilotAction=live-7';
+    respondWith([
+      {
+        type: 'result',
+        result: {
+          title: 'New Year greeting card',
+          summary: 'I opened Greetings.',
+          groups: [],
+          notes: [],
+          share: { navigateTo, screen: 'Greetings', compose: true },
+        },
+      },
+      { type: 'done' },
+    ]);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('Create a New Year card for my clients');
+    await waitFor(() => expect(push).toHaveBeenLastCalledWith(navigateTo), {
+      timeout: 4000,
+    });
+    expect(takeGreetingCompose('live-7')).toBe(true);
   });
 
   it('[CPL-037] Share sends the listings with their links, fetched when Share is pressed', async () => {

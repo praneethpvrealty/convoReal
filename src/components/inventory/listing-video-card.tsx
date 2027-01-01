@@ -15,6 +15,10 @@ import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
+  UploadProgress,
+  useSettledFlash,
+} from '@/components/ui/upload-progress';
+import {
   propertyVideoMaxMegabytes,
   rejectPropertyVideoPreflight,
 } from '@/lib/inventory/property-video';
@@ -54,6 +58,7 @@ export function ListingVideoCard({ propertyId }: { propertyId: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const uploadSettled = useSettledFlash();
   const [videoMaxBytes, setVideoMaxBytes] = useState<number | null>(null);
   const [uploadingYt, setUploadingYt] = useState(false);
   const [ytConnected, setYtConnected] = useState(false);
@@ -166,6 +171,7 @@ export function ListingVideoCard({ propertyId }: { propertyId: string }) {
 
     setUploadingVideo(true);
     setUploadProgress(0);
+    uploadSettled.reset();
     try {
       const sessionResponse = await fetch(
         `/api/properties/${propertyId}/video-upload`,
@@ -193,6 +199,7 @@ export function ListingVideoCard({ propertyId }: { propertyId: string }) {
       if (!res.ok)
         throw new Error(data?.error || `Failed (HTTP ${res.status})`);
       setState(data.data as VideoState);
+      uploadSettled.flash();
       toast.success(
         data.data?.youtube_status === 'queued'
           ? 'Walkthrough uploaded — YouTube upload queued.'
@@ -267,6 +274,14 @@ export function ListingVideoCard({ propertyId }: { propertyId: string }) {
           onChange={(event) => void uploadWalkthrough(event.target.files?.[0])}
         />
       </div>
+
+      {(uploadingVideo || uploadSettled.settled) && (
+        <UploadProgress
+          fraction={(uploadProgress ?? 0) / 100}
+          finished={!uploadingVideo}
+          label={uploadingVideo ? `${uploadProgress ?? 0}%` : 'Uploaded'}
+        />
+      )}
 
       {videoReady && (
         <div className="space-y-2">

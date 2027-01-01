@@ -120,3 +120,28 @@ npm run test:e2e:agent-inventory-sharing
 
 This scenario runs in the scheduled release gate and automatically whenever
 its inventory-sharing implementation or E2E definition changes on `main`.
+
+## Pulse enquiry archive
+
+`pulse-enquiry-archive.ts` drives the real web enquiries panel in Chromium
+against a throwaway Postgres that holds only made-up rows and the archive
+migration as written. It covers archive, undo, restore, the bulk
+confirmation, a row returning on new activity, a read-only member, another
+account, a lost connection and phone width. It needs no dev server, account
+or secret: the page and its API are answered in-process and every other
+request is refused. It does not cover login or the dashboard around the panel.
+
+```bash
+npm run test:e2e:pulse-archive
+```
+
+`mobile-pulse-archive.test.tsx` renders the real mobile Pulse screen through
+react-native-web with its requests, dialogs, icons and animations stubbed, and
+`mobile-live-card.test.tsx` does the same for the Helper Live bar and the
+result card it holds. They build no app and are not a substitute for a phone. They need both `npm ci` and
+`npm ci --prefix mobile`, which no CI job installs together, so they run on
+demand.
+
+```bash
+npm run test:mobile-screen
+```

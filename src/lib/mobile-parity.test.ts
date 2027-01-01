@@ -23,6 +23,7 @@ import { describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 
 import { PLAN_CONFIG, PLAN_ORDER } from '@/lib/billing/plan-config';
+import { APP_VISIT_SOURCE } from '@/lib/auth/app-visit';
 import { CONTACT_LIST_COLUMNS } from '@/lib/contacts/list-columns';
 import {
   activeEntityQuery,
@@ -946,6 +947,42 @@ describe('the showcase share sheet scrolls inside the sheet', () => {
     const sheet = mobileSource('components/showcase-share-sheet.tsx');
     const body = sheet.slice(sheet.indexOf('<BottomSheet'));
     expect(body).toMatch(/<ScrollView\s+style=\{sheetScrollArea\}/);
+  });
+});
+
+describe('a sheet or dialog taller than the screen scrolls to its buttons', () => {
+  it.each([
+    ['portal-invite-sheet', 'portal-invite-business-send'],
+    ['portfolio-invite-sheet', 'portfolio-invite-business-send'],
+    ['property-interest-follow-up-sheet', 'property-interest-engine-follow-up'],
+    ['additional-requirement-sheet', 'additional-requirement-save'],
+    ['lost-reason-sheet', 'label="Mark lost"'],
+  ])(
+    '[UIX-061] %s scrolls its text and pins its buttons below it',
+    (name, button) => {
+      const sheet = mobileSource(`components/${name}.tsx`);
+      const scrollStart = sheet.search(
+        /<ScrollView\s+style=\{sheetScrollArea\}/
+      );
+      const scrollEnd = sheet.indexOf('</ScrollView>');
+      expect(scrollStart).toBeGreaterThan(-1);
+      expect(scrollEnd).toBeGreaterThan(scrollStart);
+      expect(sheet.indexOf(button)).toBeGreaterThan(scrollEnd);
+    }
+  );
+
+  it.each([
+    'contacts/portal-invite-dialog',
+    'contacts/portfolio-invite-dialog',
+    'contacts/property-interest-follow-up-dialog',
+    'contacts/additional-requirement-dialog',
+    'pipelines/lost-reason-dialog',
+  ])('[UIX-061] %s stays inside a short browser window', (name) => {
+    const dialog = webSource(`components/${name}.tsx`);
+    const content = dialog.match(/<DialogContent className="([^"]*)"/)?.[1];
+    expect(content?.split(' ')).toEqual(
+      expect.arrayContaining(['max-h-[90vh]', 'overflow-y-auto'])
+    );
   });
 });
 
@@ -2805,7 +2842,7 @@ describe('new-user onboarding exists on both surfaces', () => {
     expect(mobileSource('app/(app)/(tabs)/more.tsx')).toContain(
       'openHelpCentre'
     );
-    expect(mobileSource('lib/help-centre.ts')).toContain('/help`');
+    expect(mobileSource('lib/help-centre.ts')).toContain('/help?');
   });
 
   it('[CPL-008] offers Helper commands with confirm cards on both surfaces', () => {
@@ -5451,12 +5488,12 @@ describe('[PLS-009] mobile Showcase Pulse enquiries view reads the shared rules'
   it('fetches through the shared module rather than a copied rule', () => {
     const fetcher = read('mobile/lib/pulse-enquiries.ts');
     expect(fetcher).toContain("from '@shared/lib/pulse/enquiries'");
-    expect(fetcher).toContain("rpc('pulse_enquiries'");
+    expect(fetcher).toContain("rpc('pulse_enquiry_feed'");
     expect(fetcher).toContain("rpc('pulse_enquiry_counts'");
     expect(fetcher).toContain('p_kind: kind');
     const web = read('src/lib/pulse/enquiries-queries.ts');
     expect(web).toContain('p_kind: kind');
-    expect(web).toContain("rpc('pulse_enquiries'");
+    expect(web).toContain("rpc('pulse_enquiry_feed'");
     expect(web).toContain("rpc('pulse_enquiry_counts'");
   });
 
@@ -6232,6 +6269,34 @@ describe('broadcast send list can be edited by name', () => {
       expect(editor, path).toContain('invoiceDiscount(invoice.line_items)');
       expect(editor, path).toContain('discount: Number(discount) || 0');
     }
+  });
+
+  it('[CPL-038] both apps hold the Helper result card inside the Live bar', () => {
+    const web = webSource('components/copilot/copilot-live.tsx');
+    const mobile = mobileSource('components/copilot-live.tsx');
+    for (const live of [web, mobile]) {
+      expect(live).toContain('liveNextHint(result)');
+      expect(live).toContain('? LIVE_NEXT_LABEL');
+      expect(live).toContain(': LIVE_IDLE_LABEL');
+      expect(live).not.toContain("'Tap the mic to speak'");
+    }
+    const inBar = (live: string, bar: string, card: string, end: string) => {
+      const at = [bar, card, end].map((mark) => live.indexOf(mark));
+      expect(at.every((index) => index >= 0)).toBe(true);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+    };
+    inBar(
+      web,
+      'data-tour="copilot-live-bar"',
+      'aria-label="Helper result"',
+      'aria-label="End Helper Live"'
+    );
+    inBar(
+      mobile,
+      'styles.shell,',
+      'testID="copilot-live-card"',
+      'accessibilityLabel="End Helper Live"'
+    );
   });
 
   it('[CPL-051] both apps open the saved Helper results and never keep them on the device', () => {
@@ -7703,7 +7768,17 @@ describe('[ACC-019] sign-up is reachable from the login screen on both surfaces'
     expect(mobileSource('components/web-signup-link.tsx')).toContain(
       'openWebSignup()'
     );
-    expect(mobileSource('lib/web-signup.ts')).toContain('/signup`');
+    expect(mobileSource('lib/web-signup.ts')).toContain('/signup?');
+  });
+
+  it('[ACC-016] tags both links out of the login screen so the sign-up pixel stays off', () => {
+    expect(mobileSource('lib/web-signup.ts')).toContain(
+      `/signup?utm_source=${APP_VISIT_SOURCE}&`
+    );
+    expect(mobileSource('lib/help-centre.ts')).toContain(
+      `/help?utm_source=${APP_VISIT_SOURCE}&`
+    );
+    expect(webSource('app/help/page.tsx')).toContain('<RememberAppVisit />');
   });
 
   it('[ACC-019] keeps the staff login from creating an account itself', () => {

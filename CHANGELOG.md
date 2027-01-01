@@ -17,7 +17,118 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 1 January 2027
+
+- **The Helper no longer says it noted or selected something it did not.** Telling
+  the Helper chat "10 am to 5 pm available" got "I have noted your availability",
+  and asking to message a listing's buyers got "I have selected that property for
+  you", though nothing was saved or chosen. A written answer that claims to have
+  noted, saved, recorded, stored, selected or set something is now replaced with a
+  plain statement that nothing was sent, saved or changed, as one claiming a send
+  or a change already was. On web and mobile.
+- **A Helper Live result now sits on the mic bar.** The result card opens as
+  the top of the Live bar on web and mobile instead of as a separate panel at
+  the top of the screen, so the answer and the microphone are one surface. With
+  a card open the bar reads "Tap the mic to continue" and says what to ask
+  next, such as "add 18% GST" on an invoice draft. A long result scrolls inside
+  the card, which never grows past the screen.
+- **Buyer alerts keep to 7:30 AM – 9 PM (IST).** New-listing alerts, the daily
+  match digest, the "did it match" question, showcase check-ins, deal status
+  notices, scheduled post-call check-ins, Deal Mode alerts, sold and status
+  updates and offer outcomes wait for those hours instead of going out at night,
+  and go once. News that changes overnight is dropped rather than sent late.
+  Fellow agents still get new-listing, digest, Deal Mode and status messages at
+  any hour. Replies to someone who messages you are not affected, and neither are
+  your own notifications.
+- **Client quiet hours now end at 7:30 AM by default.** Workspaces on the old
+  9 PM – 8 AM hours move to 9 PM – 7:30 AM; any other hours you set are kept, and
+  stricter ones also hold buyer alerts. Switching client quiet hours off in
+  Settings → Notifications switches the buyer alert hours off too.
+- **Tell Helper Live the GST for an invoice.** Asking for "18% GST" on an invoice
+  card did nothing: the card kept saying "No GST, as set in your invoice settings",
+  and the Helper chat sent you to the desktop to change settings. Say "add 18% GST"
+  or "without GST" and the card is worked out again with it, for that invoice only.
+  If you already made the draft, Create draft invoice puts the GST on that draft
+  instead of making a second one. A card with no GST now says how to add it, one
+  with GST reminds you to add your GSTIN when it is missing, and the Helper knows
+  the Charge GST switch on a draft works on the phone too.
+
+#### 31 December 2026
+
+- **The message box in a mobile chat uses the full width.** The box shared one row
+  with four tools and the mic, so on most phones it was a few letters wide and
+  "Type a message" broke over three lines. It now has its own row and grows as you
+  type, with the tools and Send in a row under it.
+
+- **Ask Helper Live for a greeting card.** Say "Create a New Year card for my
+  clients" and Live opens Greetings, starts composing by itself and shows the
+  message and card, for the usual 10 credits. You still choose who gets it and press
+  Send. It knows every occasion in Greetings and works in the languages Live
+  understands. The Helper chat gives a link to the same place. On web and mobile.
+
+- **Greeting cards carry your own banner.** The brand card from Settings → Showcase
+  now sits under the festive artwork, or your agency's name when you have not added
+  one. New Year cards and messages name the year being welcomed.
+
+- **Match Radar folds extra targets into a stack you can open.** A card with more
+  than six matching targets now shows the rest as a small stack of initials with a
+  count. Tap or click it and they open as rows, one after another; Show fewer folds
+  them back. This is new on mobile, where a long list used to push the Send button
+  far down the card. Adding a contact by hand opens the list, so the new row is
+  never hidden. Which targets are ticked does not change when the list opens or
+  closes.
+
+- **Figures roll and bars move when the numbers change.** The four headline figures
+  on the web dashboard count up as they load and roll when they refresh, as they
+  already did on mobile. In Team analytics and Lead sources, switching the range
+  keeps the old figures on screen, dimmed, until the new ones arrive, then rolls the
+  tiles and moves the bars to them.
+
+- **Uploads show how far they have got.** Adding photos or documents to a listing
+  now fills a bar file by file, and a walkthrough video fills it as it sends. When
+  the upload finishes, a tick appears beside the number of files that went through,
+  and each new photo springs into the list. On web and mobile.
+
+- **Voice notes show a waveform.** A voice note in a chat now has a waveform that
+  fills as it plays, on web and mobile. Click or tap anywhere on it to jump, and
+  play it at 1.5× or 2×. The bars mark progress; they are drawn from the clip's
+  address, not from its sound.
+
+- **Switching views slides instead of jumping.** The highlight under a tab, the
+  Pipeline / Journeys / Closing records switch on Deals and the selected day in the
+  team calendar's week strip now glide to the option you pick and settle with a slight
+  spring. On mobile the Deals switch is one control with a sliding pill, and the day
+  you tap in the calendar springs into place. Nothing moves if your device asks for
+  reduced motion.
+
+- **Shared document links have stronger passwords.** The suggested password now
+  has six digits, and a link takes 50 password attempts in all. After that it
+  stays closed and you send a new one.
+
+- **The send buttons on Share portal link are back in reach.** With a long invite
+  the sheet ran past the bottom of the phone and would not scroll, so neither
+  WhatsApp button could be tapped. The message now scrolls and the buttons stay
+  on screen. The Portfolio invite, Check latest interest, Add a brief and lost
+  deal reason sheets are fixed the same way, and so are these windows on the web
+  when the browser is short.
+
+- **Sign-ups opened from the mobile app no longer reach Meta.** The sign-up page
+  can carry ConvoReal's Meta Pixel to measure ads. It now stays off when the page
+  was opened from the app's login screen, directly or through the Help Centre, and
+  for a day afterwards in that browser. Visits from ads and the website are still
+  measured as before.
+
 #### 30 December 2026
+
+- **The public showcase no longer breaks when a visitor translates it.** With the
+  page translated by the browser, scrolling down replaced the whole showcase with an
+  error page.
+
+- **You can archive enquiries in Showcase Pulse.** Archive one you have dealt with,
+  or clear everything with no activity for 30 days in one step; requests still
+  awaiting approval stay. Archived ones move to their own list, where you can restore
+  them, and one returns by itself if the visitor does something new. Works on web and
+  mobile. **Migration required:** `20261230141715_pulse_enquiry_archive.sql`.
 
 - **Live Helper can prepare an invoice.** Say who it is for, the property, the
   sale value and your brokerage, for example "Raise an invoice to Ravi for site

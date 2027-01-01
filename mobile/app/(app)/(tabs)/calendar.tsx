@@ -39,6 +39,7 @@ import {
 import { TourTarget } from '@/components/copilot-tour';
 import { InlineDateTimePicker } from '@/components/datetime-field';
 import { ConvoRealLoader } from '@/components/loader';
+import { PopIn } from '@/components/motion';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { ContactPeekCard } from '@/components/contact-peek-card';
 import { EventDealLink } from '@/components/event-deal-link';
@@ -848,7 +849,6 @@ function CalendarContent({ undoBar }: { undoBar: React.ReactNode }) {
                     <View
                       style={[
                         styles.dayInner,
-                        isSelected && { backgroundColor: colors.primary },
                         !isSelected &&
                           isToday && {
                             borderWidth: 1.5,
@@ -856,6 +856,14 @@ function CalendarContent({ undoBar }: { undoBar: React.ReactNode }) {
                           },
                       ]}
                     >
+                      {isSelected ? (
+                        <PopIn
+                          style={[
+                            styles.daySelected,
+                            { backgroundColor: colors.primary },
+                          ]}
+                        />
+                      ) : null}
                       <Text
                         style={{
                           fontSize: 14,
@@ -3609,6 +3617,14 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  daySelected: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 16,
   },
   dots: { flexDirection: 'row', gap: 2, height: 5, marginTop: 1 },
   dot: { width: 4, height: 4, borderRadius: 2 },

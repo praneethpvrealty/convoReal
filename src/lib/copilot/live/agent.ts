@@ -9,6 +9,14 @@ import {
   recognizeCommand,
 } from '../commands';
 import { requestsShare, resolveCopilotAction } from '../actions';
+import {
+  buildLiveGreeting,
+  GREETING_VIEW_ONLY,
+  readGreetingRequest,
+  readModelGreeting,
+  type GreetingRequest,
+} from '../greeting-request';
+import { OCCASIONS } from '../../greetings/occasions';
 import { entityHref, type EntityReference } from '../entities';
 import { isListingAudienceShare } from '../intent';
 import type { AnswerResult, ChatTurn } from '../engine';
@@ -54,9 +62,11 @@ import {
 import {
   buildInvoiceResult,
   isLiveInvoice,
+  isLiveInvoiceCard,
   LIVE_INVOICE_RATE,
   LIVE_INVOICE_WHO,
   liveInvoiceAsk,
+  readGst,
   readPercent,
   readRupees,
   type LiveInvoicePlan,
@@ -93,6 +103,8 @@ export interface LiveAgentInput {
   entities: EntityReference[];
   /** English name of the language the member reads the app in. */
   languageName: string;
+  /** The member can look but not create or send. */
+  readOnly?: boolean;
   now?: Date;
   signal?: AbortSignal;
   emit: (event: LiveEvent) => void;
@@ -388,17 +400,19 @@ export function buildLiveSystemPrompt(input: {
     '- A broadcast reply only prepares it. The member reviews the message and the people and presses Send themselves.',
     '',
     "SENDING ON FROM THE MEMBER'S OWN WHATSAPP",
+    `- A festival or occasion card, banner, poster or wishes for clients, in any language ("Create a New Year card for my clients", "Diwali ka card banao"): the app has a Greetings screen that writes it and designs a card with the agency's own banner. Reply at once, without tools, {"task": "...", "greeting": {"occasion": "new_year", "create": true}}. "occasion" is one of ${OCCASIONS.map(({ id }) => id).join(', ')}; leave it out for any other occasion. "create" is true only when the member asked for it to be made. Wishes to one named person are a "message".`,
     '- "Send this from my personal WhatsApp to the people it didn\'t reach", "message the failed ones from my own number": reply {"task": "...", "followUp": {"broadcast": "r1.1", "listing"?: "r2.1", "text"?: "only if the member said what to write"}}. The app lists who did not get that broadcast and why, leaves out agents and anyone who asked to stop, leaves people under WhatsApp\'s marketing limit for the member to tick, and opens the chats one by one. Never use "broadcast", "message" or "share" for this.',
     '- "Send it from my personal WhatsApp" right after a broadcast or a follow-up card means the same thing, even when nothing is said about failures.',
     '- "broadcast" is one row of a broadcasts list: the one the card on screen is about, o1.1 when a broadcast is open on screen, otherwise the one the member named, otherwise the newest one with failed messages. Each row shows what it said. Several could be meant: "choose".',
     '- When what it said offers one listing, find that listing first with find_records on properties (its project or area) and pass it as "listing", so each person gets their own tracked link. Leave "listing" out when none clearly matches.',
     '',
     'A BROKERAGE INVOICE',
-    '- "Raise / create / prepare an invoice for <person> for <property> at 1% of 7.25 Cr": the app makes brokerage invoices. In one step find the person with find_records on contacts, and the property with find_records on properties, using its number and area as text ("site number 27 HBR Layout"). Then reply {"task": "...", "invoice": {"contact": "r1.1", "listing"?: "r2.1", "deal"?: "r3.1", "property"?: "Site No. 27, HBR Layout", "value"?: "7.25 Cr", "percent"?: 1, "amount"?: "5 lakh", "discount"?: "500", "side"?: "buyer"}}. The app works out the brokerage, GST and total and shows a draft to confirm. Never work out amounts yourself, never say invoices cannot be made, and never reply "helper" for a request to make one.',
+    '- "Raise / create / prepare an invoice for <person> for <property> at 1% of 7.25 Cr": the app makes brokerage invoices. In one step find the person with find_records on contacts, and the property with find_records on properties, using its number and area as text ("site number 27 HBR Layout"). Then reply {"task": "...", "invoice": {"contact": "r1.1", "listing"?: "r2.1", "deal"?: "r3.1", "property"?: "Site No. 27, HBR Layout", "value"?: "7.25 Cr", "percent"?: 1, "amount"?: "5 lakh", "discount"?: "500", "gst"?: 18, "side"?: "buyer"}}. The app works out the brokerage, GST and total and shows a draft to confirm. Never work out amounts yourself, never say invoices cannot be made, and never reply "helper" for a request to make one.',
     '- "contact" is who the invoice is billed to. "side" is "buyer" when they are buying ("for his purchase") and "seller" when they are selling. Copy "value", "percent", "amount" and "discount" as the member said them, and leave out what they did not say.',
+    '- "gst" only when the member speaks about GST or tax on this invoice: the rate they say ("add 18% GST", "select the GST also, 18 percent" is 18), 18 when they ask for GST without a rate ("with GST", "plus GST", "charge GST"), and 0 when they want none ("without GST", "no GST", "remove the GST"). Leave it out otherwise and the invoice settings decide. You can set it: never say GST is changed somewhere else and never reply "helper" for it. When a later correction is about something else, keep the GST the card already shows: the full rate when it lists GST ("CGST and SGST at 9% each" is 18), 0 when it says no GST as the member asked.',
     '- "listing" only when that very property is in the results. A listing with another number is a different property: 28 is not 27. When the property is not in the inventory, leave "listing" out and put the member\'s own words in "property"; the invoice does not need a listing. When the member says to use another listing in its place, pass that listing and still put the property they named in "property".',
     '- Never answer "choose" with listings that are not the property named. "Choose" only between people with the same name, or listings that all fit the words.',
-    '- The property may not be saved and the member may correct you: "it is not in this list, use 28", "make it 2 percent". Those continue the same invoice. Take everything already settled from EARLIER IN THIS CONVERSATION and reply "invoice" again.',
+    '- The property may not be saved and the member may correct you: "it is not in this list, use 28", "make it 2 percent", "add GST". Those continue the same invoice. Take everything already settled from EARLIER IN THIS CONVERSATION and reply "invoice" again.',
     '',
     'NAMES YOU HAVE TO FIND',
     '- When the task names a listing, project or person, look it up with tools. Never ask the member to select it with #, @ or &, and never reply "helper" only because nothing is selected.',
@@ -411,7 +425,7 @@ export function buildLiveSystemPrompt(input: {
     'HOW TO WORK',
     '- "Buyers / leads / who is interested in <project or listing>": call BOTH who_engaged {"listing"} and find_records on contacts with the name as text, in the same step. They answer different things: real activity on the listing, and contacts whose requirement, tags or notes mention it.',
     '- Ask for everything you need in one step when you can. You get at most three steps.',
-    '- A question about how to do something in the app, a request to change, create or schedule something, or small talk: reply {"helper": true}. You cannot change records yourself. Sharing a listing and messages to people are the exception: use the "share", "message" and "broadcast" replies.',
+    '- A question about how to do something in the app, a request to change, create or schedule something, or small talk: reply {"helper": true}. You cannot change records yourself. Sharing a listing, messages to people and greeting cards are the exception: use the "share", "message", "broadcast" and "greeting" replies.',
     '- "Open / go to / take me to <page>": reply "final" at once with "open" and no groups. No tool call is needed.',
     '- If no tool can answer, reply {"helper": true}.',
     '',
@@ -421,8 +435,9 @@ export function buildLiveSystemPrompt(input: {
     '{"task": "...", "message": {"rows": ["r1.1"], "text"?: "..."}}',
     '{"task": "...", "share": {"listing": "r1.1", "to"?: ["r2.1"], "audience"?: true}}',
     '{"task": "...", "broadcast": {"from": ["r1"], "rows"?: ["r2.1"], "text": "...", "who"?: "buyers", "about"?: "o1.1"}}',
-    '{"task": "...", "invoice": {"contact": "r1.1", "listing"?: "r2.1", "property"?: "...", "value"?: "...", "percent"?: 1, "amount"?: "...", "discount"?: "...", "side"?: "buyer"}}',
+    '{"task": "...", "invoice": {"contact": "r1.1", "listing"?: "r2.1", "property"?: "...", "value"?: "...", "percent"?: 1, "amount"?: "...", "discount"?: "...", "gst"?: 18, "side"?: "buyer"}}',
     '{"task": "...", "followUp": {"broadcast": "r1.1", "listing"?: "r2.1", "text"?: "..."}}',
+    '{"task": "...", "greeting": {"occasion"?: "new_year", "create"?: true}}',
     '{"task": "...", "choose": {"from": "r1", "pick"?: [1, 2], "ask": "...", "carry"?: "..."}}',
     '{"helper": true, "about"?: ["s1.1"]}',
     '',
@@ -1411,6 +1426,7 @@ async function buildInvoiceReply(
   const amount = readRupees(raw.amount);
   const percent = readPercent(raw.percent);
   const discount = readRupees(raw.discount);
+  const gst = readGst(raw.gst);
   const plan = await input.invoice({
     contactId,
     ...(propertyId ? { propertyId } : {}),
@@ -1419,6 +1435,7 @@ async function buildInvoiceReply(
     ...(value ? { value } : {}),
     ...(amount ? { amount } : percent ? { percent } : {}),
     ...(discount ? { discount } : {}),
+    ...(gst != null ? { gst } : {}),
     ...(raw.side === 'buyer' || raw.side === 'seller'
       ? { side: raw.side }
       : {}),
@@ -1687,7 +1704,29 @@ async function loadMeant(
   };
 }
 
+function replyGreeting(input: LiveAgentInput, request: GreetingRequest): void {
+  const result: LiveResult = input.readOnly
+    ? {
+        title: 'Greetings',
+        text: GREETING_VIEW_ONLY,
+        groups: [],
+        notes: [],
+      }
+    : buildLiveGreeting(request, input.now ?? new Date());
+  input.emit({ type: 'task', title: result.title });
+  input.emit({ type: 'result', result });
+  input.emit({ type: 'done' });
+}
+
 export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
+  const greeting =
+    input.picked || isLiveFollowUp(input.message)
+      ? null
+      : readGreetingRequest(input.message, input.entities);
+  if (greeting) {
+    replyGreeting(input, greeting);
+    return;
+  }
   const chosen = await loadPicked(input);
   const followUp = isLiveFollowUpHere(input);
   const broadcast =
@@ -1702,13 +1741,25 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     recognizeCommand(input.message, input.entities) == null &&
     !needsScheduleTime(input.message);
   const earlier = input.history.filter(({ role }) => role === 'user').slice(-2);
+  const command = recognizeCommand(input.message, input.entities);
   const invoice =
     !followUp &&
     !broadcast &&
     !share &&
     isLiveInvoice(input.message) &&
-    recognizeCommand(input.message, input.entities) == null &&
+    (command == null || command === 'update') &&
     !needsScheduleTime(input.message);
+  const carriesInvoice =
+    !invoice &&
+    !followUp &&
+    !broadcast &&
+    !share &&
+    (earlier.some(({ text }) => isLiveInvoice(text)) ||
+      isLiveInvoiceCard(
+        input.history.filter(({ role }) => role === 'assistant').at(-1)?.text ??
+          ''
+      ));
+  const correctsInvoice = carriesInvoice && command === 'update';
   const kind = REFERENCE_KIND[chosen?.entity ?? ''];
   if (chosen && kind && !broadcast && !share && !followUp && !invoice) {
     const row = chosen.rows[0];
@@ -1730,6 +1781,7 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     !share &&
     !followUp &&
     !invoice &&
+    !correctsInvoice &&
     (isLiveDelegated(input.message, input.entities) ||
       completeScheduleTime(input.message, input.history) != null)
   ) {
@@ -1756,12 +1808,6 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
   const opened = await loadMeant(input, listed, selected);
   const handles: Handle[] = opened ? [...listed, opened] : listed;
   const screenCount = handles.length;
-  const carriesInvoice =
-    !invoice &&
-    !followUp &&
-    !broadcast &&
-    !share &&
-    earlier.some(({ text }) => isLiveInvoice(text));
   let taskSent = false;
   if (followUp && !handles.some(({ entity }) => entity === 'broadcasts')) {
     handles.push(
@@ -1869,6 +1915,17 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
       if (!result) break;
       input.emit({ type: 'result', result });
       input.emit({ type: 'done' });
+      return;
+    }
+
+    if (parsed.greeting && typeof parsed.greeting === 'object') {
+      replyGreeting(
+        input,
+        readModelGreeting(
+          parsed.greeting as Record<string, unknown>,
+          handles.length === screenCount
+        )
+      );
       return;
     }
 

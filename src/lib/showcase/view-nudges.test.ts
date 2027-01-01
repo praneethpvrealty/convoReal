@@ -38,8 +38,9 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({
   submitMessageTemplate: (...args: unknown[]) => h.submit(...args),
 }));
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => v }));
-vi.mock('@/lib/notifications/quiet-hours', () => ({
-  resolveQuietPeriod: async () => ({ isQuiet: h.quiet, deliverAt: null }),
+vi.mock('@/lib/notifications/quiet-hours', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/notifications/quiet-hours')>()),
+  buyerAlertHold: async () => () => ({ isQuiet: h.quiet, deliverAt: null }),
 }));
 vi.mock('@/lib/inventory/unavailable-reply', () => ({
   unavailableListingReplyWithShowcase: async (args: { status: string }) =>

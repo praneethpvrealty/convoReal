@@ -1393,6 +1393,122 @@ describe('a brokerage invoice in Helper Live', () => {
     expect(input.helper).not.toHaveBeenCalled();
   });
 
+  it('[CPL-052] puts the GST the member asks for on the invoice', async () => {
+    const invoice = vi.fn(async () => invoicePlan());
+    const card = 'Invoice draft for Asha\n\nAmount\n• No GST';
+    const { input, model } = setup(
+      [
+        INVOICE_STEPS,
+        JSON.stringify({
+          task: 'Add GST',
+          invoice: {
+            contact: 'r1.1',
+            property: 'Site No. 7, Lake Road',
+            value: '8 Cr',
+            percent: 1,
+            gst: 18,
+          },
+        }),
+      ],
+      {
+        message: 'Select the GST also, 18% of GST.',
+        history: [
+          { role: 'user', text: INVOICE_ASK },
+          { role: 'assistant', text: card },
+          { role: 'user', text: 'Make it for the seller' },
+          { role: 'assistant', text: card },
+          { role: 'user', text: 'Use his full name' },
+          { role: 'assistant', text: card },
+        ],
+        records: vi.fn(async () => found(['Asha'])),
+        invoice,
+      }
+    );
+    await runLiveTurn(input);
+    expect(JSON.stringify(model.mock.calls[0])).toContain(
+      'was just preparing an invoice'
+    );
+    expect(invoice).toHaveBeenCalledWith({
+      contactId: 'c1',
+      property: 'Site No. 7, Lake Road',
+      value: 80000000,
+      percent: 1,
+      gst: 18,
+    });
+    expect(input.helper).not.toHaveBeenCalled();
+    expect(
+      buildLiveSystemPrompt({
+        pathname: '/',
+        languageName: 'English',
+        now: NOW,
+      })
+    ).toContain('"gst"?: 18');
+  });
+
+  it('[CPL-052] takes an invoice asked for with GST as an invoice, not a record change', async () => {
+    const invoice = vi.fn(async () => invoicePlan());
+    const { input } = setup(
+      [
+        INVOICE_STEPS,
+        JSON.stringify({
+          task: 'Invoice Asha',
+          invoice: { contact: 'r1.1', value: '8 Cr', percent: 1, gst: '18%' },
+        }),
+      ],
+      {
+        message:
+          'Raise an invoice for Asha for site number 7 Lake Road at 1 percent of 8 Cr with 18% GST',
+        records: vi.fn(async () => found(['Asha'])),
+        invoice,
+      }
+    );
+    await runLiveTurn(input);
+    expect(invoice).toHaveBeenCalledWith({
+      contactId: 'c1',
+      value: 80000000,
+      percent: 1,
+      gst: 18,
+    });
+    expect(input.helper).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-052] keeps a correction worded like a record change on the invoice', async () => {
+    const invoice = vi.fn(async () => invoicePlan());
+    const history: LiveAgentInput['history'] = [
+      { role: 'user', text: INVOICE_ASK },
+      { role: 'assistant', text: 'Invoice draft for Asha\n\nAmount\n• No GST' },
+    ];
+    const corrected = setup(
+      [
+        INVOICE_STEPS,
+        JSON.stringify({
+          task: 'Set GST',
+          invoice: { contact: 'r1.1', value: '8 Cr', percent: 1, gst: 18 },
+        }),
+      ],
+      {
+        message: 'Set GST to 18 percent',
+        history,
+        records: vi.fn(async () => found(['Asha'])),
+        invoice,
+      }
+    );
+    await runLiveTurn(corrected.input);
+    expect(invoice).toHaveBeenCalledWith(
+      expect.objectContaining({ contactId: 'c1', gst: 18 })
+    );
+    expect(corrected.input.helper).not.toHaveBeenCalled();
+
+    const other = setup([JSON.stringify({ helper: true })], {
+      message: 'Change the price of Lake View villa to 5 Cr',
+      history,
+      invoice,
+    });
+    await runLiveTurn(other.input);
+    expect(other.input.helper).toHaveBeenCalled();
+    expect(invoice).toHaveBeenCalledTimes(1);
+  });
+
   it('[CPL-052] shows what is missing without a button', async () => {
     const { events, input } = setup([INVOICE_STEPS, INVOICE_REPLY], {
       message: INVOICE_ASK,
@@ -1437,5 +1553,72 @@ describe('a brokerage invoice in Helper Live', () => {
     });
     await runLiveTurn(input);
     expect(resultOf(events).title).toBe(LIVE_CHOICE_RECENT);
+  });
+});
+
+describe('greeting cards', () => {
+  const ASK =
+    'Can you create a New Year Happy New Year card which we need to send it to my clients? This has to be from our Aryavarta Aryavarta Realty banner.';
+
+  it('[CPL-054] opens Greetings and starts composing, without asking the model', async () => {
+    const { events, input, model } = setup([], {
+      message: ASK,
+      now: new Date('2026-12-31T07:07:00Z'),
+    });
+    await runLiveTurn(input);
+    expect(model).not.toHaveBeenCalled();
+    expect(input.helper).not.toHaveBeenCalled();
+    expect(events.map(({ type }) => type)).toEqual(['task', 'result', 'done']);
+    const result = resultOf(events);
+    expect(result.share).toMatchObject({ screen: 'Greetings', compose: true });
+    expect(result.share?.navigateTo).toMatch(
+      /^\/broadcasts\?tab=greetings&greeting=new_year&copilotAction=live-/
+    );
+    expect(result.summary).toContain('10 credits');
+    expect(result.notes).toEqual(['Nothing is sent until you press Send.']);
+  });
+
+  it('[CPL-054] understands the ask in another language through the model', async () => {
+    const { events, input } = setup(
+      [
+        '{"task": "Diwali card", "greeting": {"occasion": "diwali", "create": true}}',
+      ],
+      { message: 'मेरे ग्राहकों के लिए दिवाली का कार्ड बनाओ' }
+    );
+    await runLiveTurn(input);
+    expect(resultOf(events)).toMatchObject({
+      title: 'Diwali greeting card',
+      share: { screen: 'Greetings', compose: true },
+    });
+  });
+
+  it('[CPL-054] opens the composer without spending once records were read', async () => {
+    const { events, input } = setup(
+      [
+        '{"task": "Card", "calls": [{"tool": "find_records", "args": {"entity": "contacts"}}]}',
+        '{"task": "Card", "greeting": {"occasion": "diwali", "create": true}}',
+      ],
+      { message: 'दिवाली का कार्ड बनाओ' }
+    );
+    await runLiveTurn(input);
+    expect(resultOf(events).share).toMatchObject({ screen: 'Greetings' });
+    expect(resultOf(events).share).not.toHaveProperty('compose');
+  });
+
+  it('[CPL-054] tells a view-only member why it cannot', async () => {
+    const { events, input } = setup([], { message: ASK, readOnly: true });
+    await runLiveTurn(input);
+    expect(resultOf(events).text).toContain('view-only access');
+    expect(resultOf(events).share).toBeUndefined();
+  });
+
+  it('[CPL-054] tells the model which occasions the app knows', () => {
+    const prompt = buildLiveSystemPrompt({
+      pathname: '/dashboard',
+      languageName: 'English',
+      now: new Date('2026-12-31T07:07:00Z'),
+    });
+    expect(prompt).toContain('"greeting": {"occasion": "new_year"');
+    expect(prompt).toContain('makar_sankranti');
   });
 });

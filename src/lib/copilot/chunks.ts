@@ -477,6 +477,24 @@ export const CHUNKS: KnowledgeChunk[] = [
 
   // ---- howtos (tasks without a guided tour) -------------------
   {
+    id: 'broadcasts.greetings',
+    route: '/broadcasts?tab=greetings',
+    title: 'Festival greeting cards',
+    kind: 'howto',
+    body: 'Open Broadcasts → Greetings and choose the occasion, such as New Year or Diwali. Compose with AI writes the wishes and designs a card with your own brand banner, for 10 credits. Save it, then choose which clients get it. In Helper Live, say “Create a New Year card for my clients” and it starts by itself.',
+    keywords: [
+      'greeting card',
+      'festive card',
+      'wishes',
+      'new year card',
+      'christmas',
+      'pongal',
+      'banner',
+      'poster',
+      'shubhkamnayein',
+    ],
+  },
+  {
     id: 'deals.convert-journey',
     title: 'Turn a journey into a transaction',
     kind: 'howto',
@@ -630,6 +648,22 @@ export const CHUNKS: KnowledgeChunk[] = [
       'gst invoice',
       'bill customer',
       'invoice pdf',
+    ],
+  },
+  {
+    id: 'howto.invoice-gst',
+    route: '/deals',
+    title: 'Adding or removing GST on an invoice',
+    kind: 'howto',
+    body: 'GST is set on each invoice, whatever your invoice settings say. Open the draft from the deal’s Invoices tab and use the Charge GST switch, which also takes the rate; it works on the phone and on the web. In Live Helper, say "add 18% GST" or "without GST" while it is preparing the invoice. Your invoice settings only decide what a new invoice starts with.',
+    keywords: [
+      'add gst',
+      'no gst',
+      'gst rate',
+      '18% gst',
+      'charge gst',
+      'remove gst',
+      'invoice tax',
     ],
   },
   {

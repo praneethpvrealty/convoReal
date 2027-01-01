@@ -218,6 +218,18 @@ export function appHrefForWebRoute(route: string | undefined): string | null {
       return `/(app)/(tabs)/calendar?eventId=${encodeURIComponent(eventId)}`;
     }
   }
+  if (route?.startsWith('/broadcasts?')) {
+    const params = new URLSearchParams(route.split('?')[1]);
+    if (params.get('tab') === 'greetings') {
+      const greeting = params.get('greeting');
+      const ask = params.get('copilotAction');
+      return `/(app)/greetings${
+        greeting && ask
+          ? `?greeting=${encodeURIComponent(greeting)}&ask=${encodeURIComponent(ask)}`
+          : ''
+      }`;
+    }
+  }
   const broadcastId = route?.match(/^\/broadcasts\/([^/?]+)$/)?.[1];
   if (broadcastId) return `/(app)/broadcast/${broadcastId}`;
   return (route && APP_HREF[route]) || null;

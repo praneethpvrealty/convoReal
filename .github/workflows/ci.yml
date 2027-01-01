@@ -183,6 +183,7 @@ jobs:
               - 'src/lib/pulse/viewed-listings.ts'
               - 'src/lib/pulse/enquiries.ts'
               - 'src/lib/pulse/shared-links.ts'
+              - 'src/lib/people-stack.ts'
               - 'src/lib/radar/alert-defaults.ts'
               - 'src/lib/radar/send-refusal.ts'
               - 'src/lib/inventory/card-badges.ts'
@@ -207,6 +208,7 @@ jobs:
               - 'src/lib/broadcasts/audience-warnings.ts'
               - 'src/lib/broadcasts/recount.ts'
               - 'src/lib/greetings/delivery.ts'
+              - 'src/lib/greetings/live-compose.ts'
               - 'src/lib/broadcasts/csv-audience.ts'
               - 'src/lib/broadcasts/carrier-template.ts'
               - 'src/lib/broadcasts/prefill.ts'
@@ -229,6 +231,7 @@ jobs:
               - 'src/lib/contacts/interest-selection.ts'
               - 'src/lib/conversations/inbox-filters.ts'
               - 'src/lib/conversations/customer-session.ts'
+              - 'src/lib/conversations/voice-waveform.ts'
               - '.github/workflows/ci.yml'
             go:
               - 'go-ingress/**'

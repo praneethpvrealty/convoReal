@@ -155,6 +155,45 @@ describe('Copilot confirmed action integration', () => {
     expect(answer.links).toBeUndefined();
   });
 
+  it.each(['web', 'mobile'] as const)(
+    '[CPL-054] offers the greeting composer on %s instead of calling it unsupported',
+    async (platform) => {
+      const answer = await answerQuestion({
+        audience: 'agent',
+        message: 'Create a New Year card for my clients',
+        pathname: '/dashboard',
+        history: [],
+        accountId: 'account-1',
+        platform,
+        canExecuteActions: true,
+      });
+      expect(answer.reply).toContain('Compose with AI');
+      expect(answer.links).toEqual([
+        {
+          label: 'Create the New Year greeting',
+          navigateTo: expect.stringMatching(
+            /^\/broadcasts\?tab=greetings&greeting=new_year&/
+          ),
+        },
+      ]);
+      expect(answer.coverage).toBe(platform === 'mobile' ? 'full' : undefined);
+      expect(generateJson).not.toHaveBeenCalled();
+    }
+  );
+
+  it('[CPL-054] offers no greeting link to a view-only member', async () => {
+    const answer = await answerQuestion({
+      audience: 'agent',
+      message: 'Create a New Year card for my clients',
+      pathname: '/dashboard',
+      history: [],
+      accountId: 'account-1',
+      canExecuteActions: false,
+    });
+    expect(answer.reply).toContain('view-only access');
+    expect(answer.links).toBeUndefined();
+  });
+
   it('creates a mobile confirmation without invoking the model', async () => {
     const answer = await answerQuestion({
       audience: 'agent',

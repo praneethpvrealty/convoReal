@@ -8,6 +8,11 @@ import {
 } from './intent';
 import { buildCopilotSystemPrompt, isAllowedRoute } from './knowledge';
 import {
+  buildGreetingAnswer,
+  GREETING_VIEW_ONLY,
+  readGreetingRequest,
+} from './greeting-request';
+import {
   parseCoverage,
   webUrlFor,
   type CopilotPlatform,
@@ -316,6 +321,15 @@ export async function answerQuestion(
         ...(mobile ? { coverage: 'full' as const } : {}),
       };
     }
+    const greeting = readGreetingRequest(message, req.entities);
+    if (greeting) {
+      return {
+        ...(req.canExecuteActions === false
+          ? { reply: GREETING_VIEW_ONLY }
+          : buildGreetingAnswer(greeting, new Date())),
+        ...(mobile ? { coverage: 'full' as const } : {}),
+      };
+    }
     const requestedAction = resolveCopilotAction(message, req.entities ?? []);
     if (requestedAction?.kind === 'guidance') {
       return {
@@ -500,7 +514,7 @@ export async function answerQuestion(
       platform,
       language
     );
-    if (entry) {
+    if (entry && !claimsCompletedAction(entry.reply)) {
       bumpHit(entry.id);
       // A cached "we don't do that" still counts as demand —
       // otherwise only the first user to ask is ever visible.

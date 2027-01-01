@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { HelpCentreLink } from '@/components/auth/help-centre-link';
+import { isAppVisit } from '@/lib/auth/app-visit';
 import { recordSignupAttempt, signupGate } from '@/lib/auth/signup-attempt';
 import { startMetaPixel, trackMetaPixel } from '@/lib/marketing/meta-pixel';
 import {
@@ -74,7 +75,7 @@ export function SignupForm({
   const adPixelId = inviteToken || betaToken ? null : metaPixelId;
 
   useEffect(() => {
-    if (adPixelId) startMetaPixel(adPixelId);
+    if (adPixelId && !isAppVisit()) startMetaPixel(adPixelId);
   }, [adPixelId]);
 
   // Records the visit itself, which auth.users cannot: most arrivals
@@ -165,7 +166,7 @@ export function SignupForm({
     recordSignupAttempt({ stage: 'succeeded', gate, email });
     const accountCreated =
       Boolean(data?.user) && data?.user?.identities?.length !== 0;
-    if (adPixelId && accountCreated) {
+    if (adPixelId && accountCreated && !isAppVisit()) {
       trackMetaPixel(adPixelId, 'CompleteRegistration');
     }
     setSuccess(true);

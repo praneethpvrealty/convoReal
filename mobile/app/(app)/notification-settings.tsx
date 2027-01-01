@@ -30,7 +30,7 @@ type QuietSettings = {
 const DEFAULT_QUIET_SETTINGS: QuietSettings = {
   clientEnabled: true,
   clientStart: '21:00',
-  clientEnd: '08:00',
+  clientEnd: '07:30',
   agentEnabled: true,
   agentStart: '22:00',
   agentEnd: '07:00',
@@ -209,7 +209,11 @@ export default function NotificationSettingsScreen() {
             </Text>
             {(
               [
-                ['client', 'Clients', 'Appointment reminders sent to clients'],
+                [
+                  'client',
+                  'Clients',
+                  'Appointment reminders and buyer alerts. While this is on, buyer alerts also wait from 9 PM to 7:30 AM.',
+                ],
                 [
                   'agent',
                   'You & agents',

@@ -63,7 +63,11 @@ import {
 } from '@/lib/copilot/live/share-text';
 import { shareOrCopyText } from '@/lib/inventory/share-or-copy';
 import {
+  LIVE_IDLE_LABEL,
+  LIVE_NEXT_LABEL,
+  liveNextHint,
   liveResultToText,
+  liveShareScreen,
   LIVE_MAX_MESSAGE_CHARS,
   type LiveEvent,
   type LivePicked,
@@ -71,6 +75,7 @@ import {
 } from '@/lib/copilot/live/protocol';
 import { formatDateTime } from '@/lib/format/date';
 import { offerBroadcastPrefill } from '@/lib/broadcasts/prefill';
+import { askGreetingCompose } from '@/lib/greetings/live-compose';
 import {
   LIVE_HISTORY_CLEAR,
   LIVE_HISTORY_CLEAR_ASK,
@@ -301,11 +306,13 @@ export function CopilotLive() {
         });
         setCopied(false);
         setFollowing(false);
-        if (event.result.share) {
-          setCaption('Opening Share');
+        const share = event.result.share;
+        if (share) {
+          setCaption(`Opening ${liveShareScreen(share)}`);
           setShown(null);
           setAside(true);
-          router.push(event.result.share.navigateTo);
+          if (share.compose) askGreetingCompose(share.navigateTo);
+          router.push(share.navigateTo);
           await wait(PAGE_SETTLE_MS);
         } else {
           setShown(0);
@@ -639,7 +646,13 @@ export function CopilotLive() {
 
   const working = phase === 'working';
   const small =
-    tucked && phase === 'idle' && !typing && !result && !error && !caption;
+    tucked &&
+    phase === 'idle' &&
+    !typing &&
+    shown == null &&
+    !error &&
+    !caption;
+  const hint = phase === 'idle' && result ? liveNextHint(result) : null;
   const micOpen = phase === 'listening' || phase === 'hearing';
   const waving = micOpen || phase === 'understanding';
   const label = working
@@ -652,7 +665,9 @@ export function CopilotLive() {
           ? 'Listening'
           : micBlocked
             ? 'Type a task'
-            : 'Tap the mic to speak';
+            : result
+              ? LIVE_NEXT_LABEL
+              : LIVE_IDLE_LABEL;
   const micLabel =
     phase === 'hearing'
       ? 'Finish speaking'
@@ -823,346 +838,6 @@ export function CopilotLive() {
         </div>
       )}
 
-      {shown != null && !result && (
-        <div
-          role="dialog"
-          aria-label="Helper history"
-          className="fixed inset-x-3 top-20 z-[70] mx-auto flex max-w-md items-start gap-3 rounded-2xl border border-slate-700 bg-slate-950/95 px-5 py-4 shadow-2xl shadow-black/60 backdrop-blur-xl"
-        >
-          <div className="min-w-0 flex-1 text-sm text-slate-300">
-            {liveResultsState === 'ready' ? (
-              <>
-                <p className="font-bold text-white">{LIVE_HISTORY_EMPTY}</p>
-                <p className="mt-1 leading-relaxed">
-                  {LIVE_HISTORY_EMPTY_HINT}
-                </p>
-              </>
-            ) : liveResultsState === 'failed' ? (
-              <>
-                <p role="alert">{LIVE_HISTORY_FAILED}</p>
-                <button
-                  type="button"
-                  onClick={reloadLiveResults}
-                  className="text-primary mt-2 font-semibold hover:underline"
-                >
-                  Try again
-                </button>
-              </>
-            ) : (
-              <p className="flex items-center gap-2">
-                <Loader2 className="text-primary h-4 w-4 animate-spin" />
-                {LIVE_HISTORY_LOADING}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => setShown(null)}
-            aria-label="Close history"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      {result && (
-        <div
-          role="dialog"
-          aria-label="Helper result"
-          className="fixed inset-x-3 top-20 z-[70] mx-auto flex max-h-[70vh] max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-950/95 shadow-2xl shadow-black/60 backdrop-blur-xl"
-        >
-          <div className="flex items-start justify-between gap-3 border-b border-slate-800/80 px-5 py-4">
-            <div className="min-w-0">
-              {entry?.task && (
-                <p className="mb-1 text-xs leading-relaxed text-slate-400">
-                  You asked: {entry.task}
-                </p>
-              )}
-              {entry?.at && (
-                <p className="mb-1 text-xs text-slate-500">
-                  {formatDateTime(entry.at)}
-                </p>
-              )}
-              <p className="text-base font-bold text-white">{result.title}</p>
-              {result.summary && (
-                <p className="mt-1 text-sm leading-relaxed text-slate-300">
-                  {result.summary}
-                </p>
-              )}
-            </div>
-            {shown != null && liveResults.length > 1 && (
-              <div className="flex shrink-0 items-center gap-1 text-xs text-slate-400">
-                <button
-                  type="button"
-                  disabled={shown >= liveResults.length - 1}
-                  onClick={() => openResult(shown + 1)}
-                  aria-label="Earlier result"
-                  className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-slate-800 hover:text-white disabled:opacity-30"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <span>{liveResultPosition(shown, liveResults.length)}</span>
-                <button
-                  type="button"
-                  disabled={shown === 0}
-                  onClick={() => openResult(shown - 1)}
-                  aria-label="Later result"
-                  className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-slate-800 hover:text-white disabled:opacity-30"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setShareFor(null);
-                setFollowing(false);
-                setShown(null);
-              }}
-              aria-label="Close result"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div
-            className={cn(
-              'flex-1 overflow-y-auto px-5 py-4',
-              (choosing || stepping) && 'shrink-[99] max-sm:hidden'
-            )}
-          >
-            {result.text && (
-              <p className="text-sm leading-relaxed whitespace-pre-wrap text-slate-200">
-                {result.text}
-              </p>
-            )}
-            {result.groups.map((group, groupIndex) => (
-              <div
-                key={groupIndex}
-                className={groupIndex || result.text ? 'mt-5' : undefined}
-              >
-                {group.heading && !(result.broadcast || result.followUp) && (
-                  <p className="mb-2 text-xs font-bold tracking-wide text-slate-400 uppercase">
-                    {group.heading}
-                  </p>
-                )}
-                {result.broadcast || result.followUp ? (
-                  <LivePeopleGroup
-                    key={`${entry?.task}:${shown}:${groupIndex}`}
-                    group={group}
-                    busy={stepping}
-                    onTick={(id) =>
-                      editShown((kept) => tickLivePerson(kept, id))
-                    }
-                    onTickAll={(on) =>
-                      editShown((kept) => tickLiveGroup(kept, groupIndex, on))
-                    }
-                    onOpen={openRecord}
-                  />
-                ) : (
-                  <div className="grid gap-1.5 sm:grid-cols-2">
-                    {group.items.map((item, itemIndex) => (
-                      <button
-                        key={itemIndex}
-                        type="button"
-                        disabled={
-                          !item.navigateTo && !(result.pick && item.ref)
-                        }
-                        onClick={() => {
-                          if (result.pick && item.ref) {
-                            runTurn(result.pick.task, false, item.ref);
-                            return;
-                          }
-                          if (!item.navigateTo) return;
-                          setShown(null);
-                          router.push(item.navigateTo);
-                        }}
-                        className="hover:border-primary/50 group flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-left disabled:cursor-default"
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-white">
-                            {item.label}
-                          </span>
-                          {item.subtitle && (
-                            <span className="line-clamp-2 text-xs text-slate-400">
-                              {item.subtitle}
-                            </span>
-                          )}
-                        </span>
-                        {item.navigateTo && (
-                          <ChevronRight className="group-hover:text-primary h-4 w-4 shrink-0 text-slate-600" />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {group.total != null && group.total > group.items.length && (
-                  <p className="mt-2 text-xs text-slate-400">
-                    Showing {group.items.length} of {group.total}.
-                  </p>
-                )}
-                {group.seeAll && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const { navigateTo } = group.seeAll!;
-                      setShown(null);
-                      router.push(navigateTo);
-                    }}
-                    className="text-primary mt-1 flex items-center gap-1 text-xs font-bold hover:underline"
-                  >
-                    {group.seeAll.label}
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            ))}
-            {result.notes.length > 0 && (
-              <div className="mt-4 flex gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
-                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <div>
-                  {result.notes.map((note, index) => (
-                    <p key={index}>{note}</p>
-                  ))}
-                </div>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => void clearHistory()}
-              className="mt-4 text-xs text-slate-500 hover:text-slate-200 hover:underline"
-            >
-              {LIVE_HISTORY_CLEAR}
-            </button>
-          </div>
-          {choosing ? (
-            <LiveShareTo
-              busy={sharing}
-              onPick={(contactId) => void shareResult(contactId)}
-              onSkip={() => void shareResult()}
-              onClose={() => setShareFor(null)}
-            />
-          ) : shareWarning ? (
-            <div
-              role="group"
-              aria-label="Before you share"
-              className="border-t border-slate-800/80 bg-slate-950 px-5 py-4"
-            >
-              <p className="text-xs leading-relaxed text-amber-200">
-                {shareWarning}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setWarnedFor(null)}
-                  className="bg-primary text-primary-foreground flex h-9 items-center rounded-md px-3 text-xs font-bold hover:opacity-90"
-                >
-                  {LIVE_SHARE_CANCEL}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void shareResult()}
-                  disabled={sharing}
-                  className="flex h-9 items-center rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-60"
-                >
-                  {LIVE_SHARE_ANYWAY}
-                </button>
-              </div>
-            </div>
-          ) : stepping && result.followUp ? (
-            <LiveFollowUp
-              result={result}
-              followUp={result.followUp}
-              onSent={(contactId) => {
-                const { broadcastId } = result.followUp!;
-                editLiveResult((kept) =>
-                  kept.followUp?.broadcastId === broadcastId
-                    ? markLivePersonSent(kept, contactId)
-                    : kept
-                );
-              }}
-              onClose={() => setFollowing(false)}
-            />
-          ) : (
-            <div className="flex flex-wrap gap-2 border-t border-slate-800/80 px-5 py-3">
-              {result.share && (
-                <button
-                  type="button"
-                  onClick={openShare}
-                  className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90"
-                >
-                  <Share2 className="h-3.5 w-3.5" />
-                  Open Share
-                </button>
-              )}
-              {result.invoice && (
-                <button
-                  type="button"
-                  onClick={() => void createInvoice()}
-                  disabled={invoicing}
-                  className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-60"
-                >
-                  <FileText className="h-3.5 w-3.5" />
-                  {invoicing ? LIVE_INVOICE_CREATING : LIVE_INVOICE_CREATE}
-                </button>
-              )}
-              {result.broadcast && (
-                <button
-                  type="button"
-                  onClick={reviewBroadcast}
-                  disabled={!chosen}
-                  className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-50"
-                >
-                  <Megaphone className="h-3.5 w-3.5" />
-                  Review and send
-                </button>
-              )}
-              {result.followUp && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopListening();
-                    setFollowing(true);
-                  }}
-                  disabled={!chosen}
-                  className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-50"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" />
-                  {chosen ? LIVE_FOLLOW_UP_START : LIVE_FOLLOW_UP_NOBODY}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => void copyResult()}
-                className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
-              >
-                <Copy className="h-3.5 w-3.5" />
-                {copied ? 'Copied' : 'Copy'}
-              </button>
-              <button
-                type="button"
-                onClick={startShare}
-                disabled={sharing}
-                className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-60"
-              >
-                <Share2 className="h-3.5 w-3.5" />
-                {sharing ? 'Preparing' : 'Share'}
-              </button>
-              <button
-                type="button"
-                onClick={sendResultToChat}
-                className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
-              >
-                <MessageSquareText className="h-3.5 w-3.5" />
-                Send to Helper chat
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
       {small && (
         <button
           type="button"
@@ -1180,13 +855,14 @@ export function CopilotLive() {
       <div
         onPointerDownCapture={() => setAside(false)}
         className={cn(
-          'fixed inset-x-3 bottom-5 mx-auto flex max-w-md flex-col items-stretch gap-2',
-          aside ? 'z-40' : 'z-[70]',
+          'fixed inset-x-3 bottom-5 mx-auto flex max-h-[calc(100dvh-6.25rem)] flex-col items-stretch gap-2',
+          result ? 'max-w-2xl' : 'max-w-md',
+          aside && !result ? 'z-40' : 'z-[70]',
           small && 'hidden'
         )}
       >
         {error && (
-          <p className="rounded-xl border border-rose-500/30 bg-rose-950/90 px-3 py-2 text-xs text-rose-200">
+          <p className="shrink-0 rounded-xl border border-rose-500/30 bg-rose-950/90 px-3 py-2 text-xs text-rose-200">
             {error}
           </p>
         )}
@@ -1197,7 +873,7 @@ export function CopilotLive() {
               stopLive();
               openPanel();
             }}
-            className="flex h-8 items-center gap-1.5 self-end rounded-full border border-slate-700 bg-slate-950/95 px-3 text-xs font-semibold text-slate-200 shadow-lg shadow-black/40 backdrop-blur-xl hover:bg-slate-800 hover:text-white"
+            className="flex h-8 shrink-0 items-center gap-1.5 self-end rounded-full border border-slate-700 bg-slate-950/95 px-3 text-xs font-semibold text-slate-200 shadow-lg shadow-black/40 backdrop-blur-xl hover:bg-slate-800 hover:text-white"
           >
             <MessagesSquare className="text-primary h-3.5 w-3.5" />
             Guides and chat
@@ -1205,11 +881,355 @@ export function CopilotLive() {
         )}
         <div
           data-tour="copilot-live-bar"
-          className="border-primary/40 rounded-3xl border bg-slate-950/95 shadow-2xl shadow-black/50 backdrop-blur-xl"
+          className="border-primary/40 flex min-h-0 flex-col rounded-3xl border bg-slate-950/95 shadow-2xl shadow-black/50 backdrop-blur-xl"
         >
+          {shown != null && !result && (
+            <div
+              role="dialog"
+              aria-label="Helper history"
+              className="flex items-start gap-3 border-b border-slate-800/80 px-5 py-4"
+            >
+              <div className="min-w-0 flex-1 text-sm text-slate-300">
+                {liveResultsState === 'ready' ? (
+                  <>
+                    <p className="font-bold text-white">{LIVE_HISTORY_EMPTY}</p>
+                    <p className="mt-1 leading-relaxed">
+                      {LIVE_HISTORY_EMPTY_HINT}
+                    </p>
+                  </>
+                ) : liveResultsState === 'failed' ? (
+                  <>
+                    <p role="alert">{LIVE_HISTORY_FAILED}</p>
+                    <button
+                      type="button"
+                      onClick={reloadLiveResults}
+                      className="text-primary mt-2 font-semibold hover:underline"
+                    >
+                      Try again
+                    </button>
+                  </>
+                ) : (
+                  <p className="flex items-center gap-2">
+                    <Loader2 className="text-primary h-4 w-4 animate-spin" />
+                    {LIVE_HISTORY_LOADING}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShown(null)}
+                aria-label="Close history"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+          {result && (
+            <div
+              role="dialog"
+              aria-label="Helper result"
+              className="flex max-h-[70vh] min-h-0 flex-col overflow-hidden rounded-t-3xl border-b border-slate-800/80"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-800/80 px-5 py-4">
+                <div className="min-w-0">
+                  {entry?.task && (
+                    <p className="mb-1 text-xs leading-relaxed text-slate-400">
+                      You asked: {entry.task}
+                    </p>
+                  )}
+                  {entry?.at && (
+                    <p className="mb-1 text-xs text-slate-500">
+                      {formatDateTime(entry.at)}
+                    </p>
+                  )}
+                  <p className="text-base font-bold text-white">
+                    {result.title}
+                  </p>
+                  {result.summary && (
+                    <p className="mt-1 text-sm leading-relaxed text-slate-300">
+                      {result.summary}
+                    </p>
+                  )}
+                </div>
+                {shown != null && liveResults.length > 1 && (
+                  <div className="flex shrink-0 items-center gap-1 text-xs text-slate-400">
+                    <button
+                      type="button"
+                      disabled={shown >= liveResults.length - 1}
+                      onClick={() => openResult(shown + 1)}
+                      aria-label="Earlier result"
+                      className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-slate-800 hover:text-white disabled:opacity-30"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <span>{liveResultPosition(shown, liveResults.length)}</span>
+                    <button
+                      type="button"
+                      disabled={shown === 0}
+                      onClick={() => openResult(shown - 1)}
+                      aria-label="Later result"
+                      className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-slate-800 hover:text-white disabled:opacity-30"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShareFor(null);
+                    setFollowing(false);
+                    setShown(null);
+                  }}
+                  aria-label="Close result"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div
+                className={cn(
+                  'flex-1 overflow-y-auto px-5 py-4',
+                  (choosing || stepping) && 'shrink-[99] max-sm:hidden'
+                )}
+              >
+                {result.text && (
+                  <p className="text-sm leading-relaxed whitespace-pre-wrap text-slate-200">
+                    {result.text}
+                  </p>
+                )}
+                {result.groups.map((group, groupIndex) => (
+                  <div
+                    key={groupIndex}
+                    className={groupIndex || result.text ? 'mt-5' : undefined}
+                  >
+                    {group.heading &&
+                      !(result.broadcast || result.followUp) && (
+                        <p className="mb-2 text-xs font-bold tracking-wide text-slate-400 uppercase">
+                          {group.heading}
+                        </p>
+                      )}
+                    {result.broadcast || result.followUp ? (
+                      <LivePeopleGroup
+                        key={`${entry?.task}:${shown}:${groupIndex}`}
+                        group={group}
+                        busy={stepping}
+                        onTick={(id) =>
+                          editShown((kept) => tickLivePerson(kept, id))
+                        }
+                        onTickAll={(on) =>
+                          editShown((kept) =>
+                            tickLiveGroup(kept, groupIndex, on)
+                          )
+                        }
+                        onOpen={openRecord}
+                      />
+                    ) : (
+                      <div className="grid gap-1.5 sm:grid-cols-2">
+                        {group.items.map((item, itemIndex) => (
+                          <button
+                            key={itemIndex}
+                            type="button"
+                            disabled={
+                              !item.navigateTo && !(result.pick && item.ref)
+                            }
+                            onClick={() => {
+                              if (result.pick && item.ref) {
+                                runTurn(result.pick.task, false, item.ref);
+                                return;
+                              }
+                              if (!item.navigateTo) return;
+                              setShown(null);
+                              router.push(item.navigateTo);
+                            }}
+                            className="hover:border-primary/50 group flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-left disabled:cursor-default"
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-semibold text-white">
+                                {item.label}
+                              </span>
+                              {item.subtitle && (
+                                <span className="line-clamp-2 text-xs text-slate-400">
+                                  {item.subtitle}
+                                </span>
+                              )}
+                            </span>
+                            {item.navigateTo && (
+                              <ChevronRight className="group-hover:text-primary h-4 w-4 shrink-0 text-slate-600" />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {group.total != null &&
+                      group.total > group.items.length && (
+                        <p className="mt-2 text-xs text-slate-400">
+                          Showing {group.items.length} of {group.total}.
+                        </p>
+                      )}
+                    {group.seeAll && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const { navigateTo } = group.seeAll!;
+                          setShown(null);
+                          router.push(navigateTo);
+                        }}
+                        className="text-primary mt-1 flex items-center gap-1 text-xs font-bold hover:underline"
+                      >
+                        {group.seeAll.label}
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {result.notes.length > 0 && (
+                  <div className="mt-4 flex gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
+                    <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <div>
+                      {result.notes.map((note, index) => (
+                        <p key={index}>{note}</p>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void clearHistory()}
+                  className="mt-4 text-xs text-slate-500 hover:text-slate-200 hover:underline"
+                >
+                  {LIVE_HISTORY_CLEAR}
+                </button>
+              </div>
+              {choosing ? (
+                <LiveShareTo
+                  busy={sharing}
+                  onPick={(contactId) => void shareResult(contactId)}
+                  onSkip={() => void shareResult()}
+                  onClose={() => setShareFor(null)}
+                />
+              ) : shareWarning ? (
+                <div
+                  role="group"
+                  aria-label="Before you share"
+                  className="border-t border-slate-800/80 bg-slate-950 px-5 py-4"
+                >
+                  <p className="text-xs leading-relaxed text-amber-200">
+                    {shareWarning}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setWarnedFor(null)}
+                      className="bg-primary text-primary-foreground flex h-9 items-center rounded-md px-3 text-xs font-bold hover:opacity-90"
+                    >
+                      {LIVE_SHARE_CANCEL}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void shareResult()}
+                      disabled={sharing}
+                      className="flex h-9 items-center rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-60"
+                    >
+                      {LIVE_SHARE_ANYWAY}
+                    </button>
+                  </div>
+                </div>
+              ) : stepping && result.followUp ? (
+                <LiveFollowUp
+                  result={result}
+                  followUp={result.followUp}
+                  onSent={(contactId) => {
+                    const { broadcastId } = result.followUp!;
+                    editLiveResult((kept) =>
+                      kept.followUp?.broadcastId === broadcastId
+                        ? markLivePersonSent(kept, contactId)
+                        : kept
+                    );
+                  }}
+                  onClose={() => setFollowing(false)}
+                />
+              ) : (
+                <div className="flex flex-wrap gap-2 border-t border-slate-800/80 px-5 py-3">
+                  {result.share && (
+                    <button
+                      type="button"
+                      onClick={openShare}
+                      className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      Open {liveShareScreen(result.share)}
+                    </button>
+                  )}
+                  {result.invoice && (
+                    <button
+                      type="button"
+                      onClick={() => void createInvoice()}
+                      disabled={invoicing}
+                      className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-60"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      {invoicing ? LIVE_INVOICE_CREATING : LIVE_INVOICE_CREATE}
+                    </button>
+                  )}
+                  {result.broadcast && (
+                    <button
+                      type="button"
+                      onClick={reviewBroadcast}
+                      disabled={!chosen}
+                      className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-50"
+                    >
+                      <Megaphone className="h-3.5 w-3.5" />
+                      Review and send
+                    </button>
+                  )}
+                  {result.followUp && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopListening();
+                        setFollowing(true);
+                      }}
+                      disabled={!chosen}
+                      className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-50"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      {chosen ? LIVE_FOLLOW_UP_START : LIVE_FOLLOW_UP_NOBODY}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void copyResult()}
+                    className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    {copied ? 'Copied' : 'Copy'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={startShare}
+                    disabled={sharing}
+                    className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-60"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    {sharing ? 'Preparing' : 'Share'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={sendResultToChat}
+                    className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                  >
+                    <MessageSquareText className="h-3.5 w-3.5" />
+                    Send to Helper chat
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           <div
             className={cn(
-              'grid transition-[grid-template-rows,opacity] duration-200 motion-reduce:transition-none',
+              'grid shrink-0 transition-[grid-template-rows,opacity] duration-200 motion-reduce:transition-none',
               expanded && waving
                 ? 'grid-rows-[1fr] opacity-100'
                 : 'grid-rows-[0fr] opacity-0'
@@ -1239,7 +1259,7 @@ export function CopilotLive() {
                 event.preventDefault();
                 runTurn(draft, false);
               }}
-              className="m-1.5 mb-0 flex items-end gap-2 rounded-2xl bg-slate-900 p-2"
+              className="m-1.5 mb-0 flex shrink-0 items-end gap-2 rounded-2xl bg-slate-900 p-2"
             >
               <ClearableTextarea
                 autoFocus
@@ -1279,7 +1299,7 @@ export function CopilotLive() {
               </button>
             </form>
           )}
-          <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3">
+          <div className="flex shrink-0 items-center gap-2 py-1.5 pr-1.5 pl-3">
             <span className="relative shrink-0">
               {micOpen && (
                 <span
@@ -1331,7 +1351,7 @@ export function CopilotLive() {
                     className="mt-0.5 h-4 w-fit"
                   />
                 ) : (
-                  (caption || micOpen) && (
+                  (caption || micOpen || hint) && (
                     <span
                       className={cn(
                         'block text-xs text-slate-400',
@@ -1339,6 +1359,7 @@ export function CopilotLive() {
                       )}
                     >
                       {caption ??
+                        hint ??
                         (phase === 'hearing'
                           ? 'Tap the mic when done.'
                           : 'Say what you need. Tap the mic to stop.')}
