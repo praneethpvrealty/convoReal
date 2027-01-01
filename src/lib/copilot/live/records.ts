@@ -163,6 +163,14 @@ export function liveSearchZones(
   };
 }
 
+/** The words of a search that names no part of the city to look in, with a
+ *  part that was only ruled out ("not in South Bangalore") taken out. */
+function withoutRuledOutZones(entityKey: string, value: unknown): unknown {
+  return typeof value === 'string' && ZONED_ENTITIES.has(entityKey)
+    ? splitBengaluruZones(value).rest
+    : value;
+}
+
 /** Whether a text names the place. A phrase has to stand as whole words,
  *  outside any longer name. Stems are the matching engine's ("Indira Nagar"
  *  is Indiranagar, "Electronics City Phase 1" is Electronic City), and each
@@ -397,7 +405,9 @@ async function readRecords(
     ceiling
   );
   const zoned = liveSearchZones(entity.key, input.text);
-  const terms = liveSearchTerms(zoned ? zoned.rest : input.text);
+  const terms = liveSearchTerms(
+    zoned ? zoned.rest : withoutRuledOutZones(entity.key, input.text)
+  );
   const filterEntries = Object.entries(input.filters ?? {}).filter(
     ([, value]) => value != null && value !== ''
   );

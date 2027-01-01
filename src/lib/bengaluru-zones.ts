@@ -278,7 +278,8 @@ export function bengaluruZoneLocalities(value: string): readonly string[] {
 const ZONE_PHRASE =
   /\b(?:(north(?:[\s-]?(?:east|west))?|south(?:[\s-]?(?:east|west))?|east|west|central)\s+(?:bangalore|bengaluru)(?:\s+zone)?|cbd(?:\s*(?:&|and)\s*off[\s-]?cbd)?|off[\s-]?cbd|sbd|orr|outer ring road|pbd[\s-]?(?:east|south|north))\b/gi;
 
-const NEGATION = /\b(?:not|except|excluding|exclude|avoid|no)\s*$/i;
+const NEGATION =
+  /\b(?:not|except(?:\s+for)?|excluding|exclude|avoid|no|other\s+than|apart\s+from)(?:\s+(?:in|on|at|from|the|around|near|any|anything|anywhere))*\s*$/i;
 
 interface ZoneMention {
   phrase: string;
@@ -291,7 +292,7 @@ interface ZoneMention {
 function zoneMentions(text: string): ZoneMention[] {
   return [...text.matchAll(ZONE_PHRASE)].map((match) => {
     const at = match.index ?? 0;
-    const negation = text.slice(Math.max(0, at - 24), at).match(NEGATION);
+    const negation = text.slice(Math.max(0, at - 40), at).match(NEGATION);
     return {
       phrase: match[0],
       start: at - (negation?.[0].length ?? 0),

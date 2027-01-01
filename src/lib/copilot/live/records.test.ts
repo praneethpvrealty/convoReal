@@ -318,6 +318,16 @@ describe('Helper Live records', () => {
       )!.places.join(' ')
     ).not.toContain('jayanagar');
 
+    const onlyRuledOut = fakeSupabase([]);
+    await findLiveRecords(
+      { supabase: onlyRuledOut.client, accountId: 'a' },
+      { entity: 'properties', text: 'flats not in South Bangalore' }
+    );
+    expect(onlyRuledOut.rpc).toHaveBeenCalledWith(
+      'copilot_live_text_search',
+      expect.objectContaining({ p_terms: ['flats'] })
+    );
+
     expect(liveSearchZones('properties', 'Whitefield')).toBeNull();
     expect(liveSearchZones('deals', 'north bangalore')).toBeNull();
     expect(liveSearchZones('properties', undefined)).toBeNull();
@@ -362,6 +372,20 @@ describe('Helper Live records', () => {
     );
     expect(latest).toContain("ARRAY_TO_STRING(c.areas_of_interest, ' '),");
     expect(latest).toContain('FROM contact_notes n');
+    expect(latest).toContain("WHERE POSITION(' ' || stem IN a.area) = 0");
+    expect(latest).toContain("POSITION(' ' || n.phrase || ' ' IN CASE");
+    expect(latest).toContain(
+      String.raw`'\m(north|south) (east|west)\M', '\1\2', 'g'`
+    );
+    expect(latest).toContain("' main road ', ' road ', 'g'");
+    expect(latest).toContain('FROM UNNEST(h.texts) AS t');
+    expect(latest).toContain("profile.body -> 'areas'");
+    expect(latest).not.toContain('excluded_areas');
+    const texts = latest.slice(
+      latest.indexOf('c.updated_at AS at'),
+      latest.indexOf('AS texts')
+    );
+    expect(texts).not.toContain('requirement_profiles::TEXT');
   });
 
   it('[CPL-020] refuses a record kind outside the catalogue and caps the list at 25', async () => {

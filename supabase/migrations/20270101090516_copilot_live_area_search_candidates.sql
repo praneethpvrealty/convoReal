@@ -21,9 +21,10 @@
 -- The locality text is put the way the app puts it (liveAreaText in
 -- src/lib/copilot/live/records.ts): "rd" is "road", "main road" is
 -- "road", "m g road" is "mg road", "north east" is "northeast", so East
--- Bengaluru is not read into "South-East Bengaluru". The row's locality
--- text comes back in `matched`, and the app confirms each row by whole
--- stems.
+-- Bengaluru is not read into "South-East Bengaluru". Each text is put
+-- that way on its own, so nothing is joined across two of them. The
+-- row's locality text comes back in `matched`, and the app confirms
+-- each row by whole stems.
 --
 -- A contact's locality text is the areas they want: their own areas
 -- and the areas of each active requirement. An area they ruled out
@@ -156,13 +157,14 @@ AS $$
     SELECT h.id, h.at, h.texts
     FROM hay h
     CROSS JOIN LATERAL (
-      SELECT REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(
-        ' ' || REGEXP_REPLACE(
-          LOWER(ARRAY_TO_STRING(h.texts, ' | ')), '[^a-z0-9]+', ' ', 'g') || ' ',
-        '\mrd\M', 'road', 'g'),
-        ' main road ', ' road ', 'g'),
-        '\m([a-z]) (?=[a-z]\M)', '\1', 'g'),
-        '\m(north|south) (east|west)\M', '\1\2', 'g') AS area
+      SELECT COALESCE(STRING_AGG(
+        REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(
+          ' ' || BTRIM(REGEXP_REPLACE(LOWER(t), '[^a-z0-9]+', ' ', 'g')) || ' ',
+          '\mrd\M', 'road', 'g'),
+          ' main road ', ' road ', 'g'),
+          '\m([a-z]) (?=[a-z]\M)', '\1', 'g'),
+          '\m(north|south) (east|west)\M', '\1\2', 'g'), '|'), '') AS area
+      FROM UNNEST(h.texts) AS t
     ) AS a
     WHERE EXISTS (
         SELECT 1 FROM places n

@@ -48,6 +48,20 @@ describe('Bengaluru zones in a search', () => {
       rest: 'anything',
     });
     expect(extractBengaluruZones('not east bangalore')).toEqual([]);
+    for (const ask of [
+      'buyers not in South Bangalore',
+      'flats except for the South Bengaluru',
+      'anything other than south bangalore',
+      'avoid anything near South Bangalore',
+    ]) {
+      expect(splitBengaluruZones(ask).zones).toEqual([]);
+    }
+    expect(splitBengaluruZones('buyers not in South Bangalore').rest).toBe(
+      'buyers'
+    );
+    expect(
+      splitBengaluruZones('note: in South Bangalore, no lift').zones
+    ).toEqual(['South Bengaluru']);
     expect(
       extractBengaluruZones('East Bengaluru, not South Bangalore')
     ).toEqual(['East Bengaluru']);
