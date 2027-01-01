@@ -9,16 +9,19 @@ describe('Bengaluru zones in a search', () => {
   it('[CPL-060] takes the part of the city out of the words and keeps the rest', () => {
     expect(splitBengaluruZones('commercial in North Bangalore')).toEqual({
       zones: ['North Bengaluru'],
+      excluded: [],
       rest: 'commercial in',
     });
     expect(splitBengaluruZones('Office space on ORR under 2 crore')).toEqual({
       zones: ['ORR'],
+      excluded: [],
       rest: 'Office space on under 2 crore',
     });
     expect(
       splitBengaluruZones('south-east bengaluru and east bangalore plots')
     ).toEqual({
       zones: ['South-East Bengaluru', 'East Bengaluru'],
+      excluded: [],
       rest: 'and plots',
     });
   });
@@ -31,6 +34,7 @@ describe('Bengaluru zones in a search', () => {
     ]) {
       expect(splitBengaluruZones(text)).toEqual({
         zones: [],
+        excluded: [],
         rest: text,
       });
     }
@@ -41,10 +45,12 @@ describe('Bengaluru zones in a search', () => {
       splitBengaluruZones('buyers in East Bengaluru, not South Bangalore')
     ).toEqual({
       zones: ['East Bengaluru'],
+      excluded: ['South Bengaluru'],
       rest: 'buyers in ,',
     });
     expect(splitBengaluruZones('anything except north bangalore')).toEqual({
       zones: [],
+      excluded: ['North Bengaluru'],
       rest: 'anything',
     });
     expect(extractBengaluruZones('not east bangalore')).toEqual([]);

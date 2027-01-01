@@ -229,6 +229,36 @@ describe('Helper Live records', () => {
     );
   });
 
+  it('[CPL-060] leaves a ruled-out part out of the part it is inside', () => {
+    const south = liveSearchZones(
+      'contacts',
+      'buyers in South Bangalore but not South-East Bangalore'
+    )!;
+    expect(south.zones).toEqual([
+      'South Bengaluru without South-East Bengaluru',
+    ]);
+    expect(south.rest).toBe('buyers in but');
+    expect(south.places).toEqual(
+      expect.arrayContaining(['|jaya|', 'southwest bengaluru||'])
+    );
+    expect(south.places.join(' ')).not.toMatch(/sarjapur|southeast/);
+    expect(liveZoneRowMatches(south, ['Jayanagar'])).toBe(true);
+    expect(liveZoneRowMatches(south, ['South-West Bangalore'])).toBe(true);
+    expect(liveZoneRowMatches(south, ['Sarjapur Road'])).toBe(false);
+    expect(liveZoneRowMatches(south, ['South East Bengaluru'])).toBe(false);
+
+    const north = liveSearchZones(
+      'properties',
+      'offices in North Bangalore not North-West Bangalore'
+    )!;
+    expect(liveZoneRowMatches(north, ['', 'Hebbal', '', '', ''])).toBe(true);
+    expect(liveZoneRowMatches(north, ['', 'Peenya', '', '', ''])).toBe(false);
+
+    expect(
+      liveSearchZones('contacts', 'East Bangalore, not East Bengaluru')
+    ).toBeNull();
+  });
+
   it('[CPL-060] reads a road only with the word road, and never inside a longer road', () => {
     const zoned = (text: string) => liveSearchZones('properties', text)!;
     const listing = (sublocality: string, project = '', title = '') => [

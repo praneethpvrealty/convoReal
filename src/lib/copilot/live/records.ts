@@ -1,11 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   BENGALURU_ZONES,
-  bengaluruZoneLocalities,
   bengaluruZonePhrases,
   bengaluruZonesWithin,
   splitBengaluruZones,
-  type BengaluruZone,
 } from '../../bengaluru-zones';
 import { localityStems } from '../../locality-match';
 import { splitUnitNumber, unitNumberFilter } from '../../inventory/unit-number';
@@ -77,7 +75,9 @@ interface ZonePlace {
 }
 
 export interface LiveSearchZones {
-  zones: BengaluruZone[];
+  /** The parts searched, as told to the model: "South Bengaluru without
+   *  South-East Bengaluru" when a part inside one was ruled out. */
+  zones: string[];
   /** What names the part: each locality it covers, and the part itself. */
   named: ZonePlace[];
   /** `named` as "phrase|stems|longer names", to narrow the read. */
@@ -140,13 +140,16 @@ export function liveSearchZones(
   value: unknown
 ): LiveSearchZones | null {
   if (typeof value !== 'string' || !ZONED_ENTITIES.has(entityKey)) return null;
-  const { zones, rest } = splitBengaluruZones(value);
-  if (!zones.length) return null;
+  const { zones, excluded, rest } = splitBengaluruZones(value);
+  const barred = new Set(excluded.flatMap(bengaluruZonesWithin));
+  const searched = [...new Set(zones.flatMap(bengaluruZonesWithin))].filter(
+    (zone) => !barred.has(zone)
+  );
+  if (!searched.length) return null;
   const places = new Map<string, ZonePlace>();
   for (const place of [
-    ...zones.flatMap(bengaluruZoneLocalities).map(zonePlace),
-    ...zones
-      .flatMap(bengaluruZonesWithin)
+    ...searched.flatMap((zone) => BENGALURU_ZONES[zone]).map(zonePlace),
+    ...searched
       .flatMap(bengaluruZonePhrases)
       .map((phrase) => ({ phrase, stems: [], longer: [] })),
   ]) {
@@ -156,7 +159,16 @@ export function liveSearchZones(
     );
   }
   return {
-    zones,
+    zones: zones
+      .filter((zone) => !barred.has(zone))
+      .map((zone) => {
+        const without = bengaluruZonesWithin(zone).filter((each) =>
+          barred.has(each)
+        );
+        return without.length
+          ? `${zone} without ${without.join(' and ')}`
+          : zone;
+      }),
     named: [...places.values()],
     places: [...places.keys()],
     rest,

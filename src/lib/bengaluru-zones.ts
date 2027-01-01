@@ -310,11 +310,12 @@ export function extractBengaluruZones(text: string): BengaluruZone[] {
   return [...new Set(zones)];
 }
 
-/** The zones a search names and the text left once every mention of a zone
- *  is taken out, a ruled-out one ("not South Bangalore") with its negating
- *  word. */
+/** The zones a search names, the ones it rules out ("not South Bangalore"),
+ *  and the text left once every mention of a zone is taken out, a ruled-out
+ *  one with its negating words. */
 export function splitBengaluruZones(text: string): {
   zones: BengaluruZone[];
+  excluded: BengaluruZone[];
   rest: string;
 } {
   const mentions = zoneMentions(text).filter((mention) =>
@@ -324,15 +325,18 @@ export function splitBengaluruZones(text: string): {
   for (const mention of [...mentions].reverse()) {
     rest = `${rest.slice(0, mention.start)} ${rest.slice(mention.end)}`;
   }
-  const named = mentions.filter((mention) => !mention.excluded);
-  return {
-    zones: [
-      ...new Set(
-        named.map(
+  const zonesOf = (excluded: boolean) => [
+    ...new Set(
+      mentions
+        .filter((mention) => mention.excluded === excluded)
+        .map(
           (mention) => canonicalBengaluruZone(mention.phrase) as BengaluruZone
         )
-      ),
-    ],
+    ),
+  ];
+  return {
+    zones: zonesOf(false),
+    excluded: zonesOf(true),
     rest: rest.replace(/\s+/g, ' ').trim(),
   };
 }
