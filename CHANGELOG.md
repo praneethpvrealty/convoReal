@@ -31,6 +31,14 @@ than a written entry. Newest first.
   9 PM – 8 AM hours move to 9 PM – 7:30 AM; any other hours you set are kept, and
   stricter ones also hold buyer alerts. Switching client quiet hours off in
   Settings → Notifications switches the buyer alert hours off too.
+- **Tell Helper Live the GST for an invoice.** Asking for "18% GST" on an invoice
+  card did nothing: the card kept saying "No GST, as set in your invoice settings",
+  and the Helper chat sent you to the desktop to change settings. Say "add 18% GST"
+  or "without GST" and the card is worked out again with it, for that invoice only.
+  If you already made the draft, Create draft invoice puts the GST on that draft
+  instead of making a second one. A card with no GST now says how to add it, one
+  with GST reminds you to add your GSTIN when it is missing, and the Helper knows
+  the Charge GST switch on a draft works on the phone too.
 
 #### 31 December 2026
 
