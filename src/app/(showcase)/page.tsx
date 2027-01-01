@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { unstable_cache } from 'next/cache';
-import { isMemberView } from '@/lib/pulse/member-view';
+import { isGrantOpenedByMember } from '@/lib/pulse/grant-member';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { ShowcaseView } from '@/components/showcase/showcase-view';
 import { AuthorityLinks } from '@/components/showcase/authority-links';
@@ -564,7 +564,7 @@ export default async function RootPage({ searchParams }: PageProps) {
 
   if (
     shareGrant &&
-    !isMemberView(shareGrant.account_id, resolvedParams.member)
+    !(await isGrantOpenedByMember(shareGrant, resolvedParams.member))
   ) {
     await trackGrantView(supabaseAdmin(), shareGrant);
   }

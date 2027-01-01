@@ -1376,7 +1376,7 @@
         },
         {
           "id": "INB-075",
-          "rule": "A web link (http, https or www) in an inbox message opens when tapped on web and mobile, with underscores inside it kept and trailing punctuation left out; holding it on mobile still opens the message actions, and a link inside a reply quote stays plain text so the quote keeps its own tap. The message text is unchanged, but a link on the platform's own domain opens through /api/inbox/open-link, which needs a signed-in member and forwards only to that domain, without the contact's v=, with internal=1 and with a member= token signed for the workspace and valid for ten minutes, so an agent's tap is never recorded as the contact's visit. Share-key, shared-document (password-protected or not), location-reveal and requirement-link views are skipped only for a valid token of the link's own workspace, so a recipient cannot hide an open by adding a marker. A stakeholder's deal link opened that way is still logged, marked as by the team, but moves neither the link's view count nor an update's opened time, cannot acknowledge an update, and hands the page a marker for that one link lasting twelve hours so later document opens and reloads in the tab stay the team's; the page then drops the marker from its address, so a copied address carries none. Links to other sites open exactly as written, and so does one the server answers is not on its domain. The app is told the deployment's domain by /api/config, because Expo does not inline NEXT_PUBLIC_ names. When our own link cannot be looked up the app says so and opens nothing, since the link as written would record the contact's visit.",
+          "rule": "A web link (http, https or www) in an inbox message opens when tapped on web and mobile, with underscores inside it kept and trailing punctuation left out; holding it on mobile still opens the message actions, and a link inside a reply quote stays plain text so the quote keeps its own tap. The message text is unchanged, but a link on the platform's own domain opens through /api/inbox/open-link, which needs a signed-in member and forwards only to that domain, without the contact's v=, with internal=1 and with a member= token signed for the workspace and valid for ten minutes, so an agent's tap is never recorded as the contact's visit. Share-key, shared-document (password-protected or not), location-reveal and requirement-link views are skipped only for a valid token of the link's own workspace, so a recipient cannot hide an open by adding a marker. A page opened with a share key swaps the token, before dropping it from its address, for a signed HttpOnly cookie that names that one grant and lasts twelve hours, so a reload is still not counted while a copied address is; when the browser blocks cookies or the swap fails the token stays in the address until it expires, and the tab's history entry keeps the showcase tracker silent across a reload. A stakeholder's deal link opened that way is still logged, marked as by the team, but moves neither the link's view count nor an update's opened time, cannot acknowledge an update, and hands the page a marker for that one link lasting twelve hours so later document opens and reloads in the tab stay the team's; the page then drops the marker from its address, so a copied address carries none. Links to other sites open exactly as written, and so does one the server answers is not on its domain. The app is told the deployment's domain by /api/config, because Expo does not inline NEXT_PUBLIC_ names. When our own link cannot be looked up the app says so and opens nothing, since the link as written would record the contact's visit.",
           "tests": [
             {
               "file": "src/lib/conversations/text-format.test.ts",
@@ -1397,6 +1397,22 @@
             },
             {
               "file": "src/app/req/[token]/page.test.tsx",
+              "case": "[INB-075]"
+            },
+            {
+              "file": "src/app/(showcase)/page.seller.test.tsx",
+              "case": "[INB-075]"
+            },
+            {
+              "file": "src/app/property/[slug]/page.test.tsx",
+              "case": "[INB-075]"
+            },
+            {
+              "file": "src/app/api/public/share-grant/[token]/member/route.test.ts",
+              "case": "[INB-075]"
+            },
+            {
+              "file": "src/lib/pulse/grant-member.test.ts",
               "case": "[INB-075]"
             },
             {

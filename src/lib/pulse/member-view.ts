@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const TTL_MS = 10 * 60 * 1000;
-const DEAL_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+export const MEMBER_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const TOKEN_RE = /^(\d{13})\.([A-Za-z0-9_-]{43})$/;
 
 function sign(subject: string, expiresAt: string): Buffer {
@@ -39,7 +39,7 @@ export function isMemberView(accountId: string, token: unknown): boolean {
 }
 
 export function mintDealMemberSession(linkId: string): string {
-  return mint(`deal-link:${linkId}`, DEAL_SESSION_TTL_MS);
+  return mint(`deal-link:${linkId}`, MEMBER_SESSION_TTL_MS);
 }
 
 export function isDealMemberView(
@@ -50,4 +50,16 @@ export function isDealMemberView(
     isMemberView(link.account_id, token) ||
     isValid(`deal-link:${link.id}`, token)
   );
+}
+
+export function grantMemberCookie(grantId: string): string {
+  return `grant_member_${grantId}`;
+}
+
+export function mintGrantMemberSession(grantId: string): string {
+  return mint(`share-grant:${grantId}`, MEMBER_SESSION_TTL_MS);
+}
+
+export function isGrantMemberSession(grantId: string, token: unknown): boolean {
+  return isValid(`share-grant:${grantId}`, token);
 }

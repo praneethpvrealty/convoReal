@@ -25,7 +25,10 @@ import {
   trackShowcasePixel,
 } from '@/lib/marketing/meta-pixel';
 import { getShowcaseSessionKey } from '@/lib/pulse/session-key';
-import { INTERNAL_VIEW_STORAGE } from '@/lib/pulse/internal-view';
+import {
+  INTERNAL_VIEW_STORAGE,
+  internalHistoryState,
+} from '@/lib/pulse/internal-view';
 import {
   REFERRAL_CLOSED_MESSAGE,
   enquiryRefSuffix,
@@ -2240,7 +2243,7 @@ export function ShowcaseView({
         'property_id',
         property.property_code || property.id
       );
-      window.history.pushState({}, '', url.toString());
+      window.history.pushState(internalHistoryState(), '', url.toString());
       trackShowcasePageChange();
 
       // Track Meta Pixel ViewContent event
@@ -2280,7 +2283,7 @@ export function ShowcaseView({
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       url.searchParams.delete('property_id');
-      window.history.pushState({}, '', url.toString());
+      window.history.pushState(internalHistoryState(), '', url.toString());
       trackShowcasePageChange();
     }
   };

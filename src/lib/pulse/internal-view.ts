@@ -11,6 +11,12 @@ export function isInternalView(search: string): boolean {
   return new URLSearchParams(search).get(INTERNAL_VIEW_PARAM) === '1';
 }
 
+export function internalHistoryState(): Record<string, true> {
+  return window.history.state?.[INTERNAL_VIEW_STORAGE] === true
+    ? { [INTERNAL_VIEW_STORAGE]: true }
+    : {};
+}
+
 export function memberLinkPath(
   href: string,
   baseDomain: string

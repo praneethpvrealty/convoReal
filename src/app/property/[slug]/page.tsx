@@ -37,7 +37,7 @@ import {
   resolveShareGrant,
   trackGrantView,
 } from '@/lib/inventory/share-grants';
-import { isMemberView } from '@/lib/pulse/member-view';
+import { isGrantOpenedByMember } from '@/lib/pulse/grant-member';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { BRANDING } from '@/config/branding';
 import type { Property } from '@/types';
@@ -219,7 +219,10 @@ export default async function PropertyPage({
       (p) => p.id !== property.id
     ),
   ];
-  if (shareGrant && !isMemberView(property.account_id, resolvedParams.member)) {
+  if (
+    shareGrant &&
+    !(await isGrantOpenedByMember(shareGrant, resolvedParams.member))
+  ) {
     await trackGrantView(supabaseAdmin(), shareGrant);
   }
 
