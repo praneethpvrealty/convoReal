@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   burnCredits: vi.fn(),
@@ -104,6 +104,7 @@ function takeOver() {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(CLAIMED_AT) });
   vi.clearAllMocks();
   h.claimRow = {
     id: 'claim-1',
@@ -118,6 +119,10 @@ beforeEach(() => {
   h.refundBurn.mockResolvedValue({ status: 'refunded', refunded: 50 });
   h.synthesize.mockImplementation(async () => writeNote());
   h.send.mockResolvedValue({ success: true, whatsappMessageId: 'wamid.1' });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('reminder audio burns under a key that names one run, and every refund names that key [CRD-004]', () => {
