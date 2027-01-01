@@ -36,6 +36,15 @@ than a written entry. Newest first.
   customer could pay and not get the flow. Web; neither is sold in the app.
   **Migration required:** `20270101140501_order_gst.sql`, before the app is
   updated, or no credits or flow can be bought through Razorpay.
+- **Choosing Jayanagar on a showcase no longer lists Vijayanagar.** The
+  showcase's location filter, and its Deal Floor view, looked for the chosen
+  place anywhere inside a listing's location, so "Jayanagar" also showed
+  Vijayanagar and "Agara" showed every "-nagara". It now reads a place's name
+  from the start of a word, as property matching does. Property matching also
+  looked for a listing's own locality inside a buyer's written requirement the
+  old way: a listing in HAL could be matched to a buyer who wrote only
+  "Bommanahalli", or ruled out for one who wrote "not Halasuru". Both are
+  fixed. The showcase part is web only (public showcase).
 - **A listing in Vijaya Bank Layout is no longer matched to a buyer who asked
   for Vijayanagar or West Bengaluru.** Locality names are compared without
   words such as Nagar and Layout, which left "Vijayanagar" and "Vijaya Bank

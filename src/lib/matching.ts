@@ -18,6 +18,7 @@ import {
 import {
   rowMatchesBengaluruZone,
   textNamesLocality,
+  spelledNamePositions,
 } from '@/lib/locality-match';
 import {
   canonicalBengaluruZone,
@@ -499,20 +500,23 @@ function isNegated(text: string, keyword: string): boolean {
   let index = text.indexOf(cleanKeyword);
 
   while (index !== -1) {
-    const precedingText = text
-      .substring(Math.max(0, index - 35), index)
-      .split(/[\n.;]/)
-      .at(-1)
-      ?.trim();
-    const negated = precedingText
-      ? /(?:\b(?:not|except|excluding|exclude|avoid|never|outside)\s*(?:in\s*)?|\bno\s*|\b(?:dont|don't)\s*(?:want\s*)?)$/i.test(
-          precedingText
-        )
-      : false;
-    if (negated) return true;
+    if (isNegatedAt(text, index)) return true;
     index = text.indexOf(cleanKeyword, index + 1);
   }
   return false;
+}
+
+function isNegatedAt(text: string, index: number): boolean {
+  const precedingText = text
+    .substring(Math.max(0, index - 35), index)
+    .split(/[\n.;]/)
+    .at(-1)
+    ?.trim();
+  return precedingText
+    ? /(?:\b(?:not|except|excluding|exclude|avoid|never|outside)\s*(?:in\s*)?|\bno\s*|\b(?:dont|don't)\s*(?:want\s*)?)$/i.test(
+        precedingText
+      )
+    : false;
 }
 
 /**
@@ -1412,12 +1416,14 @@ function matchContactsSingleProfile(
       ) ||
         propertyNamesArea(area));
 
+    const sublocalityMentions = spelledNamePositions(combinedText, propSub);
+
     // A negated/excluded locality covering this property disqualifies the
     // contact — unless they explicitly named this project, which wins over
     // a coincidental excluded-area overlap.
     const negativeHit =
       excludedAreas.some(areaHitsProperty) ||
-      (propSub && isNegated(combinedText, propSub)) ||
+      sublocalityMentions.some((at) => isNegatedAt(combinedText, at)) ||
       (propProject && isNegated(combinedText, propProject));
     if (negativeHit && !projectMatch) continue;
 
@@ -1497,9 +1503,8 @@ function matchContactsSingleProfile(
     if (locationVerdict !== 'match' && combinedText) {
       if (
         (!hasStatedAreas &&
-          propSub &&
-          propSub.length > 2 &&
-          combinedText.includes(propSub)) ||
+          sublocalityMentions.length > 0 &&
+          propSub.length > 2) ||
         (propProject &&
           propProject.length > 2 &&
           combinedText.includes(propProject)) ||
