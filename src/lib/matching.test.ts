@@ -579,6 +579,7 @@ describe('getMatchingContacts', () => {
       expect(wrote('Flat in HAL, ready to move')).toBe('match');
       expect(wrote('Flat in Bommanahalli, ready to move')).toBe('unknown');
       expect(wrote('Flat anywhere but not Halasuru')).toBe('unknown');
+      expect(wrote('Flat in HAL or Whitefield, not Halasuru')).toBe('match');
       expect(wrote('Flat anywhere but not HAL')).toBeUndefined();
     });
 
