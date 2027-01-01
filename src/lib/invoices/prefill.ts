@@ -96,6 +96,9 @@ export interface PrefillInput {
   /** The property in the member's own words, in place of the listing's. */
   subject?: string;
   discount?: number;
+  /** The GST rate agreed for this invoice, 0 for none, in place of the
+   *  account default. */
+  gst?: number;
 }
 
 export interface PrefilledInvoice {
@@ -336,10 +339,19 @@ export function buildPrefill(input: PrefillInput): PrefilledInvoice {
     clean(settings.state_name);
 
   const total = taxableTotal(lineItems);
+  const gstRate = input.gst || Number(settings.gst_rate) || 0;
+  const gstMode =
+    input.gst == null
+      ? settings.gst_mode
+      : input.gst > 0
+        ? settings.gst_mode === 'nil'
+          ? 'intra'
+          : settings.gst_mode
+        : 'nil';
   const tax = computeTax({
     taxableTotal: total,
-    gstMode: settings.gst_mode,
-    gstRate: Number(settings.gst_rate) || 0,
+    gstMode,
+    gstRate,
     supplierStateCode: settings.state_code,
     placeOfSupplyCode: placeCode,
   });
@@ -373,7 +385,7 @@ export function buildPrefill(input: PrefillInput): PrefilledInvoice {
     place_of_supply: placeName || null,
     place_of_supply_code: placeCode || null,
     gst_mode: tax.appliedMode,
-    gst_rate: Number(settings.gst_rate) || 0,
+    gst_rate: gstRate,
     taxable_total: total,
     cgst: tax.cgst,
     sgst: tax.sgst,

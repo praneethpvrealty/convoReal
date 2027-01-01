@@ -44,13 +44,13 @@ beforeEach(() => {
 describe('POST /api/copilot/live/invoice', () => {
   it('[CPL-052] creates the draft for an agent and says where it is', async () => {
     const res = await post({
-      invoice: { contactId: CONTACT, percent: 1 },
+      invoice: { contactId: CONTACT, percent: 1, gst: '18%' },
       source: 'mobile',
     });
     expect(res.status).toBe(201);
     expect(requireWriteRole).toHaveBeenCalledWith('agent');
     expect(createLiveInvoice.mock.calls[0].slice(1, 3)).toEqual([
-      { contactId: CONTACT, percent: 1 },
+      { contactId: CONTACT, percent: 1, gst: 18 },
       'mobile',
     ]);
     expect((await res.json()).data.navigateTo).toBe('/deals/d');

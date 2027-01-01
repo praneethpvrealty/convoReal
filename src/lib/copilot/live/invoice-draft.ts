@@ -22,8 +22,8 @@ import {
   invoiceGross,
   printedBasis,
 } from '@/lib/invoices/line-items';
-import { contactDisplayName } from '@/lib/invoices/prefill';
-import type { InvoiceBasis } from '@/lib/invoices/types';
+import { contactDisplayName, recalculate } from '@/lib/invoices/prefill';
+import type { Invoice, InvoiceBasis } from '@/lib/invoices/types';
 import { setListingStatusFromDeal } from '@/lib/inventory/listing-status-sync';
 import { splitUnitNumber } from '@/lib/inventory/unit-number';
 import { SPEC_DEFAULT_STAGES } from '@/lib/pipelines/default-stages';
@@ -34,6 +34,7 @@ import {
 import { entityHref } from '../entities';
 import {
   dealInvoiceHref,
+  LIVE_INVOICE_GSTIN,
   LIVE_INVOICE_RATE,
   LIVE_INVOICE_VALUE,
   LIVE_INVOICE_WHO,
@@ -209,6 +210,7 @@ async function workOut(
       : { sharePercent: asked.share }),
     subject: asked.property,
     discount: asked.discount,
+    gst: asked.gst,
   };
   const prepared = await prepareInvoice(ctx, deal, terms);
   if (
@@ -317,6 +319,9 @@ export async function planLiveInvoice(
         : [
             'Add your firm name and address in invoice settings before you issue it.',
           ]),
+      ...(prefill.gst_mode !== 'nil' && !prefill.issuer.gstin?.trim()
+        ? [LIVE_INVOICE_GSTIN]
+        : []),
     ],
   };
 }
@@ -488,6 +493,54 @@ async function fillEmptyDeal(
     console.warn('[live-invoice] deal figures not saved:', error);
 }
 
+type GstDraft = Pick<
+  Invoice,
+  | 'id'
+  | 'status'
+  | 'line_items'
+  | 'gst_mode'
+  | 'gst_rate'
+  | 'issuer'
+  | 'place_of_supply_code'
+>;
+
+/** GST asked for after the draft was made changes that draft, and nothing
+ *  else on it. An issued invoice is left as it is. */
+async function applyAskedGst(
+  ctx: InvoiceContext,
+  draft: GstDraft,
+  gst: number | undefined
+): Promise<Refusal | null> {
+  if (gst == null || draft.status !== 'draft') return null;
+  const charged = draft.gst_mode !== 'nil';
+  if (gst > 0 ? charged && Number(draft.gst_rate) === gst : !charged) {
+    return null;
+  }
+  const gst_rate = gst > 0 ? gst : draft.gst_rate;
+  const { data, error } = await ctx.supabase
+    .from('invoices')
+    .update({
+      gst_rate,
+      ...recalculate({
+        line_items: draft.line_items ?? [],
+        gst_mode: gst > 0 ? 'intra' : 'nil',
+        gst_rate,
+        issuer: draft.issuer,
+        place_of_supply_code: draft.place_of_supply_code,
+      }),
+    })
+    .eq('id', draft.id)
+    .eq('account_id', ctx.accountId)
+    .eq('status', 'draft')
+    .select('id');
+  return error || !data?.length
+    ? {
+        error: error?.message ?? 'The GST on this draft could not be changed.',
+        status: 400,
+      }
+    : null;
+}
+
 export async function createLiveInvoice(
   ctx: InvoiceContext,
   asked: LiveInvoice,
@@ -502,7 +555,9 @@ export async function createLiveInvoice(
   if (worked.saved?.id) {
     const { data: same, error } = await ctx.supabase
       .from('invoices')
-      .select('id, status')
+      .select(
+        'id, status, line_items, gst_mode, gst_rate, issuer, place_of_supply_code'
+      )
       .eq('account_id', ctx.accountId)
       .eq('deal_id', worked.saved.id)
       .eq('contact_id', asked.contactId)
@@ -512,12 +567,14 @@ export async function createLiveInvoice(
       .order('created_at', { ascending: false })
       .limit(1);
     if (error) return { error: error.message, status: 400 };
-    const already = same?.[0];
+    const already = same?.[0] as GstDraft | undefined;
     if (already) {
+      const refused = await applyAskedGst(ctx, already, asked.gst);
+      if (refused) return refused;
       return {
         navigateTo: dealInvoiceHref(
           worked.saved.id,
-          already.id as string,
+          already.id,
           already.status === 'draft'
         ),
         existing: true,
