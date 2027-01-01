@@ -768,6 +768,17 @@ describe('the portal link invite is one server draft on both surfaces', () => {
     );
   });
 
+  it('[INB-077] saves the mobile inbox search hits offline as a plain list', () => {
+    const inbox = mobileSource('app/(app)/(tabs)/index.tsx');
+    const buster = mobileSource('lib/query.ts').match(
+      /queryCacheBuster = '(\d+)'/
+    );
+
+    expect(inbox).toContain('select: inboxMessageHitMap,');
+    expect(inbox).not.toContain('return inboxMessageHitMap(');
+    expect(Number(buster?.[1])).toBeGreaterThanOrEqual(4);
+  });
+
   it('[CTM-012] captures name, Name Tag, Reference and Notes on web and mobile', () => {
     const quickAdd = mobileSource('app/(app)/(tabs)/contacts.tsx');
     const editor = mobileSource('app/(app)/contact/[id].tsx');

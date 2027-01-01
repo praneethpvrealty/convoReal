@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Repeating an inbox search after reopening the app no longer breaks the
+  inbox.** The mobile app saves recent searches so they open at once, but the
+  matches from an inbox search could not be read back after the app was closed,
+  and searching the same words again crashed the screen. The matches are now
+  saved in a form that can be read back, and copies saved by earlier versions are
+  thrown away. Mobile only; the web inbox does not save searches.
 - **The Helper no longer says it noted or selected something it did not.** Telling
   the Helper chat "10 am to 5 pm available" got "I have noted your availability",
   and asking to message a listing's buyers got "I have selected that property for

@@ -584,6 +584,20 @@
           ]
         },
         {
+          "id": "INB-077",
+          "rule": "An inbox search the mobile app has already answered works again after the app is closed and reopened, offline included, with the same matches and previews. The cache saved on the phone is JSON, so the query keeps the message hits as the plain list the server returned and the screen builds its lookup from that list; no mobile query returns a Map, Set or Date. A cache saved by an earlier build that stored the hits in another shape is discarded, never read.",
+          "tests": [
+            {
+              "file": "e2e/mobile-inbox-search-restore.test.tsx",
+              "case": "[INB-077]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[INB-077]"
+            }
+          ]
+        },
+        {
           "id": "INB-031",
           "rule": "Property type matching never crosses a sector: residential, commercial, industrial and agricultural seekers only ever match listings in their own sector. Within residential, a house or villa seeker also matches residential plots and a residential plot seeker (or a plot seeker who named no other sector) also matches houses and villas, both as partial type fits ranked below exact ones, unless the seeker's own words rule that type out (\"no plots\", \"no sites or land\", \"no house\", \"no villa\"); the swap applies to sale listings only, never to rentals, farm houses are not offered to plot seekers however the type is spelt, and apartment seekers still see neither.",
           "tests": [

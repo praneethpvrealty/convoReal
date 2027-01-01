@@ -60,4 +60,4 @@ export function keepsOffline(query: Query): boolean {
  * cached shape changes so restored entries from older builds are discarded
  * instead of reaching components that expect the new shape.
  */
-export const queryCacheBuster = '3';
+export const queryCacheBuster = '4';

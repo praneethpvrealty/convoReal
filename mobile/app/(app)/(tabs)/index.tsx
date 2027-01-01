@@ -264,8 +264,9 @@ export default function InboxScreen() {
         { p_account_id: accountId, p_query: searchTerm, p_archived: archived }
       );
       if (error) throw error;
-      return inboxMessageHitMap(rows as InboxMessageHit[] | null);
+      return (rows ?? []) as InboxMessageHit[];
     },
+    select: inboxMessageHitMap,
   });
 
   const searchMatches = useMemo(() => {

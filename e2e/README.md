@@ -142,6 +142,10 @@ result card it holds. They build no app and are not a substitute for a phone. Th
 `npm ci --prefix mobile`, which no CI job installs together, so they run on
 demand.
 
+`mobile-inbox-search-restore.test.tsx` runs an inbox search, saves the query
+cache the way the app does, and repeats the search in a fresh client with the
+network off.
+
 ```bash
 npm run test:mobile-screen
 ```
