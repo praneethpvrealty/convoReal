@@ -22,7 +22,19 @@ than a written entry. Newest first.
 - **Fellow agents are not held by buyer alert hours.** Deal status notices, offer
   outcomes and post-call check-ins to a contact filed as Agent now go out at any
   hour, like their other alerts.
-
+- **The Helper no longer says it noted or selected something it did not.** Telling
+  the Helper chat "10 am to 5 pm available" got "I have noted your availability",
+  and asking to message a listing's buyers got "I have selected that property for
+  you", though nothing was saved or chosen. A written answer that claims to have
+  noted, saved, recorded, stored, selected or set something is now replaced with a
+  plain statement that nothing was sent, saved or changed, as one claiming a send
+  or a change already was. On web and mobile.
+- **A Helper Live result now sits on the mic bar.** The result card opens as
+  the top of the Live bar on web and mobile instead of as a separate panel at
+  the top of the screen, so the answer and the microphone are one surface. With
+  a card open the bar reads "Tap the mic to continue" and says what to ask
+  next, such as "add 18% GST" on an invoice draft. A long result scrolls inside
+  the card, which never grows past the screen.
 - **Buyer alerts keep to 7:30 AM – 9 PM (IST).** New-listing alerts, the daily
   match digest, the "did it match" question, showcase check-ins, deal status
   notices, scheduled post-call check-ins, Deal Mode alerts, sold and status

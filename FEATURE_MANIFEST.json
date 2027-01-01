@@ -8723,7 +8723,7 @@
         },
         {
           "id": "CPL-035",
-          "rule": "The Helper's written answer never says it sent, shared, scheduled or changed something. That answer can only guide, so a reply that claims a finished action is replaced with a plain statement that nothing was sent or changed, and is not saved for reuse.",
+          "rule": "The Helper's written answer never says it sent, shared, scheduled or changed something, nor that it noted, saved, recorded or selected something. That answer can only guide, so a reply that claims a finished action is replaced with a plain statement that nothing was sent, saved or changed, and is not saved for reuse. An answer saved for reuse earlier that makes such a claim is not served; the question is answered afresh. A reply that says nothing was saved, or that tells the member how to do it, is left alone.",
           "tests": [
             {
               "file": "src/lib/copilot/honest-reply.test.ts",
@@ -8812,7 +8812,7 @@
         },
         {
           "id": "CPL-038",
-          "rule": "While Helper Live's microphone is open the bar shows it on web and mobile: a ring pulses on the mic and a wave scrolls with the level the microphone is really picking up, with a small ripple when nobody speaks. The panel opens when listening starts and closes when it ends, and is only as tall as its handle and the wave; a touch on the words or the handle closes or opens it without stopping the microphone. The text box wraps, scrolls and grows when touched, so a long transcript can be read whole before it is sent, and a touch on the words never replaces a text being written. While a task runs, a touch shows it in full. With reduced motion set on the device the ring and the ripple stay still. On mobile the bar sits above the tab bar on a tab screen and at the bottom edge on every other screen, so it never lies over the tabs, and a result card ends above the bar. On another screen it shrinks to a button (CPL-048).",
+          "rule": "While Helper Live's microphone is open the bar shows it on web and mobile: a ring pulses on the mic and a wave scrolls with the level the microphone is really picking up, with a small ripple when nobody speaks. The panel opens when listening starts and closes when it ends, and is only as tall as its handle and the wave; a touch on the words or the handle closes or opens it without stopping the microphone. The text box wraps, scrolls and grows when touched, so a long transcript can be read whole before it is sent, and a touch on the words never replaces a text being written. While a task runs, a touch shows it in full. With reduced motion set on the device the ring and the ripple stay still. On mobile the bar sits above the tab bar on a tab screen and at the bottom edge on every other screen, so it never lies over the tabs. On web and mobile a result card, or the history notice, is the top of the bar itself, one surface with the microphone under it, never a separate panel at the top of the screen; it is only as tall as the screen allows and a long result scrolls inside it. While a card is open and nothing is being said the bar reads Tap the mic to continue with a line on what to say next, such as asking for a change to an invoice. On another screen it shrinks to a button (CPL-048).",
           "tests": [
             {
               "file": "src/lib/copilot/live/voice-activity.test.ts",
@@ -8829,10 +8829,19 @@
             {
               "file": "mobile/lib/copilot-live.test.ts",
               "case": "[CPL-038]"
+            },
+            {
+              "file": "src/lib/copilot/live/protocol.test.ts",
+              "case": "[CPL-038]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CPL-038]"
             }
           ],
           "guards": [
             "src/lib/copilot/live/voice-activity.ts",
+            "src/lib/copilot/live/protocol.ts",
             "src/components/copilot/copilot-live.tsx",
             "src/components/copilot/live-voice-wave.tsx",
             "mobile/components/copilot-live.tsx",
