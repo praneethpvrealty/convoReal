@@ -632,6 +632,78 @@ describe('CopilotLive', () => {
     window.removeEventListener('copilot:command-saved', heard);
   });
 
+  it('[CPL-059] saves a drafted note from the card, and keeps it when saving fails', async () => {
+    const note = {
+      id: '22222222-2222-4222-8222-222222222222',
+      contactId: '11111111-1111-4111-8111-111111111111',
+      text: 'Wants possession by March.',
+    };
+    const replies = [
+      {
+        ok: false,
+        json: async () => ({ error: 'That contact is no longer here.' }),
+      },
+      {
+        ok: true,
+        json: async () => ({
+          data: { navigateTo: `/contacts?contactId=${note.contactId}` },
+        }),
+      },
+    ];
+    const fetchMock = vi.fn(async (...[input]: [unknown, RequestInit?]) => {
+      if (String(input).endsWith('/api/copilot/live/note')) {
+        return replies.shift()!;
+      }
+      return {
+        ok: true,
+        status: 200,
+        body: null,
+        text: async () =>
+          (
+            [
+              {
+                type: 'result',
+                result: {
+                  title: 'Note for Anand Rao',
+                  text: note.text,
+                  groups: [],
+                  notes: ['Not saved yet. Tap Save note to keep it.'],
+                  note,
+                },
+              },
+              { type: 'done' },
+            ] as LiveEvent[]
+          )
+            .map(encodeLiveEvent)
+            .join(''),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('Note that Anand Rao wants possession by March');
+    const save = await screen.findByRole('button', { name: 'Save note' });
+    expect(
+      screen.getByText('Say a change to the note, or save it.')
+    ).toBeTruthy();
+    expect(handAnswer).not.toHaveBeenCalled();
+
+    fireEvent.click(save);
+    await screen.findByText('That contact is no longer here.');
+    expect(screen.getByRole('button', { name: 'Save note' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    await screen.findByText('Saved on the contact.');
+    expect(screen.queryByRole('button', { name: 'Save note' })).toBeNull();
+    expect(screen.getByText('Open the contact')).toBeTruthy();
+    expect(screen.getByText('Wants possession by March.')).toBeTruthy();
+    const sent = fetchMock.mock.calls
+      .filter(([url]) => String(url).endsWith('/api/copilot/live/note'))
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    expect(sent).toEqual([{ note }, { note }]);
+  });
+
   it('[CPL-048] warns before a client list is shared and keeps the card while the next task runs', async () => {
     const share = vi.fn(async () => {});
     Object.defineProperty(window.navigator, 'share', {

@@ -25,6 +25,12 @@ import {
 import { liveEntity } from './catalog';
 import { LIVE_INVOICE_WHO, type LiveInvoicePlan } from './invoice';
 import { SCHEDULE_TIME_ASK, SCHEDULE_TIME_REPLY } from '../commands';
+import {
+  LIVE_NOTE_EMPTY,
+  LIVE_NOTE_READ_ONLY,
+  LIVE_NOTE_WAITING,
+  LIVE_NOTE_WHO,
+} from './note';
 import type { LiveEvent } from './protocol';
 import type { LivePeopleQuery, LivePerson } from './people';
 import type { LiveRecordResult } from './records';
@@ -1917,5 +1923,123 @@ describe('a change waiting to be confirmed in Helper Live', () => {
         { role: 'assistant', text: '3 buyers' },
       ])
     ).toBeNull();
+  });
+});
+
+describe('a note on a client in Helper Live', () => {
+  const NOTE_ID = '22222222-2222-4222-8222-222222222222';
+  const ASK = 'Note that Asha wants possession by March';
+  const reply =
+    '{"task": "Note for Asha", "note": {"about": "r1.1", "text": "Wants possession by March."}}';
+  const find =
+    '{"task": "Note for Asha", "calls": [{"tool": "find_records", "args": {"entity": "contacts", "text": "Asha"}}]}';
+
+  it('[CPL-059] drafts the note on the contact the model pointed at', async () => {
+    const { events, input } = setup([find, reply], {
+      message: ASK,
+      noteCard: true,
+      newId: () => NOTE_ID,
+      records: vi.fn(async () => found(['Asha'])),
+    });
+    await runLiveTurn(input);
+    expect(input.helper).not.toHaveBeenCalled();
+    const card = resultOf(events);
+    expect(card.title).toBe('Note for Asha');
+    expect(card.text).toBe('Wants possession by March.');
+    expect(card.notes).toEqual([LIVE_NOTE_WAITING]);
+    expect(card.note).toMatchObject({
+      id: NOTE_ID,
+      text: 'Wants possession by March.',
+    });
+    expect(card.note?.contactId).toBeTruthy();
+  });
+
+  it('[CPL-059] asks who or what when the model could not say, and tells a viewer why not', async () => {
+    const who = setup(['{"note": {"text": "Wants possession by March."}}'], {
+      message: 'Note that he wants possession by March',
+      noteCard: true,
+    });
+    await runLiveTurn(who.input);
+    expect(resultOf(who.events)).toEqual({
+      title: LIVE_NOTE_WHO,
+      groups: [],
+      notes: [],
+    });
+
+    const listing = setup([find, reply.replace('r1.1', 'r9.1')], {
+      message: ASK,
+      noteCard: true,
+      records: vi.fn(async () => found(['Asha'])),
+    });
+    await runLiveTurn(listing.input);
+    expect(resultOf(listing.events).title).toBe(LIVE_NOTE_WHO);
+
+    const empty = setup([find, '{"note": {"about": "r1.1", "text": " "}}'], {
+      message: ASK,
+      noteCard: true,
+      records: vi.fn(async () => found(['Asha'])),
+    });
+    await runLiveTurn(empty.input);
+    expect(resultOf(empty.events).title).toBe(LIVE_NOTE_EMPTY);
+
+    const viewer = setup([find, reply], {
+      message: ASK,
+      noteCard: true,
+      readOnly: true,
+      records: vi.fn(async () => found(['Asha'])),
+    });
+    await runLiveTurn(viewer.input);
+    expect(resultOf(viewer.events)).toEqual({
+      title: LIVE_NOTE_READ_ONLY,
+      groups: [],
+      notes: [],
+    });
+  });
+
+  it('[CPL-059] hands the request to the Helper for an app that cannot show the card', async () => {
+    const { events, input } = setup([find, reply], {
+      message: ASK,
+      records: vi.fn(async () => found(['Asha'])),
+    });
+    await runLiveTurn(input);
+    expect(input.helper).toHaveBeenCalledWith({
+      message: `${ASK} (Asha)`,
+      entities: [{ kind: 'contact', id: 'c1', label: 'Asha' }],
+    });
+    expect(
+      events.some((event) => event.type === 'result' && event.result.note)
+    ).toBe(false);
+  });
+
+  it('[CPL-059] never saves by voice: "save it" is answered in words', async () => {
+    const { events, input } = setup(['{"note": {"save": true}}'], {
+      message: 'Yes, save it',
+      noteCard: true,
+      history: [
+        { role: 'user', text: ASK },
+        {
+          role: 'assistant',
+          text: `Note for Asha\nWants possession by March.\n${LIVE_NOTE_WAITING}`,
+        },
+      ],
+    });
+    await runLiveTurn(input);
+    expect(events).toEqual([
+      { type: 'error', message: LIVE_NOTE_WAITING },
+      { type: 'done' },
+    ]);
+  });
+
+  it('[CPL-059] tells the model what a note is and that only the button saves', () => {
+    const prompt = buildLiveSystemPrompt({
+      pathname: '/contacts',
+      languageName: 'English',
+      now: new Date('2027-01-01T06:00:00Z'),
+    });
+    expect(prompt).toContain('A NOTE ON A CLIENT');
+    expect(prompt).toContain(
+      '"note": {"about"?: "r1.1", "text": "...", "save"?: true}'
+    );
+    expect(prompt).toContain(LIVE_NOTE_WAITING);
   });
 });

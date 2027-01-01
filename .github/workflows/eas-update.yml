@@ -93,6 +93,7 @@ on:
       - 'src/lib/copilot/live/people.ts'
       - 'src/lib/copilot/live/follow-up.ts'
       - 'src/lib/copilot/live/invoice.ts'
+      - 'src/lib/copilot/live/note.ts'
       - 'src/lib/invoices/line-items.ts'
       - 'src/lib/invoices/types.ts'
       - 'src/lib/invoices/gst.ts'

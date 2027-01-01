@@ -52,6 +52,7 @@ vi.mock('@/lib/copilot', () => ({
   transcribeCopilotAudio: vi.fn(),
 }));
 const confirmLiveCommand = vi.fn();
+const saveLiveNote = vi.fn();
 const invalidateQueries = vi.fn(async () => undefined);
 vi.mock('@/lib/query', () => ({ queryClient: { invalidateQueries } }));
 vi.mock('@/lib/copilot-live-transport', () => ({
@@ -60,6 +61,7 @@ vi.mock('@/lib/copilot-live-transport', () => ({
   fetchLiveShareLinks: vi.fn(),
   recordLiveShare: vi.fn(),
   runCopilotLiveTurn: vi.fn(),
+  saveLiveNote: (...args: unknown[]) => saveLiveNote(...args),
 }));
 vi.mock('@/lib/copilot-speech', () => ({
   readLiveMuted: async () => true,
@@ -212,5 +214,65 @@ describe('[CPL-058] a drafted change on the mobile Helper Live card', () => {
     ).toBeTruthy();
     expect(edits).toEqual([]);
     expect(screen.getByText('Add to calendar')).toBeTruthy();
+  });
+});
+
+describe('[CPL-059] a note drafted on the mobile Helper Live card', () => {
+  const noteCard = {
+    task: 'Note that Anand Rao wants possession by March',
+    result: {
+      title: 'Note for Anand Rao',
+      text: 'Wants possession by March.',
+      groups: [],
+      notes: ['Not saved yet. Tap Save note to keep it.'],
+      note: {
+        id: '22222222-2222-4222-8222-222222222222',
+        contactId: '11111111-1111-4111-8111-111111111111',
+        text: 'Wants possession by March.',
+      },
+    },
+  };
+
+  it('saves it from the card and refreshes the contact’s notes', async () => {
+    saveLiveNote.mockResolvedValue({ navigateTo: '/contacts?contactId=c1' });
+    const edits: Array<(kept: unknown, index: number) => unknown> = [];
+    await openLive([noteCard], (edit) => edits.push(edit as never));
+    fireEvent.click(screen.getByLabelText('Show earlier results'));
+    expect(
+      await screen.findByText('Say a change to the note, or save it.')
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Save note'));
+    await vi.waitFor(() => expect(edits).toHaveLength(1));
+    expect(saveLiveNote).toHaveBeenCalledWith(noteCard.result.note);
+    const other = { title: '3 buyers', groups: [], notes: [] };
+    expect(edits[0](other, 0)).toBe(other);
+    const saved = edits[0](noteCard.result, 1) as {
+      summary: string;
+      note?: unknown;
+      notes: string[];
+    };
+    expect(saved.summary).toBe('Saved on the contact.');
+    expect(saved.note).toBeUndefined();
+    expect(saved.notes).toEqual([]);
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['contact-notes', noteCard.result.note.contactId],
+    });
+  });
+
+  it('keeps the note and says why when saving fails', async () => {
+    saveLiveNote.mockResolvedValue({
+      error: 'That contact is no longer here.',
+    });
+    const edits: unknown[] = [];
+    await openLive([noteCard], (edit) => edits.push(edit));
+    await screen.findByText(/Microphone access is off/);
+    fireEvent.click(screen.getByLabelText('Show earlier results'));
+    fireEvent.click(await screen.findByText('Save note'));
+    expect(
+      await screen.findByText('That contact is no longer here.')
+    ).toBeTruthy();
+    expect(edits).toEqual([]);
+    expect(screen.getByText('Save note')).toBeTruthy();
   });
 });

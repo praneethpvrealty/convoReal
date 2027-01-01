@@ -73,6 +73,14 @@ import {
   readLiveCommandReply,
 } from '@/lib/copilot/live/command-card';
 import {
+  LIVE_NOTE_FAILED,
+  LIVE_NOTE_PATH,
+  LIVE_NOTE_SAVE,
+  LIVE_NOTE_SAVING,
+  liveNoteSaved,
+  readLiveNoteReply,
+} from '@/lib/copilot/live/note';
+import {
   LIVE_IDLE_LABEL,
   LIVE_NEXT_LABEL,
   liveNextHint,
@@ -811,6 +819,42 @@ export function CopilotLive() {
       setSaving(false);
     }
   };
+  const saveNote = async () => {
+    const note = result?.note;
+    if (!result || !note || saving) return;
+    stopListening();
+    setError(null);
+    setSaving(true);
+    try {
+      const response = await fetch(LIVE_NOTE_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note }),
+      });
+      const made = readLiveNoteReply(
+        response.ok,
+        await response.json().catch(() => null)
+      );
+      if ('error' in made) {
+        setError(made.error);
+        return;
+      }
+      const saved = liveNoteSaved(result, made.navigateTo);
+      const waiting = liveHistoryText(result);
+      historyRef.current = historyRef.current.map((turn) =>
+        turn.role === 'assistant' && turn.text === waiting
+          ? { ...turn, text: liveHistoryText(saved) }
+          : turn
+      );
+      editLiveResult((kept) =>
+        kept.note?.id === note.id ? liveNoteSaved(kept, made.navigateTo) : kept
+      );
+    } catch {
+      setError(LIVE_NOTE_FAILED);
+    } finally {
+      setSaving(false);
+    }
+  };
   const createInvoice = async () => {
     if (!result?.invoice || invoicing) return;
     stopListening();
@@ -1222,6 +1266,17 @@ export function CopilotLive() {
                     >
                       <FileText className="h-3.5 w-3.5" />
                       {invoicing ? LIVE_INVOICE_CREATING : LIVE_INVOICE_CREATE}
+                    </button>
+                  )}
+                  {result.note && (
+                    <button
+                      type="button"
+                      onClick={() => void saveNote()}
+                      disabled={saving}
+                      className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-60"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      {saving ? LIVE_NOTE_SAVING : LIVE_NOTE_SAVE}
                     </button>
                   )}
                   {result.command && (

@@ -6270,6 +6270,20 @@ describe('broadcast send list can be edited by name', () => {
     );
   });
 
+  it('[CPL-059] both apps save a drafted note from the Live card through one route', () => {
+    const web = webSource('components/copilot/copilot-live.tsx');
+    const mobile = mobileSource('components/copilot-live.tsx');
+    for (const live of [web, mobile]) {
+      expect(live).toContain('saving ? LIVE_NOTE_SAVING : LIVE_NOTE_SAVE');
+      expect(live).toContain('kept.note?.id === note.id');
+      expect(live).toContain('liveNoteSaved(kept, made.navigateTo)');
+    }
+    expect(web).toContain('fetch(LIVE_NOTE_PATH');
+    expect(web).toContain('JSON.stringify({ note })');
+    const transport = mobileSource('lib/copilot-live-transport.ts');
+    expect(transport).toContain('apiFetch<unknown>(LIVE_NOTE_PATH');
+    expect(transport).toContain('JSON.stringify({ note })');
+  });
   it('[CPL-038] both apps hold the Helper result card inside the Live bar', () => {
     const web = webSource('components/copilot/copilot-live.tsx');
     const mobile = mobileSource('components/copilot-live.tsx');
