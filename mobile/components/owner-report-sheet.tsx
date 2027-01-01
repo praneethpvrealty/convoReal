@@ -97,7 +97,10 @@ export function OwnerReportSheet({
         <ScrollView
           style={sheetScrollArea}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ gap: spacing.md }}
+          contentContainerStyle={{
+            gap: spacing.md,
+            paddingHorizontal: spacing.lg,
+          }}
         >
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             {[
@@ -253,7 +256,7 @@ export function OwnerReportSheet({
           </View>
         </ScrollView>
       ) : error && !isFetching ? (
-        <View style={{ gap: spacing.md }}>
+        <View style={{ gap: spacing.md, paddingHorizontal: spacing.lg }}>
           <Text style={{ fontSize: 13.5, color: colors.text }}>
             {friendlyError(error.message)}
           </Text>
