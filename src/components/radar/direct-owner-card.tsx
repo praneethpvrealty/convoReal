@@ -6,10 +6,12 @@
 // The subject property belongs to ANOTHER tenant: everything shown
 // pre-unlock comes from the event's masked subject_snapshot. Unlock
 // burns credits from this account's wallet (/api/match-unlocks) and
-// reveals the full listing + the owner's contact.
+// reveals the full listing + the owner's contact. Once the listing is
+// sold or off the market the details close again, and a live offer is
+// all that stays on the card.
 // ============================================================
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Building,
@@ -38,6 +40,11 @@ interface UnlockedPayload {
   managing_agency: string | null;
 }
 
+interface UnlockResponse extends Partial<UnlockedPayload> {
+  unlocked?: boolean;
+  unavailable?: string;
+}
+
 interface MyBid {
   id: string;
   amount: number;
@@ -52,10 +59,14 @@ function BidWidget({
   propertyId,
   listingType,
   minBid,
+  canPlace = true,
+  onAccepted,
 }: {
   propertyId: string;
   listingType: string;
   minBid: number | null;
+  canPlace?: boolean;
+  onAccepted?: () => void;
 }) {
   const [bid, setBid] = useState<MyBid | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -128,6 +139,7 @@ function BidWidget({
           ? 'Offer withdrawn.'
           : 'Deal agreed at the counter price!'
       );
+      if (path === 'accept-counter') onAccepted?.();
     } finally {
       setBusy(false);
     }
@@ -194,6 +206,8 @@ function BidWidget({
       </div>
     );
   }
+
+  if (!canPlace) return null;
 
   return (
     <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/40 p-3">
@@ -290,23 +304,33 @@ export function DirectOwnerCard({
 
   const [unlocking, setUnlocking] = useState(false);
   const [unlocked, setUnlocked] = useState<UnlockedPayload | null>(null);
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+
+  const show = useCallback((body: UnlockResponse | null) => {
+    if (!body?.unlocked) return;
+    setUnavailable(body.unavailable ?? null);
+    setUnlocked(body.property ? (body as UnlockedPayload) : null);
+  }, []);
+
+  const loadUnlock = useCallback(
+    () =>
+      fetch(`/api/match-unlocks?property_id=${event.property_id}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+    [event.property_id]
+  );
 
   // Someone in this account may have unlocked it already.
   useEffect(() => {
     if (!event.property_id) return;
     let cancelled = false;
-    fetch(`/api/match-unlocks?property_id=${event.property_id}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body) => {
-        if (!cancelled && body?.unlocked && body.property) {
-          setUnlocked(body as UnlockedPayload);
-        }
-      })
-      .catch(() => {});
+    loadUnlock().then((body) => {
+      if (!cancelled) show(body);
+    });
     return () => {
       cancelled = true;
     };
-  }, [event.property_id]);
+  }, [event.property_id, loadUnlock, show]);
 
   const handleUnlock = async () => {
     if (!event.property_id) return;
@@ -331,7 +355,11 @@ export function DirectOwnerCard({
         }
         return;
       }
-      setUnlocked(body as UnlockedPayload);
+      show(body);
+      if (body.unavailable) {
+        toast.error('This property is no longer available.');
+        return;
+      }
       toast.success(
         body.already
           ? 'Already unlocked by your team — no credits charged.'
@@ -411,35 +439,64 @@ export function DirectOwnerCard({
                   For {snapshot.listing_type}
                 </p>
               </div>
-              {/* Blurred owner block */}
-              <div className="relative rounded-lg border border-slate-800 bg-slate-950/40 p-3">
-                <div className="space-y-1 blur-[6px] select-none" aria-hidden>
-                  <p className="text-xs font-bold text-slate-300">
-                    Owner: Rakesh Kumar
-                  </p>
-                  <p className="text-xs text-slate-400">+91 98••• ••••3</p>
-                  <p className="text-xs text-slate-400">
-                    12/4, 4th Cross, ████████
-                  </p>
-                </div>
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <span className="flex items-center gap-1.5 rounded-full border border-amber-700/40 bg-slate-950/90 px-3 py-1.5 text-[10px] font-black text-amber-300">
-                    <Lock className="size-3" />
-                    Owner details locked
-                  </span>
-                </div>
-              </div>
-              <Button
-                size="sm"
-                onClick={handleUnlock}
-                disabled={unlocking}
-                className="h-9 w-full cursor-pointer rounded-xl bg-amber-600 text-xs font-bold text-white hover:bg-amber-500"
-              >
-                <Unlock className="mr-1.5 size-3.5" />
-                {unlocking
-                  ? 'Unlocking…'
-                  : `Unlock owner details — ${cost} credits`}
-              </Button>
+              {unavailable ? (
+                <>
+                  <div className="space-y-1 rounded-lg border border-slate-800 bg-slate-950/40 p-3">
+                    <p className="text-xs font-black text-slate-200">
+                      {unavailable}
+                    </p>
+                    <p className="text-[11px] font-medium text-slate-400">
+                      Your team unlocked this property, but it is no longer
+                      available. If it comes back, its details open here again
+                      with no new charge.
+                    </p>
+                  </div>
+                  {event.property_id && (
+                    <BidWidget
+                      propertyId={event.property_id}
+                      listingType={snapshot.listing_type}
+                      minBid={null}
+                      canPlace={false}
+                      onAccepted={() => void loadUnlock().then(show)}
+                    />
+                  )}
+                </>
+              ) : (
+                <>
+                  {/* Blurred owner block */}
+                  <div className="relative rounded-lg border border-slate-800 bg-slate-950/40 p-3">
+                    <div
+                      className="space-y-1 blur-[6px] select-none"
+                      aria-hidden
+                    >
+                      <p className="text-xs font-bold text-slate-300">
+                        Owner: Rakesh Kumar
+                      </p>
+                      <p className="text-xs text-slate-400">+91 98••• ••••3</p>
+                      <p className="text-xs text-slate-400">
+                        12/4, 4th Cross, ████████
+                      </p>
+                    </div>
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className="flex items-center gap-1.5 rounded-full border border-amber-700/40 bg-slate-950/90 px-3 py-1.5 text-[10px] font-black text-amber-300">
+                        <Lock className="size-3" />
+                        Owner details locked
+                      </span>
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={handleUnlock}
+                    disabled={unlocking}
+                    className="h-9 w-full cursor-pointer rounded-xl bg-amber-600 text-xs font-bold text-white hover:bg-amber-500"
+                  >
+                    <Unlock className="mr-1.5 size-3.5" />
+                    {unlocking
+                      ? 'Unlocking…'
+                      : `Unlock owner details — ${cost} credits`}
+                  </Button>
+                </>
+              )}
             </>
           ) : (
             <>
@@ -554,7 +611,7 @@ export function DirectOwnerCard({
               </div>
             ))}
           </div>
-          {!property && (
+          {!property && !unavailable && (
             <p className="text-[11px] font-medium text-slate-500">
               This property was listed directly by its owner
               {snapshot.locality ? ` in ${snapshot.locality}` : ''}. Unlock to

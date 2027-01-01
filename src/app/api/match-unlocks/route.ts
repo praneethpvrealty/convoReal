@@ -9,9 +9,14 @@
 // retryKey makes the burn idempotent against double-clicks.
 //
 // Refund policy: unlocks are final, EXCEPT the race where the owner
-// turned Deal Mode off between the card appearing and the unlock —
-// that's checked BEFORE burning, so the buyer simply gets a clear
-// error and never pays.
+// turned Deal Mode off, or the property sold or left the market,
+// between the card appearing and the unlock — that's checked BEFORE
+// burning, so the buyer simply gets a clear error and never pays.
+//
+// An unlock stays open while the listing is unpublished, under
+// contract or in review. It closes once the listing is sold, off
+// market, archived or rejected, except for an account whose offer the
+// owner accepted, and opens again for free if the listing comes back.
 // ============================================================
 
 import { NextResponse, type NextRequest } from 'next/server';
@@ -24,7 +29,12 @@ import {
 import { denAdmin } from '@/lib/den/auth';
 import { matchUnlockCost } from '@/lib/den/costs';
 import { UNLOCKED_PROPERTY_SELECT } from '@/lib/den/masking';
+import { hasAcceptedOffer } from '@/lib/den/bids';
 import { burnCredits, refundCredits } from '@/lib/credits/burn';
+import {
+  isListingClosed,
+  listingAvailabilityNotice,
+} from '@/lib/inventory/listing-status';
 
 interface UnlockRow {
   id: string;
@@ -35,7 +45,7 @@ interface UnlockRow {
   created_at: string;
 }
 
-async function buildUnlockedPayload(propertyId: string) {
+async function buildUnlockedPayload(accountId: string, propertyId: string) {
   const db = denAdmin();
   const { data: property } = await db
     .from('properties')
@@ -45,6 +55,17 @@ async function buildUnlockedPayload(propertyId: string) {
   if (!property) return null;
 
   const propertyRow = property as unknown as Record<string, unknown>;
+  const status = propertyRow.status as string | null;
+  if (
+    isListingClosed(status) &&
+    !(await hasAcceptedOffer(db, accountId, propertyId))
+  ) {
+    return {
+      unavailable:
+        listingAvailabilityNotice(status, propertyRow.listing_type as string)
+          ?.label ?? 'No longer listed',
+    };
+  }
   let owner: { name: string | null; phone: string | null } | null = null;
   if (propertyRow.owner_contact_id) {
     const { data: contact } = await db
@@ -84,7 +105,7 @@ export async function GET(req: NextRequest) {
 
     if (!unlock) return NextResponse.json({ unlocked: false });
 
-    const payload = await buildUnlockedPayload(propertyId);
+    const payload = await buildUnlockedPayload(ctx.accountId, propertyId);
     return NextResponse.json({ unlocked: true, unlock, ...payload });
   } catch (err) {
     return toErrorResponse(err);
@@ -102,9 +123,28 @@ export async function POST(req: NextRequest) {
     if (!propertyId) throw new UserFacingError('property_id is required');
 
     const db = denAdmin();
+
+    // Already unlocked → return it, no charge.
+    const { data: existing, error: existingErr } = await db
+      .from('den_match_unlocks')
+      .select('*')
+      .eq('account_id', ctx.accountId)
+      .eq('property_id', propertyId)
+      .maybeSingle();
+    if (existingErr) throw existingErr;
+    if (existing) {
+      const payload = await buildUnlockedPayload(ctx.accountId, propertyId);
+      return NextResponse.json({
+        unlocked: true,
+        unlock: existing,
+        already: true,
+        ...payload,
+      });
+    }
+
     const { data: property } = await db
       .from('properties')
-      .select('id, account_id, deal_mode, is_published')
+      .select('id, account_id, status, deal_mode, is_published')
       .eq('id', propertyId)
       .maybeSingle();
     if (!property) throw new UserFacingError('Property not found', 404);
@@ -120,22 +160,11 @@ export async function POST(req: NextRequest) {
         409
       );
     }
-
-    // Already unlocked → return it, no charge.
-    const { data: existing } = await db
-      .from('den_match_unlocks')
-      .select('*')
-      .eq('account_id', ctx.accountId)
-      .eq('property_id', propertyId)
-      .maybeSingle();
-    if (existing) {
-      const payload = await buildUnlockedPayload(propertyId);
-      return NextResponse.json({
-        unlocked: true,
-        unlock: existing,
-        already: true,
-        ...payload,
-      });
+    if (isListingClosed(property.status)) {
+      throw new UserFacingError(
+        'This property is no longer available, so it cannot be unlocked. No credits were used.',
+        409
+      );
     }
 
     // Best score from the radar event (prices the unlock tier).
@@ -205,7 +234,7 @@ export async function POST(req: NextRequest) {
           .eq('account_id', ctx.accountId)
           .eq('property_id', propertyId)
           .maybeSingle();
-        const payload = await buildUnlockedPayload(propertyId);
+        const payload = await buildUnlockedPayload(ctx.accountId, propertyId);
         return NextResponse.json({
           unlocked: true,
           unlock: winner as UnlockRow,
@@ -226,7 +255,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const payload = await buildUnlockedPayload(propertyId);
+    const payload = await buildUnlockedPayload(ctx.accountId, propertyId);
     return NextResponse.json({
       unlocked: true,
       unlock,

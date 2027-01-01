@@ -101,6 +101,25 @@ export async function transitionBid(
   return (data as BidRow) ?? null;
 }
 
+/** Whether the owner accepted an offer from this account on the property.
+ *  Such an account keeps the listing open after it is sold: its card is
+ *  where the deal room and Token Safe live. */
+export async function hasAcceptedOffer(
+  db: SupabaseClient,
+  bidderAccountId: string,
+  propertyId: string
+): Promise<boolean> {
+  const { data, error } = await db
+    .from('property_bids')
+    .select('id')
+    .eq('bidder_account_id', bidderAccountId)
+    .eq('property_id', propertyId)
+    .eq('status', 'accepted')
+    .limit(1);
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
 const inr = (n: number) => `₹${Number(n).toLocaleString('en-IN')}`;
 
 /** WhatsApp ping to the OWNER contact (via the managing agency's

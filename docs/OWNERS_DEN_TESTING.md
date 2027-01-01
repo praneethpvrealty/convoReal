@@ -199,6 +199,12 @@ All as **Agency B** staff on the radar card.
    fresh tenant or after deleting the unlock row) attempt an unlock —
    **Expect:** "The owner is no longer accepting interest…" and **no burn**.
    Turn Deal Mode back on for the next scenario.
+7. Closed listing: as Agency A, mark the property **Sold**, then reload Agency
+   B's radar. **Expect:** the unlocked card says "Sold" and hides the address,
+   photos and owner contact. Set it back to **Available** and reload.
+   **Expect:** the details are open again with no second charge.
+8. After Scenario F's accepted offer, mark it **Sold** again. **Expect:**
+   Agency B's card stays fully open, with the deal room and Token Safe.
 
 ---
 

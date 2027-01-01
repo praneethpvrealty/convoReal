@@ -11350,6 +11350,28 @@
             "src/lib/buyer/held-alerts.ts",
             "src/lib/buyer/held-alerts-drain.ts"
           ]
+        },
+        {
+          "id": "RDR-007",
+          "rule": "A workspace that spent credits to unlock another workspace's Deal Mode property keeps its details, photos and owner contact while the listing is unpublished, under contract or in review, or Deal Mode is off. They close once the listing is Sold (rented and leased included), Off Market, Archived or Rejected: the card then names that status and shows only the masked summary and the workspace's own live offer. An offer the owner accepted keeps the property open to that workspace, because its deal room and Token Safe are on the card. The unlock itself is kept, so a listing that comes back opens again with no second charge. A closed listing takes no new unlock and no new offer, and both are refused before any credit is spent. When the listing's offers cannot be read, a closed listing is neither shown nor called unavailable.",
+          "tests": [
+            {
+              "file": "src/app/api/match-unlocks/route.test.ts",
+              "case": "[RDR-007]"
+            },
+            {
+              "file": "src/app/api/bids/route.test.ts",
+              "case": "[RDR-007]"
+            },
+            {
+              "file": "src/components/radar/direct-owner-card.test.tsx",
+              "case": "[RDR-007]"
+            }
+          ],
+          "guards": [
+            "src/app/api/match-unlocks/route.ts",
+            "src/components/radar/direct-owner-card.tsx"
+          ]
         }
       ]
     },
