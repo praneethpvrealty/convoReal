@@ -83,3 +83,30 @@ describe('splitFirstScreen', () => {
     expect(settled).toHaveBeenCalledWith(catalogue);
   });
 });
+
+describe('[PRP-106] introduction and specialities in the overview', () => {
+  const settings = {
+    public_business_description: '  Land and income property specialists.  ',
+    public_property_expertise: ['Residential villas', 'Warehouses'],
+  } as unknown as Parameters<typeof catalogueOverview>[2];
+
+  it('carries the workspace’s own introduction and matching specialities on Deal Floor', () => {
+    const overview = catalogueOverview(catalogue, 'Acme', settings, true);
+    expect(overview.introduction).toBe('Land and income property specialists.');
+    expect(overview.specialities).toEqual([
+      { label: 'Residential villas', count: 30 },
+    ]);
+  });
+
+  it('carries neither without a written introduction or listed specialities', () => {
+    const overview = catalogueOverview(catalogue, 'Acme', null, true);
+    expect(overview.introduction).toBeNull();
+    expect(overview.specialities).toEqual([]);
+  });
+
+  it('carries neither on another design', () => {
+    const overview = catalogueOverview(catalogue, 'Acme', settings, false);
+    expect(overview.introduction).toBeNull();
+    expect(overview.specialities).toEqual([]);
+  });
+});

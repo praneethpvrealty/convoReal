@@ -15,6 +15,10 @@ import {
   topLocalities,
   type DealFloorKindCount,
 } from '@/lib/showcase/deal-floor';
+import {
+  showcaseSpecialities,
+  type ShowcaseSpeciality,
+} from '@/lib/showcase/specialities';
 
 export const LISTINGS_PER_BATCH = 12;
 
@@ -33,6 +37,8 @@ export interface CatalogueOverview {
   propertyTypes: string[];
   businessProfile: PublicBusinessProfile;
   hasRentalIncome: boolean;
+  introduction: string | null;
+  specialities: ShowcaseSpeciality[];
 }
 
 function propertyTypeOptions(properties: Property[]): string[] {
@@ -67,6 +73,12 @@ export function catalogueOverview(
       propertyTypes: settings?.public_property_expertise,
     }),
     hasRentalIncome: properties.some(propertyEarnsRent),
+    introduction: dealFloor
+      ? settings?.public_business_description?.trim() || null
+      : null,
+    specialities: dealFloor
+      ? showcaseSpecialities(properties, settings?.public_property_expertise)
+      : [],
   };
 }
 

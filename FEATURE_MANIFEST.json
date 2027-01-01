@@ -4984,6 +4984,24 @@
               "case": "[PRP-105]"
             }
           ]
+        },
+        {
+          "id": "PRP-106",
+          "rule": "On the Deal Floor design, a workspace's showcase home introduces the business before the search. The About text the workspace wrote (showcase_settings.public_business_description) is shown above the fill-in-the-blank search, at most four lines, with the full text still in the About section; the summary generated from inventory is never shown there. The specialities the workspace listed (public_property_expertise) are shown between the search and Browse by kind as cards, each with the number of listings the showcase's own search finds for that phrase. Tapping a card clears every other filter and searches for the phrase, so the listings shown are the ones counted; tapping it again clears the search. A speciality no listing matches is left out, a repeated one is shown once, at most six are shown, and the section is absent when none match. Nothing is added for a workspace that has written neither, on a seller or project page, on a hand-picked share link, or on any other design.",
+          "tests": [
+            {
+              "file": "src/lib/showcase/specialities.test.ts",
+              "case": "[PRP-106]"
+            },
+            {
+              "file": "src/lib/showcase/first-screen.test.ts",
+              "case": "[PRP-106]"
+            },
+            {
+              "file": "src/components/showcase/showcase-view.deal-floor.test.tsx",
+              "case": "[PRP-106]"
+            }
+          ]
         }
       ]
     },

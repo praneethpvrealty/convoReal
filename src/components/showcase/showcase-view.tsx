@@ -145,6 +145,7 @@ import {
   DealFloorHero,
   DealFloorKinds,
   DealFloorRefine,
+  DealFloorSpecialities,
   type DealFloorChip,
 } from '@/components/showcase/deal-floor-sections';
 import {
@@ -2359,6 +2360,23 @@ export function ShowcaseView({
       setSelectedType(value);
       scrollToListings();
     },
+    pickSpeciality: (label: string) => {
+      if (searchQuery.trim() === label) {
+        setSearchQuery('');
+        return;
+      }
+      setSelectedType('All');
+      setSelectedListingType('All');
+      setMinBeds('All');
+      setMaxBudget(null);
+      setRecentOnly(false);
+      setRentalIncomeOnly(false);
+      setNearbySearch(null);
+      setSelectedLocations([]);
+      setSearchQuery(label);
+      setDeckMode(false);
+      scrollToListings();
+    },
     open: openPropertyModal,
     seeNew: () => {
       setSortBy('newest');
@@ -2566,6 +2584,7 @@ export function ShowcaseView({
         {dealFloor && !hero ? (
           <DealFloorHero
             siteName={siteName}
+            introduction={sellerPageSlug ? null : overview.introduction}
             fontClassName={designFontClassName}
             total={overview.total}
             kinds={overview.kinds}
@@ -2624,6 +2643,14 @@ export function ShowcaseView({
               </div>
             )}
           </div>
+        )}
+
+        {dealFloor && !hero && !sellerPageSlug && pinnedIds.length === 0 && (
+          <DealFloorSpecialities
+            specialities={overview.specialities}
+            activeLabel={searchQuery.trim() || null}
+            onSelect={sectionActions.pickSpeciality}
+          />
         )}
 
         {dealFloor && (
