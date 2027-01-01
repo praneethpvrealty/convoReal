@@ -66,6 +66,15 @@ describe('Bengaluru zones in a search', () => {
       'buyers'
     );
     expect(
+      splitBengaluruZones(
+        'flats in South Bangalore but not South-East Bangalore'
+      )
+    ).toEqual({
+      zones: ['South Bengaluru'],
+      excluded: ['South-East Bengaluru'],
+      rest: 'flats in',
+    });
+    expect(
       splitBengaluruZones('note: in South Bangalore, no lift').zones
     ).toEqual(['South Bengaluru']);
     expect(

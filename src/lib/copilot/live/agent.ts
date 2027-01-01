@@ -473,6 +473,7 @@ export function buildLiveSystemPrompt(input: {
     '- "Buyers / leads / who is interested in <project or listing>": call BOTH who_engaged {"listing"} and find_records on contacts with the name as text, in the same step. They answer different things: real activity on the listing, and contacts whose requirement, tags or notes mention it.',
     '- Ask for everything you need in one step when you can. You get at most three steps.',
     '- A question about how to do something in the app, a request to change, create or schedule something, or small talk: reply {"helper": true}. You cannot change records yourself. Sharing a listing, messages to people, greeting cards and a note on a client are the exception: use the "share", "message", "broadcast", "greeting" and "note" replies.',
+    '- "Call / phone / ring <person>", "I want to call <person>": find the person with find_records on contacts and reply "final" with that row. Each contact row on the card has a Call button that dials from the member\'s phone and then asks how the call went, so never reply "helper" for this and never say you cannot call. You never see or say a phone number. "Schedule a call…" or a call at a set time is still {"helper": true}.',
     '- "Open / go to / take me to <page>": reply "final" at once with "open" and no groups. No tool call is needed.',
     '- If no tool can answer, reply {"helper": true}.',
     '',

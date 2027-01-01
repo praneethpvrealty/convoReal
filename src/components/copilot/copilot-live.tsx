@@ -18,6 +18,7 @@ import {
   MessagesSquare,
   Mic,
   MousePointer2,
+  Phone,
   Send,
   Share2,
   Square,
@@ -26,7 +27,12 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import {
+  LogCallPrompt,
+  type PendingDial,
+} from '@/components/contacts/log-call-prompt';
 import { LiveFollowUp } from '@/components/copilot/live-follow-up';
+import { createClient } from '@/lib/supabase/client';
 import { LivePeopleGroup } from '@/components/copilot/live-people-group';
 import { LiveShareTo } from '@/components/copilot/live-share-to';
 import { LiveVoiceWave } from '@/components/copilot/live-voice-wave';
@@ -73,6 +79,13 @@ import {
   liveHistoryText,
   readLiveCommandReply,
 } from '@/lib/copilot/live/command-card';
+import {
+  LIVE_CALL_FAILED,
+  LIVE_CALL_NO_NUMBER,
+  liveCallContactId,
+  liveCallLabel,
+  readLiveCallContact,
+} from '@/lib/copilot/live/call';
 import {
   LIVE_NOTE_FAILED,
   LIVE_NOTE_PATH,
@@ -205,6 +218,8 @@ export function CopilotLive() {
   const [saving, setSaving] = useState(false);
   const draftRef = useRef<string | null>(null);
   const queryClient = useQueryClient();
+  const [dial, setDial] = useState<PendingDial | null>(null);
+  const [calling, setCalling] = useState<string | null>(null);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
   const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
@@ -821,6 +836,36 @@ export function CopilotLive() {
       setSaving(false);
     }
   };
+  const callContact = async (contactId: string) => {
+    if (calling) return;
+    stopListening();
+    setError(null);
+    setCalling(contactId);
+    try {
+      const { data, error: readError } = await createClient()
+        .from('contacts')
+        .select('id, name, phone')
+        .eq('id', contactId)
+        .maybeSingle();
+      if (readError) throw new Error(readError.message);
+      const contact = readLiveCallContact(data);
+      if (!contact) {
+        setError(LIVE_CALL_NO_NUMBER);
+        return;
+      }
+      setDial({
+        contactId: contact.id,
+        name: contact.name,
+        phone: contact.phone,
+        dialedAt: new Date().toISOString(),
+      });
+      window.location.assign(`tel:${contact.phone}`);
+    } catch {
+      setError(LIVE_CALL_FAILED);
+    } finally {
+      setCalling(null);
+    }
+  };
   const saveNote = async () => {
     const note = result?.note;
     if (!result || !note || saving) return;
@@ -1127,39 +1172,62 @@ export function CopilotLive() {
                       />
                     ) : (
                       <div className="grid gap-1.5 sm:grid-cols-2">
-                        {group.items.map((item, itemIndex) => (
-                          <button
-                            key={itemIndex}
-                            type="button"
-                            disabled={
-                              !item.navigateTo && !(result.pick && item.ref)
-                            }
-                            onClick={() => {
-                              if (result.pick && item.ref) {
-                                runTurn(result.pick.task, false, item.ref);
-                                return;
-                              }
-                              if (!item.navigateTo) return;
-                              setShown(null);
-                              router.push(item.navigateTo);
-                            }}
-                            className="hover:border-primary/50 group flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-left disabled:cursor-default"
-                          >
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-semibold text-white">
-                                {item.label}
-                              </span>
-                              {item.subtitle && (
-                                <span className="line-clamp-2 text-xs text-slate-400">
-                                  {item.subtitle}
+                        {group.items.map((item, itemIndex) => {
+                          const callId = liveCallContactId(result, item);
+                          return (
+                            <div
+                              key={itemIndex}
+                              className="flex min-w-0 items-stretch gap-1.5"
+                            >
+                              <button
+                                type="button"
+                                disabled={
+                                  !item.navigateTo && !(result.pick && item.ref)
+                                }
+                                onClick={() => {
+                                  if (result.pick && item.ref) {
+                                    runTurn(result.pick.task, false, item.ref);
+                                    return;
+                                  }
+                                  if (!item.navigateTo) return;
+                                  setShown(null);
+                                  router.push(item.navigateTo);
+                                }}
+                                className="hover:border-primary/50 group flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-left disabled:cursor-default"
+                              >
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-semibold text-white">
+                                    {item.label}
+                                  </span>
+                                  {item.subtitle && (
+                                    <span className="line-clamp-2 text-xs text-slate-400">
+                                      {item.subtitle}
+                                    </span>
+                                  )}
                                 </span>
+                                {item.navigateTo && (
+                                  <ChevronRight className="group-hover:text-primary h-4 w-4 shrink-0 text-slate-600" />
+                                )}
+                              </button>
+                              {callId && (
+                                <button
+                                  type="button"
+                                  onClick={() => void callContact(callId)}
+                                  disabled={calling !== null}
+                                  aria-label={liveCallLabel(item)}
+                                  title={liveCallLabel(item)}
+                                  className="hover:border-primary/50 hover:text-primary flex w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/60 text-slate-300 disabled:opacity-60"
+                                >
+                                  {calling === callId ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <Phone className="h-4 w-4" />
+                                  )}
+                                </button>
                               )}
-                            </span>
-                            {item.navigateTo && (
-                              <ChevronRight className="group-hover:text-primary h-4 w-4 shrink-0 text-slate-600" />
-                            )}
-                          </button>
-                        ))}
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                     {group.total != null &&
@@ -1552,6 +1620,17 @@ export function CopilotLive() {
           </div>
         </div>
       </div>
+      <LogCallPrompt
+        dial={dial}
+        onOpenChange={(next) => {
+          if (!next) setDial(null);
+        }}
+        onLogged={(contactId) => {
+          void queryClient.invalidateQueries({
+            queryKey: ['contact', contactId],
+          });
+        }}
+      />
     </>
   );
 }

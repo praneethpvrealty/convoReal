@@ -39,6 +39,12 @@ than a written entry. Newest first.
   number and joins your answer to the request, instead of asking for it all
   in one sentence. Several drafts at once and a question of which record still open the
   Helper chat.
+- **Call straight from a Helper Live list.** Every contact on a Live result
+  card now has a Call button, on web and mobile. Ask "who should I call
+  today" or "call Anand Rao", tap Call, and ConvoReal dials and then asks how
+  the call went, exactly as from the contact's own page, so the outcome is
+  logged. Live itself still never reads or speaks a phone number: the number
+  is read only when you tap.
 - **Helper Live understands a part of the city.** "Show commercial properties
   in North Bangalore", "which buyers are looking in East Bengaluru" or "office
   space on ORR" used to match only records that contained those exact words,

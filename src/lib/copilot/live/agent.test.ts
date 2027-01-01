@@ -22,7 +22,7 @@ import {
   liveCommandCard,
   liveHistoryText,
 } from './command-card';
-import { liveEntity } from './catalog';
+import { LIVE_ENTITIES, liveEntity } from './catalog';
 import { LIVE_INVOICE_WHO, type LiveInvoicePlan } from './invoice';
 import { SCHEDULE_TIME_ASK, SCHEDULE_TIME_REPLY } from '../commands';
 import {
@@ -680,6 +680,20 @@ describe('Helper Live agent', () => {
     await runLiveTurn(input);
     const result = events.find((event) => event.type === 'result');
     expect(result?.type === 'result' && result.result.groups[0].total).toBe(40);
+  });
+
+  it('[CPL-061] tells the model a request to call someone is answered with their row', () => {
+    const prompt = buildLiveSystemPrompt({
+      pathname: '/contacts',
+      languageName: 'English',
+      now: new Date('2027-01-01T06:00:00Z'),
+    });
+    expect(prompt).toContain('"Call / phone / ring <person>"');
+    expect(prompt).toContain('has a Call button that dials');
+    expect(prompt).toContain('You never see or say a phone number.');
+    for (const entity of LIVE_ENTITIES) {
+      expect(entity.select).not.toMatch(/phone/i);
+    }
   });
 
   it('[CPL-060] tells the model a part of the city was searched by its localities', async () => {

@@ -42,8 +42,10 @@ interface DialOptions {
  *
  * Render `<AppDialog {...callLogProps} />` alongside the caller's own
  * dialog, if it has one — only one is ever visible at a time.
+ * `onNavigate` runs just before the flow leaves for the new-event screen,
+ * for a host that is drawn over the screens and has to get out of the way.
  */
-export function useCallLog() {
+export function useCallLog({ onNavigate }: { onNavigate?: () => void } = {}) {
   const { show, close, dialogProps } = useAppDialog();
   const [connected, setConnected] = useState<{
     contact: DialedContact;
@@ -102,6 +104,7 @@ export function useCallLog() {
   }
 
   function openEvent(contact: DialedContact, eventType: string, title: string) {
+    onNavigate?.();
     router.push({
       pathname: '/(app)/appointment-new',
       params: {

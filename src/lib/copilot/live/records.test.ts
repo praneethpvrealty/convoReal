@@ -237,7 +237,7 @@ describe('Helper Live records', () => {
     expect(south.zones).toEqual([
       'South Bengaluru without South-East Bengaluru',
     ]);
-    expect(south.rest).toBe('buyers in but');
+    expect(south.rest).toBe('buyers in');
     expect(south.places).toEqual(
       expect.arrayContaining(['|jaya|', 'southwest bengaluru||'])
     );

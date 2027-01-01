@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import type { ComponentType, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -31,7 +37,10 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => undefined },
 }));
-vi.mock('@/components/app-dialog', () => ({ showAppDialog: vi.fn() }));
+vi.mock('@/components/app-dialog', () => ({
+  AppDialog: () => null,
+  showAppDialog: vi.fn(),
+}));
 vi.mock('@/components/contact-picker-sheet', () => ({
   ContactPickerSheet: () => null,
 }));
@@ -53,6 +62,15 @@ vi.mock('@/lib/copilot', () => ({
 }));
 const confirmLiveCommand = vi.fn();
 const saveLiveNote = vi.fn();
+const readLiveCallNumber = vi.fn();
+const startCall = vi.fn();
+const callLog: { onNavigate?: () => void } = {};
+vi.mock('@/lib/use-call-log', () => ({
+  useCallLog: (hooks: { onNavigate?: () => void } = {}) => {
+    callLog.onNavigate = hooks.onNavigate;
+    return { startCall, callLogProps: { visible: false } };
+  },
+}));
 const invalidateQueries = vi.fn(async () => undefined);
 vi.mock('@/lib/query', () => ({ queryClient: { invalidateQueries } }));
 vi.mock('@/lib/copilot-live-transport', () => ({
@@ -62,6 +80,7 @@ vi.mock('@/lib/copilot-live-transport', () => ({
   recordLiveShare: vi.fn(),
   runCopilotLiveTurn: vi.fn(),
   saveLiveNote: (...args: unknown[]) => saveLiveNote(...args),
+  readLiveCallNumber: (...args: unknown[]) => readLiveCallNumber(...args),
 }));
 vi.mock('@/lib/copilot-speech', () => ({
   readLiveMuted: async () => true,
@@ -274,5 +293,73 @@ describe('[CPL-059] a note drafted on the mobile Helper Live card', () => {
     ).toBeTruthy();
     expect(edits).toEqual([]);
     expect(screen.getByText('Save note')).toBeTruthy();
+  });
+});
+
+describe('[CPL-061] calling from a row on the mobile Helper Live card', () => {
+  const callCard = {
+    task: 'Who should I call today',
+    result: {
+      title: '1 buyer and 1 listing',
+      groups: [
+        {
+          items: [
+            {
+              label: 'Anand Rao',
+              subtitle: 'Buyer',
+              navigateTo: '/contacts?contactId=c1',
+              ref: { entity: 'contacts', id: 'c1' },
+            },
+            {
+              label: 'Corner site',
+              navigateTo: '/inventory?propertyId=p1',
+              ref: { entity: 'properties', id: 'p1' },
+            },
+          ],
+        },
+      ],
+      notes: [],
+    },
+  };
+
+  it('reads the number when Call is tapped and starts the app’s own call flow', async () => {
+    readLiveCallNumber.mockResolvedValue({
+      id: 'c1',
+      name: 'Anand Rao',
+      phone: '+919845012345',
+    });
+    await openLive([callCard]);
+    fireEvent.click(screen.getByLabelText('Show earlier results'));
+    const call = await screen.findByLabelText('Call Anand Rao');
+    expect(screen.queryByLabelText('Call Corner site')).toBeNull();
+    expect(readLiveCallNumber).not.toHaveBeenCalled();
+
+    fireEvent.click(call);
+    await vi.waitFor(() =>
+      expect(startCall).toHaveBeenCalledWith({
+        id: 'c1',
+        name: 'Anand Rao',
+        phone: '+919845012345',
+      })
+    );
+    expect(readLiveCallNumber).toHaveBeenCalledWith('c1');
+
+    act(() => callLog.onNavigate?.());
+    expect(screen.queryByLabelText('Call Anand Rao')).toBeNull();
+  });
+
+  it('says so when the contact has no number, and dials nothing', async () => {
+    startCall.mockClear();
+    readLiveCallNumber.mockResolvedValue({
+      error: 'No phone number is saved for this contact.',
+    });
+    await openLive([callCard]);
+    await screen.findByText(/Microphone access is off/);
+    fireEvent.click(screen.getByLabelText('Show earlier results'));
+    fireEvent.click(await screen.findByLabelText('Call Anand Rao'));
+    expect(
+      await screen.findByText('No phone number is saved for this contact.')
+    ).toBeTruthy();
+    expect(startCall).not.toHaveBeenCalled();
   });
 });

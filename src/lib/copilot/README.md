@@ -115,6 +115,12 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   which also searches tags, notes, areas and requirement profiles. A new
   feature joins Live by adding one catalogue entry and one branch in that
   function.
+- **Call from a row (CPL-061).** `call.ts` decides which rows get a Call
+  button (a contact row that is not a choice or a ticked person). The client
+  reads `id, name, phone` for that one contact on the tap and hands it to the
+  app's existing call flow (`LogCallPrompt` on web, `useCallLog` on mobile).
+  The catalogue still selects no phone number, and the model is told to
+  answer "call <person>" with the person's row.
 - **A part of the city (CPL-060).** When the words for contacts or listings
   name a Bengaluru zone ("North Bangalore", "ORR"), `liveSearchZones` takes it
   out of the text and `copilot_live_area_search` narrows the records by the
