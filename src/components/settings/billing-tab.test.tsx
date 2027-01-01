@@ -101,6 +101,22 @@ describe('[BIL-001] billing tab after a checkout', () => {
   });
 });
 
+describe('[BIL-014] the price on the Upgrade button', () => {
+  it.each([
+    ['Monthly', '₹2,499'],
+    ['Annual', '₹24,990'],
+  ])('says GST is added to the %s price', async (cycle, price) => {
+    renderTab();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(cycle) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Upgrade to Team' }));
+    expect(
+      await screen.findByRole('button', {
+        name: `Upgrade — ${price} + 18% GST`,
+      })
+    ).toBeTruthy();
+  });
+});
+
 describe('[BIL-005] billing tab with a change scheduled', () => {
   const scheduled = (pending_plan: string) => ({
     pending_plan,

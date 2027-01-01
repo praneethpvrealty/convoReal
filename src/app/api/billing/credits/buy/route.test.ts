@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   role: 'agent',
   billing: { currency: 'INR', gateway: 'razorpay' },
   startStripe: vi.fn(),
+  startRazorpay: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/account', () => ({
@@ -53,12 +54,7 @@ vi.mock('@/lib/credits/grant', () => ({
   }),
 }));
 vi.mock('@/lib/marketplace/razorpay', () => ({
-  createRazorpayOrder: async () => ({
-    id: 'order_1',
-    amount: 49900,
-    currency: 'INR',
-    keyId: 'rzp_test',
-  }),
+  createRazorpayOrder: state.startRazorpay,
 }));
 
 const { POST } = await import('./route');
@@ -83,6 +79,14 @@ beforeEach(() => {
     sessionId: 'cs_1',
     checkoutUrl: 'https://checkout.stripe.test/cs_1',
   });
+  state.startRazorpay
+    .mockReset()
+    .mockImplementation(async ({ amountCents, currency }) => ({
+      id: 'order_1',
+      amount: amountCents,
+      currency,
+      keyId: 'rzp_test',
+    }));
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 
@@ -145,6 +149,36 @@ describe('[BIL-010] starting a credit top-up', () => {
       expect(body).not.toHaveProperty('checkoutUrl');
       expect(state.startStripe).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('[BIL-014] the GST on a credit top-up', () => {
+  it('is added to a rupee price, charged and saved', async () => {
+    const res = await buy();
+
+    expect(state.startRazorpay).toHaveBeenCalledWith(
+      expect.objectContaining({ amountCents: 58_882, currency: 'INR' })
+    );
+    expect(await res.json()).toMatchObject({ amount: 58_882, currency: 'INR' });
+    expect(state.store.razorpay_orders).toEqual([
+      expect.objectContaining({
+        amount: 58_882,
+        taxable_amount: 49_900,
+        gst_rate: 18,
+        gst_amount: 8_982,
+      }),
+    ]);
+  });
+
+  it('is not added to a price in another currency', async () => {
+    state.billing = { currency: 'USD', gateway: 'stripe' };
+    vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test');
+    vi.stubEnv('STRIPE_WEBHOOK_SECRET', 'whsec_test');
+    await buy();
+
+    expect(state.startStripe).toHaveBeenCalledWith(
+      expect.objectContaining({ amountMinor: 49_900, currency: 'usd' })
+    );
   });
 });
 

@@ -117,7 +117,7 @@ describe('[BIL-009] refunds in Admin → Billing', () => {
   it('takes refunds off the revenue', async () => {
     open();
     expect(await screen.findByText('₹1,799')).toBeTruthy();
-    expect(screen.getByText('After ₹500 refunded')).toBeTruthy();
+    expect(screen.getByText('After ₹500 refunded, incl. any GST')).toBeTruthy();
     expect(revenueChart().categories).toEqual([
       'Subscriptions',
       'Top-ups',

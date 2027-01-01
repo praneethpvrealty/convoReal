@@ -44,6 +44,7 @@ import {
   isUpgrade,
   isDowngrade,
 } from '@/lib/billing/plan-config';
+import { GST_PERCENT } from '@/lib/billing/gst';
 import { isRazorpaySubscriptionId } from '@/lib/billing/subscription-id';
 import type { Plan, BillingCycle } from '@/lib/billing/types';
 import { REFUND_GUARANTEE_BLURB } from '@/config/refund-policy';
@@ -184,7 +185,7 @@ function PlanCard({
                 <span className="text-muted-foreground text-xs">/mo</span>
               </div>
               <div className="text-muted-foreground mt-0.5 text-[10px]">
-                + 18% GST
+                + {GST_PERCENT}% GST
               </div>
               {cycle === 'annual' && (
                 <div className="text-xs font-medium text-emerald-600">
@@ -761,7 +762,7 @@ export function BillingTab() {
                         : cycle === 'quarterly'
                           ? (selectedConfig?.quarterlyPrice ?? 0)
                           : (selectedConfig?.monthlyPrice ?? 0)
-                    )}`
+                    )} + ${GST_PERCENT}% GST`
                   : 'Confirm change'}
             </Button>
           </DialogFooter>

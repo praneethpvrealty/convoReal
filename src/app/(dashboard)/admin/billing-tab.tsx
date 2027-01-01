@@ -132,8 +132,8 @@ export default function BillingTab() {
       title: 'Revenue This Month',
       value: formatInrPlain(revenueThisMonth),
       sub: refundedThisMonth
-        ? `After ${formatInrPlain(refundedThisMonth)} refunded`
-        : 'Subscriptions + credit top-ups',
+        ? `After ${formatInrPlain(refundedThisMonth)} refunded, incl. any GST`
+        : 'Subscriptions + credit top-ups, incl. any GST',
       icon: Banknote,
     },
   ];

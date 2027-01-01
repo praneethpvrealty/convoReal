@@ -667,7 +667,7 @@ are written only by the service role.
   writes `refund` rows with a negative amount to `credit_transactions`.
   `admin_payment_refunds(months)` feeds Admin → Billing. Service role only.
 
-### Group O: Credit top-up orders (migrations 103, 20261228132040)
+### Group O: Credit top-up orders (migrations 103, 20261228132040, 20270101140501)
 
 - `razorpay_orders`: one row per Razorpay credit top-up, saved before the buyer
   can pay: `account_id`, the unique `order_id`, `package_key`, `amount` in
@@ -677,7 +677,10 @@ are written only by the service role.
   is in `billing_payments` for this workspace and order, with the details
   reported. An order whose credits were added but whose payment was not saved, or
   is saved with different details, is still open. Members can read their workspace's
-  rows; only the server writes them.
+  rows; only the server writes them. `amount` is what the customer pays;
+  `taxable_amount` (the listed price), `gst_rate` and `gst_amount` say how it is
+  made up, and a check keeps them adding up to it. All three are NULL on orders
+  made before GST was added to rupee packs, and nothing fills them in.
 
 ### Group P: Payments received (migration 20261230182500)
 

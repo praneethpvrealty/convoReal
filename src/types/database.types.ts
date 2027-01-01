@@ -11321,11 +11321,14 @@ export type Database = {
           amount: number;
           created_at: string;
           currency: string;
+          gst_amount: number | null;
+          gst_rate: number | null;
           id: string;
           order_id: string;
           package_key: string;
           payment_id: string | null;
           status: string;
+          taxable_amount: number | null;
           updated_at: string;
         };
         Insert: {
@@ -11333,11 +11336,14 @@ export type Database = {
           amount: number;
           created_at?: string;
           currency?: string;
+          gst_amount?: number | null;
+          gst_rate?: number | null;
           id?: string;
           order_id: string;
           package_key: string;
           payment_id?: string | null;
           status?: string;
+          taxable_amount?: number | null;
           updated_at?: string;
         };
         Update: {
@@ -11345,11 +11351,14 @@ export type Database = {
           amount?: number;
           created_at?: string;
           currency?: string;
+          gst_amount?: number | null;
+          gst_rate?: number | null;
           id?: string;
           order_id?: string;
           package_key?: string;
           payment_id?: string | null;
           status?: string;
+          taxable_amount?: number | null;
           updated_at?: string;
         };
         Relationships: [
