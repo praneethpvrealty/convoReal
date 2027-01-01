@@ -7,12 +7,20 @@
 -- Indiranagar, "Electronics City Phase 1" is Electronic City), so the
 -- two disagreed about the same listing.
 --
--- This form only narrows. Each place is given as the engine's own
--- stems ("indira", "electronic"), and a row is kept when every stem
--- of one place appears in its locality text. That is always at least
--- what the engine accepts. The row's locality text comes back in
--- `matched`, and the app confirms each row with the engine's rule
+-- This form only narrows. Each place is given as "label|stems": the
+-- locality's name and the engine's own stems for it ("indiranagar|
+-- indira", "electronic city|electronic"). A row is kept when its
+-- locality text holds the name, or holds every stem at the start of a
+-- word, which are the engine's two ways to accept it and nothing
+-- looser: a short stem such as "rt" (RT Nagar) must not pass every
+-- "apartment", or false rows would fill the list before it is cut.
+-- The row's locality text comes back in `matched`, and the app
+-- confirms each row with the engine's rule
 -- (src/lib/copilot/live/records.ts), so there is one rule.
+--
+-- A contact's locality text is the areas they want: their own areas
+-- and the areas of each active requirement. An area they ruled out
+-- is not among them.
 --
 -- The other words asked for are now looked for in the same fields as
 -- copilot_live_text_search, which the first form left some of out
@@ -43,15 +51,19 @@ SECURITY INVOKER
 SET search_path = public
 AS $$
   WITH places AS (
-    SELECT ARRAY(
-      SELECT DISTINCT n.name
-      FROM UNNEST(COALESCE(p_places, '{}'::TEXT[])) AS p
-      CROSS JOIN LATERAL (
-        SELECT BTRIM(REGEXP_REPLACE(LOWER(p), '[^a-z0-9]+', ' ', 'g')) AS name
-      ) AS n
-      WHERE LENGTH(n.name) >= 2
-      LIMIT 200
-    ) AS names
+    SELECT DISTINCT n.label, n.stems
+    FROM UNNEST(COALESCE(p_places, '{}'::TEXT[])) AS p
+    CROSS JOIN LATERAL (
+      SELECT
+        BTRIM(LOWER(SPLIT_PART(p, '|', 1))) AS label,
+        ARRAY(
+          SELECT s
+          FROM REGEXP_SPLIT_TO_TABLE(LOWER(SPLIT_PART(p, '|', 2)), '[^a-z0-9]+') AS s
+          WHERE s <> ''
+        ) AS stems
+    ) AS n
+    WHERE LENGTH(n.label) >= 2 OR CARDINALITY(n.stems) > 0
+    LIMIT 200
   ),
   terms AS (
     SELECT ARRAY(
@@ -67,10 +79,18 @@ AS $$
       c.updated_at AS at,
       COALESCE(c.areas_of_interest, '{}'::TEXT[])
         || COALESCE(c.pref_areas, '{}'::TEXT[])
-        || ARRAY[
-          COALESCE(c.requirements, ''),
-          LEFT(COALESCE(c.requirement_profiles::TEXT, ''), 4000)
-        ] AS texts,
+        || COALESCE((
+          SELECT ARRAY_AGG(area.name)
+          FROM JSONB_ARRAY_ELEMENTS(
+            CASE WHEN JSONB_TYPEOF(c.requirement_profiles) = 'array'
+              THEN c.requirement_profiles ELSE '[]'::JSONB END
+          ) AS profile(body)
+          CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS_TEXT(
+            CASE WHEN JSONB_TYPEOF(profile.body -> 'areas') = 'array'
+              THEN profile.body -> 'areas' ELSE '[]'::JSONB END
+          ) AS area(name)
+          WHERE COALESCE(profile.body ->> 'active', 'true') <> 'false'
+        ), '{}'::TEXT[]) AS texts,
       CONCAT_WS(' ',
         c.name, c.second_name, c.name_tag, c.company,
         c.classification, c.lead_temp, c.source,
@@ -123,10 +143,11 @@ AS $$
       SELECT LOWER(ARRAY_TO_STRING(h.texts, ' | ')) AS area
     ) AS a
     WHERE EXISTS (
-        SELECT 1 FROM UNNEST((SELECT names FROM places)) AS n
-        WHERE NOT EXISTS (
-          SELECT 1 FROM UNNEST(STRING_TO_ARRAY(n, ' ')) AS stem
-          WHERE POSITION(stem IN a.area) = 0))
+        SELECT 1 FROM places n
+        WHERE (LENGTH(n.label) >= 2 AND POSITION(n.label IN a.area) > 0)
+          OR (CARDINALITY(n.stems) > 0 AND NOT EXISTS (
+            SELECT 1 FROM UNNEST(n.stems) AS stem
+            WHERE a.area !~ ('\m' || stem))))
       AND NOT EXISTS (
         SELECT 1 FROM UNNEST((SELECT words FROM terms)) AS w
         WHERE POSITION(w IN LOWER(COALESCE(h.everything, ''))) = 0)
@@ -138,7 +159,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.copilot_live_area_search(UUID, TEXT, TEXT[], TEXT[], INT) IS
-  'Helper live mode: the contacts or listings whose locality text holds every stem of any given place and that hold every other given word, with that locality text in matched for the app to confirm by the matching engine''s rule. SECURITY INVOKER, so the caller''s RLS policies decide what is read.';
+  'Helper live mode: the contacts or listings whose locality text holds the name of any given place, or every stem of it at the start of a word, and that hold every other given word, with that locality text in matched for the app to confirm by the matching engine''s rule. Places are given as label|stems. SECURITY INVOKER, so the caller''s RLS policies decide what is read.';
 
 REVOKE ALL ON FUNCTION public.copilot_live_area_search(UUID, TEXT, TEXT[], TEXT[], INT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.copilot_live_area_search(UUID, TEXT, TEXT[], TEXT[], INT) TO authenticated;

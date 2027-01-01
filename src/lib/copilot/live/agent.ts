@@ -702,7 +702,9 @@ async function runCall(
             ? `no listing is saved with the number ${found.missingUnit}`
             : '',
           found.zones?.length
-            ? `${found.zones.join(' and ')} was searched by every locality it covers, so this is the whole answer for that part of the city: do not search it again by other words`
+            ? found.partial
+              ? `${found.zones.join(' and ')} was searched by the localities it covers, but more rows were found than could be checked, so this is not the whole answer for that part of the city: say so`
+              : `${found.zones.join(' and ')} was searched by every locality it covers, so this is the whole answer for that part of the city: do not search it again by other words`
             : '',
         ]
           .filter(Boolean)

@@ -73,7 +73,8 @@ export interface LiveSearchZones {
   zones: BengaluruZone[];
   /** The zone as the member said it, for a row that names the part itself. */
   said: string[];
-  /** Each locality as the matching engine's stems, to narrow the read. */
+  /** Each locality as "name|stems", the matching engine's two ways to read
+   *  it, to narrow the read. What was said has stems only. */
   places: string[];
   rest: string;
 }
@@ -111,11 +112,12 @@ export function liveSearchZones(
     places: [
       ...new Set([
         ...localities.map(
-          (locality) => localityStems(locality).join(' ') || plain(locality)
+          (locality) =>
+            `${locality.trim().toLowerCase()}|${localityStems(locality).join(' ')}`
         ),
-        ...said,
+        ...said.map((phrase) => `|${phrase}`),
       ]),
-    ].filter(Boolean),
+    ],
     rest,
   };
 }
@@ -123,7 +125,7 @@ export function liveSearchZones(
 /** Whether a row the area search returned is inside the part of the city,
  *  by the matching engine's own reading of a locality. `texts` is the row's
  *  locality text: a listing's five locality fields in the engine's order, or
- *  every area and requirement a contact holds. */
+ *  every area a contact wants. */
 export function liveZoneRowMatches(
   entityKey: string,
   zoned: Pick<LiveSearchZones, 'zones' | 'said'>,
@@ -391,7 +393,7 @@ async function readRecords(
         records: [],
         total: 0,
         ignored: [],
-        partial: false,
+        partial: areaCut,
         ...(zoned ? { zones: zoned.zones } : {}),
       };
     }

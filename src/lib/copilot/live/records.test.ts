@@ -138,15 +138,15 @@ describe('Helper Live records', () => {
     });
     expect(args.p_places).toEqual(
       expect.arrayContaining([
-        'hebbal',
-        'yelahanka',
-        'hennur',
-        'kalyan',
-        'north bangalore',
-        'north bengaluru',
+        'hebbal|hebbal',
+        'yelahanka|yelahanka',
+        'rt nagar|rt',
+        'kalyan nagar|kalyan',
+        '|north bangalore',
+        '|north bengaluru',
       ])
     );
-    expect(args.p_places).not.toContain('whitefield');
+    expect(args.p_places.join(' ')).not.toContain('whitefield');
     expect(fake.calls).toContainEqual(['eq', 'account_id', 'acct-1']);
     expect(fake.calls).toContainEqual(['in', 'id', ['p1', 'p3', 'p4']]);
     expect(result.zones).toEqual(['North Bengaluru']);
@@ -223,6 +223,23 @@ describe('Helper Live records', () => {
     );
     if ('error' in result) throw new Error(result.error);
     expect(result.partial).toBe(true);
+
+    const none = fakeSupabase([]);
+    none.rpc.mockResolvedValueOnce({
+      data: [{ id: 'p9', matched: ['', 'Whitefield', '', '', ''], total: 900 }],
+      error: null,
+    } as never);
+    expect(
+      await findLiveRecords(
+        { supabase: none.client, accountId: 'acct-1' },
+        { entity: 'properties', text: 'north bangalore' }
+      )
+    ).toMatchObject({
+      records: [],
+      total: 0,
+      partial: true,
+      zones: ['North Bengaluru'],
+    });
   });
 
   it('[CPL-060] says which part was searched when nothing is there, and leaves other searches as they were', async () => {
@@ -248,7 +265,10 @@ describe('Helper Live records', () => {
       expect.objectContaining({ p_terms: ['buyers'] })
     );
     expect(
-      liveSearchZones('contacts', 'East Bengaluru, not South Bangalore')!.places
+      liveSearchZones(
+        'contacts',
+        'East Bengaluru, not South Bangalore'
+      )!.places.join(' ')
     ).not.toContain('jayanagar');
 
     expect(liveSearchZones('properties', 'Whitefield')).toBeNull();
@@ -295,7 +315,6 @@ describe('Helper Live records', () => {
     );
     expect(latest).toContain("ARRAY_TO_STRING(c.areas_of_interest, ' '),");
     expect(latest).toContain('FROM contact_notes n');
-    expect(latest).toContain("FROM UNNEST(STRING_TO_ARRAY(n, ' ')) AS stem");
   });
 
   it('[CPL-020] refuses a record kind outside the catalogue and caps the list at 25', async () => {
