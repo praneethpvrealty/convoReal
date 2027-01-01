@@ -8,11 +8,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * ever touching properties.
  */
 
-const { sweepExpiredLookups } = vi.hoisted(() => ({
+const { sweepExpiredLookups, sweepExpiredPaymentRecords } = vi.hoisted(() => ({
   sweepExpiredLookups: vi.fn(async () => 0),
+  sweepExpiredPaymentRecords: vi.fn(async () => 0),
 }));
 
 vi.mock('@/lib/maps/lookup-cache', () => ({ sweepExpiredLookups }));
+vi.mock('@/lib/billing/deleted-workspace-payments', () => ({
+  sweepExpiredPaymentRecords,
+}));
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
@@ -32,6 +36,7 @@ const url = 'http://localhost/api/cron/cleanup-images';
 
 beforeEach(async () => {
   sweepExpiredLookups.mockClear();
+  sweepExpiredPaymentRecords.mockClear();
   delete process.env.AUTOMATION_CRON_SECRET;
   delete process.env.CRON_SECRET;
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
@@ -98,10 +103,21 @@ describe('cleanup-images disabled short-circuit', () => {
     expect(sweepExpiredLookups).toHaveBeenCalledTimes(1);
   });
 
+  it('[BIL-011] erases expired payment records daily, even when the other sweep fails', async () => {
+    process.env.AUTOMATION_CRON_SECRET = 'sekret';
+    sweepExpiredLookups.mockRejectedValueOnce(new Error('down'));
+    const res = await GET(
+      new Request(url, { headers: { 'x-cron-secret': 'sekret' } })
+    );
+    expect(res.status).toBe(200);
+    expect(sweepExpiredPaymentRecords).toHaveBeenCalledTimes(1);
+  });
+
   it('never sweeps for an unauthorised caller', async () => {
     process.env.AUTOMATION_CRON_SECRET = 'sekret';
     await GET(new Request(url, { headers: { 'x-cron-secret': 'wrong6' } }));
     expect(sweepExpiredLookups).not.toHaveBeenCalled();
+    expect(sweepExpiredPaymentRecords).not.toHaveBeenCalled();
   });
 
   it("accepts Vercel Cron's Authorization: Bearer against CRON_SECRET", async () => {

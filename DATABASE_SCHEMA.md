@@ -694,8 +694,42 @@ are written only by the service role.
   order then finishes the order. Payments made before this
   migration have no row. Admin → Billing does not read it: revenue
   still comes from `subscription_events` and `razorpay_orders`. `/privacy` says
-  what a row holds, so change it with this table. RLS on, no policies: service
-  role only.
+  what a row holds, so change it with this table. A shorter copy outlives the
+  workspace (Group Q). RLS on, no policies: service role only.
+
+### Group Q: Payment records after a workspace is deleted (migration 20270101100000)
+
+- `deleted_workspace_payments`: what a deleted workspace had paid
+  ConvoReal, one row per payment and per processed refund (`entry` says
+  which): `account_id`, `kind`, `product`, `amount_minor`, `currency`,
+  `gateway`, `gateway_payment_ref`, `gateway_order_ref`, `gateway_refund_ref`,
+  `paid_at` (for a refund, when it was made) and `deleted_at`. A BEFORE DELETE
+  trigger on `accounts` writes it, from `billing_payments` and
+  `payment_refunds`, and from `subscription_events`, `credit_transactions`,
+  `razorpay_orders` and `account_marketplace_items` for a payment
+  `billing_payments` does not hold; one found in both gives one row.
+  `account_id` is **not a foreign key**, so the row outlives the workspace.
+  `amount_minor` is NULL where neither the gateway nor the app stored the
+  amount (older Stripe top-ups, marketplace purchases and some plan payments).
+  `retain_until` is generated: 31 March, seven years after the
+  financial year of `paid_at`; nothing is erased while the
+  migration's own hold over every row stands. RLS on with no policies; the service role can
+  only read. The row holds no name but is not anonymous: its references match
+  the gateway's records, and `account_id` matches `account_lifecycle_log`, the
+  separate admin log that has an entry for every deletion by an owner or a
+  platform admin and no erasure date; it keeps the workspace name, and the
+  members' emails when a platform admin deleted it. `/privacy` describes both,
+  so change it with them. The period is provisional and the rows are not a
+  substitute for invoices or books: see
+  `docs/deleted-workspace-payment-retention.md`.
+- `deleted_workspace_payment_holds`: keeps matching rows past `retain_until`,
+  for an audit, appeal, investigation or claim. Blank `account_id`,
+  `paid_from` or `paid_to` match everything, and a blank `keep_until` has no
+  end. The service role can add a hold and change `keep_until`, never delete
+  one.
+- `erase_expired_deleted_workspace_payments()` is the only way a payment row is
+  erased: past `retain_until` in India and under no hold. The daily
+  `cleanup-images` cron calls it.
 
 ---
 

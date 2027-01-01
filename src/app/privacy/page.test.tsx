@@ -1,9 +1,13 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import {
+  ACCOUNT_BUCKETS,
+  USER_BUCKETS,
+} from '@/lib/storage/stored-file-deletion';
 import PrivacyPage from './page';
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
@@ -14,9 +18,120 @@ const section = html.slice(
   html.lastIndexOf('</section>')
 );
 
+function bucketsByVisibility() {
+  const buckets = new Map<string, boolean>();
+  const dir = join(process.cwd(), 'supabase/migrations');
+  for (const file of readdirSync(dir).sort()) {
+    const sql = readFileSync(join(dir, file), 'utf8');
+    for (const [, id, visible] of sql.matchAll(
+      /INSERT INTO storage\.buckets[^;]*?VALUES\s*\(\s*'([a-z-]+)',\s*'[a-z-]+',\s*(true|false)/gi
+    )) {
+      buckets.set(id, visible.toLowerCase() === 'true');
+    }
+  }
+  const named = (visible: boolean) =>
+    [...buckets].filter(([, v]) => v === visible).map(([id]) => id);
+  return { open: named(true).sort(), closed: named(false).sort() };
+}
+
+describe('[ACC-042] what the privacy page says a deletion leaves behind', () => {
+  it.each([
+    'the records of its contacts, properties, conversations and deals are deleted with you',
+    'the workspace and its data stay with that organisation',
+    'The contact and property records each agency holds stay with that agency',
+    'are deleted soon afterwards by a job that runs every 15 minutes',
+    'If another workspace still shows a listing photo or video, it keeps its own copy',
+    'stays while a flow, a marketplace item or a chat still uses it',
+    'may still be stored, some of them open to anyone who has the link, and have no set erasure date yet',
+    'We delete them with the workspace and cannot restore them',
+    'save your own copies before you delete it',
+    'its members&#x27; logins are deleted too, except a login that is also used for the owner or buyer portal or for another workspace',
+    'Your login is deleted at once, unless you delete from the owner portal and also use that login for a workspace or as a buyer',
+    'if you also use the owner or buyer portal with that login, your portal account is deleted too',
+  ])('says: %s', (phrase) => {
+    expect(section).toContain(phrase);
+  });
+
+  it('discloses what a kept beta invitation holds', () => {
+    const invitations = section.slice(section.indexOf('id="invitations"'));
+    expect(invitations).toContain('invitations it sent and the one it was');
+    expect(invitations).toContain('phone number and email address');
+    expect(invitations).toContain('it has no set erasure date');
+  });
+
+  it('matches the job that deletes stored files, and what it leaves', () => {
+    const { crons } = JSON.parse(read('vercel.json')) as {
+      crons: { path: string; schedule: string }[];
+    };
+    expect(
+      crons.find((c) => c.path === '/api/cron/storage-deletions')?.schedule
+    ).toBe('11,26,41,56 * * * *');
+    const code = read('src/lib/storage/stored-file-deletion.ts');
+    expect(code).toContain(
+      "const SHARED_BUCKETS = ['property-images', 'property-videos'];"
+    );
+    expect(code).toContain("rpc('flow_media_in_use'");
+    const covered = [...ACCOUNT_BUCKETS, ...USER_BUCKETS];
+    const { open, closed } = bucketsByVisibility();
+    expect([...open, ...closed].filter((b) => !covered.includes(b))).toEqual([
+      'guidance-value-sources',
+    ]);
+  });
+
+  it('matches the owner portal route, which keeps a login used elsewhere', () => {
+    expect(read('src/app/api/den/account/route.ts')).toMatch(
+      /loginIsUsedFor\(db, ctx\.userId, \[\s+'profiles',\s+'accounts',\s+'buyer_users',\s+\]\)/
+    );
+  });
+
+  it('matches the admin route, which keeps a login used elsewhere', () => {
+    expect(read('src/app/api/admin/organizations/[id]/route.ts')).toMatch(
+      /loginIsUsedFor\(supabaseAdmin\(\), member\.user_id, \[\s+'profiles',\s+'accounts',\s+'den_users',\s+'buyer_users',\s+\]\)/
+    );
+  });
+
+  it('matches which storage buckets are open to anyone with a link', () => {
+    expect(bucketsByVisibility()).toEqual({
+      open: [
+        'announcements',
+        'avatars',
+        'chat-media',
+        'flow-media',
+        'greetings',
+        'property-documents',
+        'property-images',
+        'property-videos',
+      ],
+      closed: [
+        'agency-documents',
+        'call-recordings',
+        'contact-photos',
+        'deal-documents',
+        'deal-invoices',
+        'generated-invoices',
+        'guidance-value-sources',
+        'property-images-private',
+        'signatures',
+      ],
+    });
+  });
+
+  it('matches how an invitation survives the workspace', () => {
+    const sql = read('supabase/migrations/188_beta_invites.sql');
+    expect(sql).toMatch(
+      /issued_by_account_id UUID REFERENCES accounts\(id\) ON DELETE SET NULL/
+    );
+    expect(sql).toMatch(
+      /accepted_account_id UUID REFERENCES accounts\(id\) ON DELETE SET NULL/
+    );
+  });
+});
+
 describe('[BIL-006] what the privacy page says about a subscription being cancelled', () => {
-  const start = section.indexOf('id="subscriptions-being-cancelled"');
-  const entry = section.slice(start, section.indexOf('</p>', start));
+  const entry = section.slice(
+    section.indexOf('id="subscriptions-being-cancelled"'),
+    section.indexOf('id="administrator-log"')
+  );
 
   it.each([
     'even one that was never paid for',
@@ -24,8 +139,19 @@ describe('[BIL-006] what the privacy page says about a subscription being cancel
     'Until Razorpay confirms that it has ended, we keep the Razorpay subscription ID, the workspace&#x27;s internal ID, the date the plan was due to end if you had already cancelled it, and when and how often we tried, with any error',
     'holds no name or contact details, but the subscription ID can be matched to Razorpay&#x27;s own records',
     'We erase it as soon as Razorpay confirms, and check at least once a day until then',
+    'its ID can also stay in the payment records above',
   ])('says: %s', (phrase) => {
     expect(entry).toContain(phrase);
+  });
+
+  it('says it once', () => {
+    expect(section.split('Subscriptions being cancelled')).toHaveLength(2);
+  });
+
+  it('says it is kept when our team deletes the workspace too', () => {
+    expect(section).toContain(
+      'payment records, subscriptions being cancelled and administrator log entries described above are kept in that case as well'
+    );
   });
 
   it('matches what the queue stores', () => {
@@ -70,8 +196,10 @@ describe('[BIL-009] what the privacy page says about a refund reported later', (
 
   it.each([
     'is deleted with the workspace',
-    'If Razorpay or Stripe reports a refund after that, we keep a record of it: which of the two made it, its refund, payment and order IDs, the amounts, the date and whether it went through',
-    'holds no name or contact details and does not say which workspace paid, but the IDs can be matched to Razorpay&#x27;s or Stripe&#x27;s own records',
+    'If the refund went through, it is first copied to the payment records above',
+    'It has no set erasure date yet',
+    'If Razorpay or Stripe reports a refund after that, we keep a separate record of it: which of the two made it, its refund, payment and order IDs, the amounts, the date and whether it went through',
+    'holds no name or contact details and does not say which workspace paid, but the IDs can be matched to Razorpay&#x27;s or Stripe&#x27;s own records and to the payment records above',
   ])('says: %s', (phrase) => {
     expect(entry).toContain(phrase);
   });
@@ -125,7 +253,7 @@ describe('[BIL-012] what the privacy page says about payments to us', () => {
 
   it.each([
     'we keep what it was for, the amount, the currency, the date, and the payment, order, subscription and invoice IDs that Razorpay or Stripe gave it',
-    'holds no card or bank details and is deleted with the workspace',
+    'holds no card or bank details and is deleted with the workspace, once the details listed above are copied to the payment records',
     'Razorpay and Stripe keep their own records',
   ])('says: %s', (phrase) => {
     expect(entry).toContain(phrase);

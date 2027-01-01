@@ -362,12 +362,106 @@ export default function PrivacyPage() {
                 open More in the app, or Settings on our website (Settings in
                 the owner portal on both), and choose Delete my account. Your
                 login is deleted at once, unless you delete from the owner
-                portal and also use that login for a workspace or as a buyer. If
-                you own a workspace, every contact, property, conversation and
-                deal in it is deleted with you; teammates keep their own logins.
-                We keep one log entry saying the workspace was deleted: its name
-                and internal ID, your user ID, how many members it had, and the
-                date.
+                portal and also use that login for a workspace or as a buyer.
+                What else is deleted depends on your account:
+              </p>
+              <ul className="list-inside list-disc space-y-1 pl-2 text-slate-400">
+                <li>
+                  if you own a workspace, the records of its contacts,
+                  properties, conversations and deals are deleted with you. Your
+                  teammates keep their logins and each start again in an empty
+                  workspace;
+                </li>
+                <li>
+                  if you are a member of someone else&apos;s workspace, the
+                  workspace and its data stay with that organisation;
+                </li>
+                <li>
+                  in either case, if you also use the owner or buyer portal with
+                  that login, your portal account is deleted too;
+                </li>
+                <li>
+                  in the owner portal, your links to agencies are deleted. The
+                  contact and property records each agency holds stay with that
+                  agency.
+                </li>
+              </ul>
+              <p id="stored-files" className="text-slate-300">
+                <strong className="text-slate-200">Stored files:</strong> the
+                files of a deleted workspace, such as photos, videos, documents,
+                chat files, call recordings and invoices, and the profile
+                picture of a deleted login are deleted soon afterwards by a job
+                that runs every 15 minutes. Two kinds can stay. If another
+                workspace still shows a listing photo or video, it keeps its own
+                copy. A file used in an automated flow stays while a flow, a
+                marketplace item or a chat still uses it. Files left by
+                deletions made before we started doing this in late December
+                2026 may still be stored, some of them open to anyone who has
+                the link, and have no set erasure date yet.
+              </p>
+              <p id="records-you-must-keep" className="text-slate-300">
+                <strong className="text-slate-200">
+                  Records you must keep:
+                </strong>{' '}
+                the invoices, client payments, contacts and deal documents in
+                your workspace are your own business records. We delete them
+                with the workspace and cannot restore them. If tax, company or
+                real estate rules require you to keep any of them, save your own
+                copies before you delete it.
+              </p>
+              <p id="invitations" className="text-slate-300">
+                <strong className="text-slate-200">Invitations:</strong> when a
+                workspace is deleted, we keep the {BRANDING.name} beta
+                invitations it sent and the one it was created from. An
+                invitation can hold the invited person&apos;s name or a label,
+                phone number and email address, with its code, status and dates.
+                It is no longer linked to the deleted workspace, and it has no
+                set erasure date.
+              </p>
+              <p id="payment-records" className="text-slate-300">
+                <strong className="text-slate-200">Payment records:</strong> if
+                a workspace paid {BRANDING.name}, we keep a short record of each
+                payment, and of each refund we recorded, after the workspace is
+                deleted, whoever deleted it, for our tax and accounting records
+                and to handle refunds and payment disputes. It holds:
+              </p>
+              <ul className="list-inside list-disc space-y-1 pl-2 text-slate-400">
+                <li>
+                  the date of the payment or refund, or the date we recorded it,
+                  and, where we stored them, its amount and currency;
+                </li>
+                <li>
+                  what was bought: the plan, credit pack or marketplace item;
+                </li>
+                <li>
+                  the payment provider, with its payment, refund and order or
+                  subscription reference numbers;
+                </li>
+                <li>
+                  the workspace&apos;s internal ID and the date it was deleted.
+                </li>
+              </ul>
+              <p className="text-slate-300">
+                The payment record itself does not hold your name, business
+                name, email address, phone number or card details, or anything
+                from your contacts, properties, conversations or deals. It is
+                not anonymous, though. The reference numbers can be matched to
+                the records Razorpay and Stripe keep under their own privacy
+                policies, and the internal ID can be matched to any entry for
+                the same workspace in the administrator log below.
+              </p>
+              <p id="payment-record-period" className="text-slate-300">
+                We are not erasing any payment record yet, because we are still
+                confirming how long tax and accounting rules require us to keep
+                them. We currently plan to erase each one after 31 March, seven
+                years after the end of the financial year (April to March) in
+                which the payment or refund was made, or later if the rules that
+                apply to us need longer. The date of the deletion makes no
+                difference. We may also keep a record longer while a tax or
+                legal proceeding, investigation or claim needs it. This period
+                is provisional. It is our own working figure, not a confirmed
+                legal requirement, and it may change once we have taken
+                professional advice. We will update this page if it does.
               </p>
               <p id="subscriptions-being-cancelled" className="text-slate-300">
                 <strong className="text-slate-200">
@@ -383,7 +477,26 @@ export default function PrivacyPage() {
                 tried, with any error. This entry holds no name or contact
                 details, but the subscription ID can be matched to
                 Razorpay&apos;s own records. We erase it as soon as Razorpay
-                confirms, and check at least once a day until then.
+                confirms, and check at least once a day until then. If the
+                subscription was paid for, its ID can also stay in the payment
+                records above.
+              </p>
+              <p id="administrator-log" className="text-slate-300">
+                <strong className="text-slate-200">Administrator log:</strong>{' '}
+                this is separate from the payment records and does not depend on
+                whether the workspace paid us. When our team archives,
+                reactivates or deletes a workspace, for example after an email
+                request, we log the action, its date, the administrator who took
+                it, and the workspace&apos;s name and internal ID. When our team
+                deletes a workspace, the log also holds the user ID, role and
+                email address of every member. When you delete your workspace
+                yourself, we add one entry: that you deleted it, its name and
+                internal ID, your user ID, how many members it had, and the
+                date. That entry holds no email address, so a workspace named
+                after one is logged without its name. Any earlier entries stay
+                too. The log is kept after the workspace is deleted and has no
+                set erasure date; the provisional period above does not apply to
+                it.
               </p>
               <p id="payments-to-us" className="text-slate-300">
                 <strong className="text-slate-200">Payments to us:</strong> for
@@ -391,19 +504,23 @@ export default function PrivacyPage() {
                 it was for, the amount, the currency, the date, and the payment,
                 order, subscription and invoice IDs that Razorpay or Stripe gave
                 it. This record holds no card or bank details and is deleted
-                with the workspace. Razorpay and Stripe keep their own records.
+                with the workspace, once the details listed above are copied to
+                the payment records. Razorpay and Stripe keep their own records.
               </p>
               <p id="refunds-after-deletion" className="text-slate-300">
                 <strong className="text-slate-200">
                   Refunds after a deletion:
                 </strong>{' '}
                 our record of a refund to a workspace is deleted with the
-                workspace. If Razorpay or Stripe reports a refund after that, we
-                keep a record of it: which of the two made it, its refund,
-                payment and order IDs, the amounts, the date and whether it went
-                through. This record holds no name or contact details and does
-                not say which workspace paid, but the IDs can be matched to
-                Razorpay&apos;s or Stripe&apos;s own records.
+                workspace. If the refund went through, it is first copied to the
+                payment records above. If Razorpay or Stripe reports a refund
+                after that, we keep a separate record of it: which of the two
+                made it, its refund, payment and order IDs, the amounts, the
+                date and whether it went through. This record holds no name or
+                contact details and does not say which workspace paid, but the
+                IDs can be matched to Razorpay&apos;s or Stripe&apos;s own
+                records and to the payment records above. It has no set erasure
+                date yet.
               </p>
               <p className="text-slate-300">
                 <strong className="text-slate-200">In the buyer portal:</strong>{' '}
@@ -437,6 +554,14 @@ export default function PrivacyPage() {
                   you a confirmation email.
                 </li>
               </ol>
+              <p className="text-slate-300">
+                If our team deletes a whole workspace, its members&apos; logins
+                are deleted too, except a login that is also used for the owner
+                or buyer portal or for another workspace. Stored files are
+                deleted in the same way. The invitations, payment records,
+                subscriptions being cancelled and administrator log entries
+                described above are kept in that case as well.
+              </p>
             </section>
           </div>
         </div>

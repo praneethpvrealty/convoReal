@@ -101,6 +101,21 @@ than a written entry. Newest first.
   nothing. Checkout now answers that international payments are not yet
   available until both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set.
   Razorpay purchases are unchanged.
+- **Deleting a workspace keeps a short record of what it paid ConvoReal.** One
+  line per payment and per refund, through Razorpay or Stripe, stays for tax,
+  accounting and disputes: the date, the amount and currency where we stored
+  them, what was bought, the payment provider's reference numbers and the
+  workspace's internal ID. It holds no names or contact details, but it can still
+  be matched to the payment provider's records and to the separate administrator
+  log. Each record is due to be erased after 31 March, seven years after the
+  financial year of the payment, or later while a tax or legal matter needs it.
+  That period is provisional, so nothing is erased until it has been confirmed.
+  **Migration required, after `20261230182500_billing_payments.sql`:**
+  `20270101100000_deleted_workspace_payments.sql`.
+- **The privacy page and the delete prompt now say what a deletion leaves
+  behind.** They cover the few files that stay, beta invitations, payment records
+  and the administrator log. They also tell owners to save any invoices, client
+  payments and other records they must keep, because those go with the workspace.
 
 #### 31 December 2026
 

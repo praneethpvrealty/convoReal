@@ -5570,6 +5570,90 @@ export type Database = {
           },
         ];
       };
+      deleted_workspace_payment_holds: {
+        Row: {
+          account_id: string | null;
+          created_at: string;
+          id: string;
+          keep_until: string | null;
+          paid_from: string | null;
+          paid_to: string | null;
+          reason: string;
+          updated_at: string;
+        };
+        Insert: {
+          account_id?: string | null;
+          created_at?: string;
+          id?: string;
+          keep_until?: string | null;
+          paid_from?: string | null;
+          paid_to?: string | null;
+          reason: string;
+          updated_at?: string;
+        };
+        Update: {
+          account_id?: string | null;
+          created_at?: string;
+          id?: string;
+          keep_until?: string | null;
+          paid_from?: string | null;
+          paid_to?: string | null;
+          reason?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      deleted_workspace_payments: {
+        Row: {
+          account_id: string;
+          amount_minor: number | null;
+          currency: string | null;
+          deleted_at: string;
+          entry: string;
+          gateway: string;
+          gateway_order_ref: string | null;
+          gateway_payment_ref: string | null;
+          gateway_refund_ref: string | null;
+          id: string;
+          kind: string;
+          paid_at: string;
+          product: string | null;
+          retain_until: string;
+        };
+        Insert: {
+          account_id: string;
+          amount_minor?: number | null;
+          currency?: string | null;
+          deleted_at?: string;
+          entry?: string;
+          gateway: string;
+          gateway_order_ref?: string | null;
+          gateway_payment_ref?: string | null;
+          gateway_refund_ref?: string | null;
+          id?: string;
+          kind: string;
+          paid_at: string;
+          product?: string | null;
+          retain_until?: never;
+        };
+        Update: {
+          account_id?: string;
+          amount_minor?: number | null;
+          currency?: string | null;
+          deleted_at?: string;
+          entry?: string;
+          gateway?: string;
+          gateway_order_ref?: string | null;
+          gateway_payment_ref?: string | null;
+          gateway_refund_ref?: string | null;
+          id?: string;
+          kind?: string;
+          paid_at?: string;
+          product?: string | null;
+          retain_until?: never;
+        };
+        Relationships: [];
+      };
       den_contact_links: {
         Row: {
           account_id: string;
@@ -14496,6 +14580,10 @@ export type Database = {
       ensure_default_pipeline: {
         Args: { p_account_id: string };
         Returns: string;
+      };
+      erase_expired_deleted_workspace_payments: {
+        Args: never;
+        Returns: number;
       };
       find_agent_profile_accounts: {
         Args: { p_phone_last10: string };

@@ -20,6 +20,8 @@
 //              subscription in its own transaction, and it is
 //              cancelled only afterwards: a cancellation can't be
 //              undone, and the delete can still be refused (BIL-006).
+//              A second trigger keeps what the workspace paid ConvoReal
+//              (deleted_workspace_payments, BIL-011).
 //              Once the workspace is gone, account_lifecycle_log
 //              records that its owner deleted it (ACC-040), without
 //              any email address: a workspace named after one is

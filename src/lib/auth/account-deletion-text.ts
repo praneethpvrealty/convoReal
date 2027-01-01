@@ -1,11 +1,19 @@
-const OWNER_CONSEQUENCE =
-  'Your workspace is deleted with you — every contact, property, conversation and deal, permanently. Teammates keep their logins and start again in their own empty workspace.';
+const KEPT_AFTER_DELETION = `Before you delete a workspace, save your own copy of any invoices, client payments and other records you must keep. They cannot be restored.
+
+Some things stay after a workspace is deleted:
+• Listing photos and videos another workspace still shows, and files an automated flow still uses. Other uploaded files are deleted soon afterwards.
+• Beta invitations, which can include the invited person’s name, phone number and email.
+• If the workspace paid ConvoReal, a record of each payment and refund. It has no names or contact details, but it can be matched to other records, such as the payment provider’s.
+• An entry in ConvoReal’s administrator log that you deleted the workspace, with its name, your user ID and the number of members, and any earlier entries. That log is separate from the payment records.
+
+The privacy policy explains each of these.`;
+
+const OWNER_CONSEQUENCE = `Your workspace is deleted with you: the records of every contact, property, conversation and deal. Teammates keep their logins and start again in their own empty workspace.`;
 
 const MEMBER_CONSEQUENCE =
   'Your login is deleted permanently. The workspace and its data stay with your organisation.';
 
-const UNKNOWN_ROLE_CONSEQUENCE =
-  'Your login is deleted permanently. If you own your workspace, it is deleted with you — every contact, property, conversation and deal — and teammates start again in their own empty workspace. If you are a member of someone else’s, it stays with your organisation.';
+const UNKNOWN_ROLE_CONSEQUENCE = `Your login is deleted permanently. If you own your workspace, it is deleted with you: the records of every contact, property, conversation and deal. Teammates start again in their own empty workspace. If you are a member of someone else’s, it stays with your organisation.`;
 
 const PORTFOLIO_GOES_TOO =
   'If you also use Portfolio with this login, that is deleted too.';
@@ -50,5 +58,6 @@ export function deleteAccountConsequence(
     : accountRole === 'owner'
       ? OWNER_CONSEQUENCE
       : MEMBER_CONSEQUENCE;
-  return `${lost} ${PORTFOLIO_GOES_TOO}`;
+  const kept = lost === MEMBER_CONSEQUENCE ? '' : `\n\n${KEPT_AFTER_DELETION}`;
+  return `${lost} ${PORTFOLIO_GOES_TOO}${kept}`;
 }
