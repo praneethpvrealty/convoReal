@@ -341,11 +341,21 @@ async function runAccount(
           summary.skippedNoChannel++;
           continue;
         }
+      }
+
+      const sendable = await sendableListingIds(
+        db,
+        accountId,
+        unsent.map((m) => m.property.id)
+      );
+      const matches = unsent.filter((m) => sendable.has(m.property.id));
+
+      if (consent !== 'granted') {
         const asked = await sendBuyerConsentRequest(db, {
           accountId,
           contactId: buyer.id,
           contactName: buyer.name,
-          matchCount: unsent.length,
+          matchCount: matches.length,
           agencyName,
         });
         if (!asked) {
@@ -363,12 +373,6 @@ async function runAccount(
         continue;
       }
 
-      const sendable = await sendableListingIds(
-        db,
-        accountId,
-        unsent.map((m) => m.property.id)
-      );
-      const matches = unsent.filter((m) => sendable.has(m.property.id));
       if (matches.length === 0) {
         summary.skippedNoMatches++;
         continue;

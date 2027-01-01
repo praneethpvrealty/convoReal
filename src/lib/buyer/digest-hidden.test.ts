@@ -12,9 +12,15 @@ interface Notice {
   buildButtonParams: (template: MessageTemplate) => Record<number, string>;
 }
 
+interface Ask {
+  contactId: string;
+  interactiveBody: string;
+}
+
 const h = vi.hoisted(() => ({
   db: null as unknown,
   sends: [] as Notice[],
+  asks: [] as Ask[],
   afterSend: null as null | ((count: number) => void),
   unreadChecks: 0,
 }));
@@ -26,6 +32,12 @@ vi.mock('@/lib/den/notify', () => ({
     h.sends.push(args);
     h.afterSend?.(h.sends.length);
     return true;
+  },
+}));
+vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
+  sendWhatsAppMessageAndPersist: async (args: Ask) => {
+    h.asks.push(args);
+    return { success: true };
   },
 }));
 vi.mock('./matches-ranking', () => ({
@@ -140,6 +152,7 @@ const afterMessage = (count: number, act: () => void) => {
 
 beforeEach(() => {
   h.sends = [];
+  h.asks = [];
   h.afterSend = null;
   h.unreadChecks = 0;
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -220,5 +233,95 @@ describe('[SAF-005] a listing hidden while the buyer digest is going out', () =>
     expect(await run(db)).toMatchObject({ sent: 2, skippedNoMatches: 1 });
     expect(reached()).toEqual(['b-1', 'b-3']);
     expect(claimed(store).map(([buyer]) => buyer)).toEqual(['b-1', 'b-3']);
+  });
+});
+
+describe('[SAF-005] the alert consent question after a listing is hidden mid-run', () => {
+  const titles = ['Lotus Court Villa', 'Cedar Row House', 'Hoodi Plot'];
+  const start = (count: number) => {
+    const seeded = seed(
+      titles
+        .slice(0, count)
+        .map((title, i) => property(`p-${i + 1}`, title, 9 - i))
+    );
+    const { store } = seeded;
+    store.contacts = store.contacts.slice(0, 2);
+    Object.assign(store.contacts[1], {
+      buyer_alerts_consent: 'pending',
+      buyer_alerts_consent_requested_at: null,
+    });
+    store.conversations = [
+      { id: 'c-2', account_id: ACCOUNT, contact_id: 'b-2' },
+    ];
+    store.messages = [
+      {
+        conversation_id: 'c-2',
+        sender_type: 'customer',
+        created_at: new Date().toISOString(),
+      },
+    ];
+    return seeded;
+  };
+  const question = () => {
+    expect(h.asks.map((ask) => ask.contactId)).toEqual(['b-2']);
+    return h.asks[0].interactiveBody;
+  };
+  const SAVED = 'Acme Homes has saved your requirement.';
+
+  it('counts every match when nothing changes', async () => {
+    const { db, store } = start(3);
+    expect(await run(db)).toMatchObject({ sent: 1, consentRequested: 1 });
+    expect(question()).toContain('has 3 listings that match');
+    expect(store.contacts[1].buyer_alerts_consent_requested_at).toBeTruthy();
+  });
+
+  it.each(['hidden', 'deleted'] as const)(
+    'leaves out a match that is %s before the question is sent',
+    async (how) => {
+      const { db, store } = start(3);
+      afterMessage(1, () => changes[how](store));
+      expect(await run(db)).toMatchObject({ sent: 1, consentRequested: 1 });
+      expect(question()).toContain('has 2 listings that match');
+    }
+  );
+
+  it('speaks of one listing when one is left', async () => {
+    const { db, store } = start(2);
+    afterMessage(1, () => changes.hidden(store));
+    await run(db);
+    expect(question()).toContain('has a listing that matches');
+  });
+
+  it('promises no listing when the only match is hidden, and still asks once', async () => {
+    const { db, store } = start(1);
+    afterMessage(1, () => changes.hidden(store));
+    expect(await run(db)).toMatchObject({ consentRequested: 1 });
+    expect(question()).toContain(SAVED);
+    expect(question()).not.toMatch(/listings? that match/);
+
+    h.sends = [];
+    h.asks = [];
+    h.afterSend = null;
+    expect(await run(db)).toMatchObject({
+      consentRequested: 0,
+      skippedAwaitingConsent: 1,
+    });
+    expect(h.asks).toEqual([]);
+  });
+
+  it('promises no listing when the matches cannot be checked', async () => {
+    const { db } = start(3);
+    afterMessage(1, () => {
+      h.unreadChecks = 1;
+    });
+    expect(await run(db)).toMatchObject({ consentRequested: 1, failed: 0 });
+    expect(question()).toContain(SAVED);
+  });
+
+  it('records no digest and no share for the buyer who is only asked', async () => {
+    const { db, store } = start(3);
+    await run(db);
+    expect(claimed(store).map(([buyer]) => buyer)).toEqual(['b-1']);
+    expect(sharedWith(store, 'b-2')).toEqual([]);
   });
 });

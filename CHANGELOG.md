@@ -222,7 +222,8 @@ than a written entry. Newest first.
   about it gets no enquiry notice. A Deal Mode alert about it stops for the
   buyers it has not reached. The daily match digest, "Show more
   properties" and the one-tap list after a shortlist leave it out and carry on
-  with the other listings. The private deal page says
+  with the other listings, and the daily question asking a buyer to turn on
+  alerts does not count it. The private deal page says
   "Your property" instead of naming it. Visit reminders still go out.
   An archived workspace is now closed everywhere, including its showcase and the
   mobile app, and it sends no WhatsApp messages. The support email is on the Help
