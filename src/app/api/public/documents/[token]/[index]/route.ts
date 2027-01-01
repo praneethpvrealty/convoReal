@@ -93,7 +93,11 @@ export async function GET(
       return refuse('This link has expired', 410);
     }
     if (
-      !filesUnlocked(docRequest, new URL(request.url).searchParams.get('k'))
+      !filesUnlocked(
+        token,
+        docRequest,
+        new URL(request.url).searchParams.get('k')
+      )
     ) {
       return refuse('Password required', 401);
     }
