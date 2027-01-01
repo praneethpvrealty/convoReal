@@ -82,6 +82,30 @@ describe('textContainsLocality', () => {
     ).toBe(true);
   });
 
+  it('[INB-003] takes the plain name only from the start of a word', () => {
+    expect(textContainsLocality('Bommanahalli', 'HAL')).toBe(false);
+    expect(textContainsLocality('Vijayanagara', 'Agara')).toBe(false);
+    expect(textContainsLocality('Vijayanagar, Attiguppe', 'Jayanagar')).toBe(
+      false
+    );
+    expect(textContainsLocality('HAL 3rd Stage', 'HAL')).toBe(true);
+    expect(textContainsLocality('Agara, HSR Layout', 'Agara')).toBe(true);
+    expect(textContainsLocality('Jayanagar 4th Block', 'Jayanagar')).toBe(true);
+  });
+
+  it('[INB-003] lets only a name of five letters or more run on into an ending', () => {
+    expect(textContainsLocality('Sarjapura, Kodathi', 'Sarjapur')).toBe(true);
+    expect(textContainsLocality('Chikkaballapura', 'Chikkaballapur')).toBe(
+      true
+    );
+    expect(textContainsLocality('Domluru', 'Domlur')).toBe(true);
+    expect(textContainsLocality('Halasuru', 'HAL')).toBe(false);
+    expect(textContainsLocality('Bellandur', 'BEL')).toBe(false);
+    expect(textContainsLocality('Off BEL Road (New BEL Road)', 'BEL')).toBe(
+      true
+    );
+  });
+
   it('matches Suryanagar against a Surya City address', () => {
     expect(
       textContainsLocality('Surya City Layout, Chandapura', 'Suryanagar')
@@ -236,6 +260,53 @@ describe('rowMatchesBengaluruZone', () => {
     expect(
       rowMatchesBengaluruZone({ sublocality: 'Whitefield' }, 'West Bangalore')
     ).toBe(false);
+  });
+
+  it('[INB-003] does not read a short locality name inside a longer one', () => {
+    for (const halli of [
+      'Bommanahalli',
+      'Uttarahalli',
+      'Dasarahalli',
+      'Nayandahalli',
+      'Bilekahalli',
+    ]) {
+      expect(
+        rowMatchesBengaluruZone({ sublocality: halli }, 'East Bengaluru')
+      ).toBe(false);
+      expect(rowMatchesBengaluruZone({ sublocality: halli }, 'SBD')).toBe(
+        false
+      );
+    }
+    expect(
+      rowMatchesBengaluruZone(
+        { sublocality: 'Bommanahalli' },
+        'South-East Bengaluru'
+      )
+    ).toBe(true);
+    expect(
+      rowMatchesBengaluruZone(
+        { location: 'HAL 2nd Stage, Bengaluru' },
+        'East Bengaluru'
+      )
+    ).toBe(true);
+    expect(
+      rowMatchesBengaluruZone({ title: '2 BHK flat near HAL' }, 'SBD')
+    ).toBe(true);
+  });
+
+  it('[INB-003] keeps a locality inside its own zone under another ending', () => {
+    expect(
+      rowMatchesBengaluruZone(
+        { sublocality: 'Sarjapura' },
+        'South-East Bengaluru'
+      )
+    ).toBe(true);
+    expect(
+      rowMatchesBengaluruZone({ sublocality: 'Vijayanagar' }, 'South Bengaluru')
+    ).toBe(false);
+    expect(
+      rowMatchesBengaluruZone({ sublocality: 'Vijayanagar' }, 'West Bengaluru')
+    ).toBe(true);
   });
 
   it('does not apply Bengaluru zones to another city with the same locality name', () => {
