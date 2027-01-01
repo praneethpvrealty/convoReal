@@ -19,6 +19,7 @@ let uploads: { key: string; contentType: string; upsert: boolean }[];
 let signed: [string, number][];
 let removed: string[][];
 let roles: string[];
+let removeError: { message: string } | null;
 
 vi.mock('@/lib/auth/account', () => ({
   requireRole: async (role: string) => {
@@ -69,7 +70,7 @@ vi.mock('@/lib/supabase/admin', () => ({
         },
         remove: async (keys: string[]) => {
           removed.push(keys);
-          return { error: null };
+          return { error: removeError };
         },
       }),
     },
@@ -124,6 +125,7 @@ beforeEach(() => {
   signed = [];
   removed = [];
   roles = [];
+  removeError = null;
   readGstCertificate.mockReset();
   readGstCertificate.mockResolvedValue({
     isCertificate: true,
@@ -322,6 +324,25 @@ describe('/api/invoice-settings/gst-certificate', () => {
       },
     ]);
     expect(removed).toEqual([['acc-1/gst-certificate']]);
+  });
+
+  it('[INV-012] keeps the certificate on record when its file could not be deleted', async () => {
+    settings = {
+      ...settings,
+      gst_certificate_path: 'agency-documents/acc-1/gst-certificate',
+      gst_certificate_details: DETAILS,
+    };
+    removeError = { message: 'storage unavailable' };
+
+    const response = await DELETE();
+
+    expect(response.status).toBe(502);
+    expect((await response.json()).code).toBe('DELETE_FAILED');
+    expect(removed).toEqual([['acc-1/gst-certificate']]);
+    expect(updates).toEqual([]);
+    expect(settings.gst_certificate_path).toBe(
+      'agency-documents/acc-1/gst-certificate'
+    );
   });
 
   it.each(foreignStoragePaths('agency-documents', 'acc-1'))(

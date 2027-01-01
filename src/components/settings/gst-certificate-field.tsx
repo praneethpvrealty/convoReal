@@ -28,7 +28,11 @@ export function GstCertificateField({ onUse }: GstCertificateFieldProps) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
-  const { data: certificate, isError } = useQuery({
+  const {
+    data: certificate,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: QUERY_KEY,
     retry: false,
     queryFn: async (): Promise<GstCertificateFile> => {
@@ -70,6 +74,19 @@ export function GstCertificateField({ onUse }: GstCertificateFieldProps) {
     }
   }
 
+  async function view() {
+    const tab = window.open('', '_blank');
+    if (tab) tab.opener = null;
+    const { data } = await refetch();
+    if (!data?.url) {
+      tab?.close();
+      toast.error('Could not open the certificate. Try again.');
+      return;
+    }
+    if (tab) tab.location.href = data.url;
+    else window.location.assign(data.url);
+  }
+
   async function remove() {
     setBusy(true);
     try {
@@ -100,14 +117,13 @@ export function GstCertificateField({ onUse }: GstCertificateFieldProps) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-white">GST certificate</p>
           {certificate.url ? (
-            <a
-              href={certificate.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary block truncate text-xs hover:underline"
+            <button
+              type="button"
+              onClick={() => void view()}
+              className="text-primary block max-w-full truncate text-left text-xs hover:underline"
             >
               {certificate.name || 'View certificate'}
-            </a>
+            </button>
           ) : (
             <p className="text-xs text-slate-500">
               Upload it as a PDF or photo, up to 4 MB. ConvoReal keeps it with

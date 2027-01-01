@@ -208,6 +208,27 @@ export async function DELETE() {
       ctx.accountId
     );
 
+    const key = ownObjectKey(
+      GST_CERTIFICATE_BUCKET,
+      ctx.accountId,
+      settings.gst_certificate_path
+    );
+    if (key) {
+      const { error: removeError } = await supabaseAdmin()
+        .storage.from(GST_CERTIFICATE_BUCKET)
+        .remove([key]);
+      if (removeError) {
+        console.error('[gst-certificate] delete failed:', removeError.message);
+        return NextResponse.json(
+          {
+            error: 'Could not delete the stored file. Try again.',
+            code: 'DELETE_FAILED',
+          },
+          { status: 502 }
+        );
+      }
+    }
+
     const { error } = await ctx.supabase
       .from('invoice_settings')
       .update({
@@ -222,15 +243,6 @@ export async function DELETE() {
       .single();
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
-    }
-
-    const key = ownObjectKey(
-      GST_CERTIFICATE_BUCKET,
-      ctx.accountId,
-      settings.gst_certificate_path
-    );
-    if (key) {
-      await supabaseAdmin().storage.from(GST_CERTIFICATE_BUCKET).remove([key]);
     }
 
     return NextResponse.json({
