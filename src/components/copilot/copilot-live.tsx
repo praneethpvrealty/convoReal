@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   ChevronLeft,
@@ -203,6 +204,7 @@ export function CopilotLive() {
   const [invoicing, setInvoicing] = useState(false);
   const [saving, setSaving] = useState(false);
   const draftRef = useRef<string | null>(null);
+  const queryClient = useQueryClient();
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
   const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
@@ -849,6 +851,9 @@ export function CopilotLive() {
       editLiveResult((kept) =>
         kept.note?.id === note.id ? liveNoteSaved(kept, made.navigateTo) : kept
       );
+      void queryClient.invalidateQueries({
+        queryKey: ['contact', note.contactId, 'notes'],
+      });
     } catch {
       setError(LIVE_NOTE_FAILED);
     } finally {

@@ -3,6 +3,7 @@ import { liveHistoryText } from './command-card';
 import {
   isLiveNoteCard,
   LIVE_NOTE_FAILED,
+  LIVE_NOTE_MAX_CHARS,
   LIVE_NOTE_SAVED,
   LIVE_NOTE_WAITING,
   liveNoteCard,
@@ -39,13 +40,15 @@ describe('a note drafted in Helper Live', () => {
     expect(isLiveNoteCard(liveHistoryText(card))).toBe(true);
     expect(liveNextHint(card)).toBe('Say a change to the note, or save it.');
 
-    const long = liveNoteCard(
-      { id: CONTACT, title: 'Anand Rao' },
-      'a'.repeat(900),
+    const longest = liveNoteCard(
+      { id: CONTACT, title: `Anand Rao ${'of Aryavarta Ventures '.repeat(6)}` },
+      'a'.repeat(LIVE_NOTE_MAX_CHARS),
       NOTE
     );
-    expect(liveHistoryText(long).length).toBeLessThanOrEqual(500);
-    expect(isLiveNoteCard(liveHistoryText(long))).toBe(true);
+    const carried = liveHistoryText(longest);
+    expect(carried.length).toBeLessThanOrEqual(500);
+    expect(carried).toContain(`\n${'a'.repeat(LIVE_NOTE_MAX_CHARS)}\n`);
+    expect(isLiveNoteCard(carried)).toBe(true);
 
     const saved = liveNoteSaved(card, `/contacts?contactId=${CONTACT}`);
     expect(saved.note).toBeUndefined();
@@ -79,7 +82,7 @@ describe('a note drafted in Helper Live', () => {
       { ...note, contactId: 'c1' },
       { ...note, text: '   ' },
       { ...note, text: 7 },
-      { ...note, text: 'a'.repeat(1001) },
+      { ...note, text: 'a'.repeat(LIVE_NOTE_MAX_CHARS + 1) },
     ]) {
       expect(readLiveNote(bad)).toBeNull();
     }

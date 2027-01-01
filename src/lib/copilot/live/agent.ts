@@ -64,6 +64,7 @@ import {
 import { readMissingFieldsLead } from '../create-command-drafts';
 import {
   LIVE_NOTE_EMPTY,
+  LIVE_NOTE_LONG,
   LIVE_NOTE_MAX_CHARS,
   LIVE_NOTE_READ_ONLY,
   LIVE_NOTE_TITLE,
@@ -1463,8 +1464,9 @@ function buildNoteReply(
   handles: Handle[]
 ): LiveResult {
   if (input.readOnly) return liveInvoiceAsk(LIVE_NOTE_READ_ONLY);
-  const text = short(raw.text, LIVE_NOTE_MAX_CHARS);
+  const text = short(raw.text, LIVE_NOTE_MAX_CHARS + 1);
   if (!text) return liveInvoiceAsk(LIVE_NOTE_EMPTY);
+  if (text.length > LIVE_NOTE_MAX_CHARS) return liveInvoiceAsk(LIVE_NOTE_LONG);
   const contact = resolveRefs(handles, [raw.about], 1).find(
     (found) => found.entity === 'contacts'
   )?.row;

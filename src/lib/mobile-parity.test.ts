@@ -6279,6 +6279,8 @@ describe('broadcast send list can be edited by name', () => {
       expect(live).toContain('liveNoteSaved(kept, made.navigateTo)');
     }
     expect(web).toContain('fetch(LIVE_NOTE_PATH');
+    expect(web).toContain("queryKey: ['contact', note.contactId, 'notes']");
+    expect(mobile).toContain("['contact-notes', 'contact-recent-note']");
     expect(web).toContain('JSON.stringify({ note })');
     const transport = mobileSource('lib/copilot-live-transport.ts');
     expect(transport).toContain('apiFetch<unknown>(LIVE_NOTE_PATH');

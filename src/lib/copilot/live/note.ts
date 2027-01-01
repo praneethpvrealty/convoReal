@@ -14,7 +14,11 @@ export const LIVE_NOTE_WHO =
 export const LIVE_NOTE_EMPTY = 'What should the note say?';
 export const LIVE_NOTE_READ_ONLY =
   'You have view-only access. An agent, coordinator, leader, or manager can add this note.';
-export const LIVE_NOTE_MAX_CHARS = 1000;
+export const LIVE_NOTE_LONG =
+  'That is too long for one note here. Keep it to a few sentences, or save it in parts.';
+/** The longest note a card drafts. It is short enough for the whole text to
+ *  ride in the conversation, so a spoken change rewords all of it. */
+export const LIVE_NOTE_MAX_CHARS = 400;
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

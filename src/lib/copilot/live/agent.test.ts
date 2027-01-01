@@ -27,6 +27,7 @@ import { LIVE_INVOICE_WHO, type LiveInvoicePlan } from './invoice';
 import { SCHEDULE_TIME_ASK, SCHEDULE_TIME_REPLY } from '../commands';
 import {
   LIVE_NOTE_EMPTY,
+  LIVE_NOTE_LONG,
   LIVE_NOTE_READ_ONLY,
   LIVE_NOTE_WAITING,
   LIVE_NOTE_WHO,
@@ -1981,6 +1982,21 @@ describe('a note on a client in Helper Live', () => {
     });
     await runLiveTurn(empty.input);
     expect(resultOf(empty.events).title).toBe(LIVE_NOTE_EMPTY);
+
+    const long = setup(
+      [find, `{"note": {"about": "r1.1", "text": "${'word '.repeat(90)}"}}`],
+      {
+        message: ASK,
+        noteCard: true,
+        records: vi.fn(async () => found(['Asha'])),
+      }
+    );
+    await runLiveTurn(long.input);
+    expect(resultOf(long.events)).toEqual({
+      title: LIVE_NOTE_LONG,
+      groups: [],
+      notes: [],
+    });
 
     const viewer = setup([find, reply], {
       message: ASK,
