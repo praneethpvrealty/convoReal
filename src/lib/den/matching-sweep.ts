@@ -207,7 +207,10 @@ export async function runDealModeSweep(
               },
               deliverAt
             );
-            if (held) summary.held++;
+            if (held) {
+              summary.held++;
+              notifyBudget--;
+            }
             continue;
           }
           const { sent } = await sendDealModeAlert(

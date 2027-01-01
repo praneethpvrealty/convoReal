@@ -337,6 +337,21 @@ describe('[RDR-006] Deal Mode alerts', () => {
     expect(sentTo()).toEqual(['a-1', 'b-1']);
   });
 
+  it('holds no more than one sweep may send', async () => {
+    const accounts = Array.from({ length: 9 }, (_, i) => ({ id: `acc-${i}` }));
+    seed(
+      accounts.flatMap(({ id }) =>
+        Array.from({ length: 12 }, (_, i) =>
+          contact(`${id}-b-${i}`, { account_id: id })
+        )
+      ),
+      accounts
+    );
+    at('2027-01-01T22:00:00');
+    expect((await runDealModeSweep(db, { propertyId: 'p-1' })).held).toBe(100);
+    expect(held()).toHaveLength(100);
+  });
+
   it.each([
     ['Deal Mode was turned down', 'properties', { deal_mode: 'passive' }],
     ['the listing sold', 'properties', { status: 'Sold' }],

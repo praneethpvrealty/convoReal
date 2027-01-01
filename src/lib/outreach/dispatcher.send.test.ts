@@ -295,7 +295,7 @@ describe('[RDR-005] post-call check-ins wait for the sending hours, answers do n
     return sweepDueOutreachFollowups();
   };
 
-  it('leaves a due check-in unclaimed from 9 PM and sends it once at 7:30 AM', async () => {
+  it('moves a check-in due after 9 PM to 7:30 AM and sends it once', async () => {
     h.lastCustomerMessageAt = '2026-09-14T14:00:00.000Z';
     const due = '2026-09-14T15:00:00.000Z';
     addRow({ action: 'checkin', scheduled_for: due });
@@ -304,11 +304,11 @@ describe('[RDR-005] post-call check-ins wait for the sending hours, answers do n
       due: 1,
       deferred: 1,
     });
-    expect((await sweepAt('2026-09-15T01:59:59.000Z')).deferred).toBe(1);
+    expect((await sweepAt('2026-09-15T01:59:59.000Z')).due).toBe(0);
     expect(h.send).not.toHaveBeenCalled();
     expect(h.rows[0]).toMatchObject({
       status: 'pending',
-      scheduled_for: due,
+      scheduled_for: '2026-09-15T02:00:00.000Z',
     });
 
     expect((await sweepAt('2026-09-15T02:00:00.000Z')).completed).toBe(1);

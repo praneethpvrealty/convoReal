@@ -4,6 +4,8 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { drainHeldBuyerAlerts } from '@/lib/buyer/held-alerts-drain';
 import { drainDealStatusNoticesForConnectedAccounts } from '@/lib/deals/status-notices';
 
+export const maxDuration = 300;
+
 /**
  * Deal status notices cron — for every connected account, completes the
  * open todos whose deal closed, journey branch dropped or property left
