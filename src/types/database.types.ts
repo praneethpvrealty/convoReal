@@ -1725,6 +1725,57 @@ export type Database = {
           },
         ];
       };
+      billing_details: {
+        Row: {
+          account_id: string;
+          address_lines: string[];
+          billing_name: string;
+          country: string;
+          created_at: string;
+          gstin: string | null;
+          id: string;
+          state_code: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          account_id: string;
+          address_lines: string[];
+          billing_name: string;
+          country: string;
+          created_at?: string;
+          gstin?: string | null;
+          id?: string;
+          state_code?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          account_id?: string;
+          address_lines?: string[];
+          billing_name?: string;
+          country?: string;
+          created_at?: string;
+          gstin?: string | null;
+          id?: string;
+          state_code?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'billing_details_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: true;
+            referencedRelation: 'account_plan_limits';
+            referencedColumns: ['account_id'];
+          },
+          {
+            foreignKeyName: 'billing_details_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: true;
+            referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       billing_payments: {
         Row: {
           account_id: string;

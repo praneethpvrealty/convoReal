@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireWriteRole } from '@/lib/auth/account';
+import { billingDetailsRequired } from '@/lib/billing/billing-details-gate';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createRazorpayOrder } from '@/lib/marketplace/razorpay';
 
@@ -63,6 +64,9 @@ export async function POST(
         { status: 409 }
       );
     }
+
+    const missingDetails = await billingDetailsRequired(ctx);
+    if (missingDetails) return missingDetails;
 
     const order = await createRazorpayOrder({
       amountCents: item.price_cents,

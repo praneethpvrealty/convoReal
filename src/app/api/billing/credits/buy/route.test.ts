@@ -4,6 +4,7 @@ import { memorySupabase } from '@/test/memory-supabase';
 const state = vi.hoisted(() => ({
   store: {} as Record<string, Record<string, unknown>[]>,
   saveFails: false,
+  role: 'agent',
   billing: { currency: 'INR', gateway: 'razorpay' },
   startStripe: vi.fn(),
 }));
@@ -12,6 +13,7 @@ vi.mock('@/lib/auth/account', () => ({
   requireRole: async () => ({
     accountId: 'acc-1',
     userId: 'u1',
+    role: state.role,
     supabase: {
       from: () => {
         throw new Error('orders are written by the server');
@@ -26,7 +28,7 @@ vi.mock('@/lib/supabase/admin', () => ({
     return {
       ...db,
       from: (table: string) =>
-        state.saveFails
+        state.saveFails && table === 'razorpay_orders'
           ? { insert: async () => ({ error: { message: 'down' } }) }
           : db.from(table),
     };
@@ -70,8 +72,12 @@ const buy = () =>
   );
 
 beforeEach(() => {
-  state.store = { razorpay_orders: [] };
+  state.store = {
+    razorpay_orders: [],
+    billing_details: [{ id: 'bd-1', account_id: 'acc-1' }],
+  };
   state.saveFails = false;
+  state.role = 'agent';
   state.billing = { currency: 'INR', gateway: 'razorpay' };
   state.startStripe.mockReset().mockResolvedValue({
     sessionId: 'cs_1',
@@ -139,5 +145,54 @@ describe('[BIL-010] starting a credit top-up', () => {
       expect(body).not.toHaveProperty('checkoutUrl');
       expect(state.startStripe).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('[BIL-013] starting a credit top-up without billing details', () => {
+  const configure = (gateway: string) => {
+    state.billing = { currency: gateway === 'stripe' ? 'USD' : 'INR', gateway };
+    vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test');
+    vi.stubEnv('STRIPE_WEBHOOK_SECRET', 'whsec_test');
+  };
+  beforeEach(() => {
+    state.store.billing_details = [{ id: 'bd-2', account_id: 'acc-2' }];
+  });
+
+  it.each(['razorpay', 'stripe'])(
+    'starts no %s payment and lets the owner add them',
+    async (gateway) => {
+      configure(gateway);
+      state.role = 'owner';
+      const res = await buy();
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error: expect.stringContaining('Add your billing details'),
+        code: 'BILLING_DETAILS_REQUIRED',
+      });
+      expect(state.store.razorpay_orders).toEqual([]);
+      expect(state.startStripe).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['razorpay', 'stripe'])(
+    'points anyone else to the owner for a %s payment',
+    async (gateway) => {
+      configure(gateway);
+      const res = await buy();
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({
+        error: expect.stringContaining('The workspace owner needs to add'),
+      });
+      expect(state.store.razorpay_orders).toEqual([]);
+      expect(state.startStripe).not.toHaveBeenCalled();
+    }
+  );
+
+  it('asks for none where Stripe cannot take the payment anyway', async () => {
+    configure('stripe');
+    vi.stubEnv('STRIPE_WEBHOOK_SECRET', '');
+    expect((await buy()).status).toBe(503);
   });
 });

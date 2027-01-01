@@ -145,6 +145,17 @@ than a written entry. Newest first.
   available until both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set.
   Razorpay purchases are unchanged.
 
+- **Workspaces now say who they are billed as.** Settings → Billing has a Billing
+  details section where the workspace owner enters a billing name, address, State
+  and, if there is one, a GSTIN, or a country outside India. In the app it is under
+  Billing & AI credits. ConvoReal asks for them the next time someone starts or
+  upgrades a plan, buys credits or buys a flow; a team member is told to ask the
+  owner. Renewals, downgrades and cancellations never ask. Nothing is filled in
+  for you, and these are separate from the agency details on invoices you send
+  your clients. ConvoReal does not issue its own invoices from them yet.
+  **Migration required, before the app update:**
+  `20270101103807_billing_details.sql`.
+
 #### 31 December 2026
 
 - **The message box in a mobile chat uses the full width.** The box shared one row
