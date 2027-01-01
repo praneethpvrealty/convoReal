@@ -667,6 +667,22 @@ export const CHUNKS: KnowledgeChunk[] = [
     ],
   },
   {
+    id: 'howto.gst-certificate',
+    route: '/settings',
+    title: 'Storing your GST certificate',
+    kind: 'howto',
+    body: 'Owners and admins can upload the agency’s GST registration certificate as a PDF or photo, up to 4 MB. ConvoReal keeps it with your agency details and reads the firm name, address, GSTIN, PAN and state for you to check and save. On the web: Settings → Profile → Invoicing. In the app: More → GST certificate & agency details. The Helper chat itself cannot take the file.',
+    keywords: [
+      'gst certificate',
+      'gstin',
+      'gst registration',
+      'agency details',
+      'firm name',
+      'upload certificate',
+      'reg-06',
+    ],
+  },
+  {
     id: 'howto.topup-credits',
     route: '/settings',
     title: 'Buying credits',

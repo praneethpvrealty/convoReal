@@ -321,6 +321,18 @@ describe('[RDR-006] offer outcomes', () => {
     expect(h.send.mock.calls[0][0].text).toContain('Offer accepted');
   });
 
+  it('tells a fellow agent at once, and holds when the contact cannot be read', async () => {
+    seed([contact('b-1', { classification: 'Agent' })]);
+    at('2027-01-01T22:00:00');
+    expect(await answer('accepted')).toBe(true);
+    expect(held()).toEqual([]);
+
+    h.broken.add('contacts');
+    expect(await answer('countered')).toBe(false);
+    expect(held()).toHaveLength(1);
+    expect(h.send).toHaveBeenCalledTimes(1);
+  });
+
   it('goes at once inside the hours', async () => {
     seed([contact('b-1')]);
     at('2027-01-01T12:00:00');

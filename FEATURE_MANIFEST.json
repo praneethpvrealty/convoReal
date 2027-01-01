@@ -2700,6 +2700,39 @@
             "src/app/api/invoices/[id]/route.ts",
             "src/app/api/invoices/[id]/issue/route.ts"
           ]
+        },
+        {
+          "id": "INV-012",
+          "rule": "An owner or admin can store the agency's GST registration certificate with its invoice settings, on web and mobile. The file is a PDF or a JPEG, PNG or WebP photo of at most 4 MB, kept at one fixed name in the account's own folder of the private agency-documents bucket and reached only through a short-lived signed link from an admin-only route; a stored path outside that folder is neither linked nor deleted. Reading the certificate costs no credits, is limited to five reads an hour per account, and only proposes: the firm name, address, GSTIN, PAN and state it finds are saved as details of the certificate, and the letterhead fields invoices print change only when an admin saves them. A GSTIN is proposed only when its check character agrees, and the PAN and state are taken from that GSTIN, never from the model. The file is stored even when it cannot be read, is not a GST certificate, or the hourly reads are used up, and the reply says which.",
+          "tests": [
+            {
+              "file": "src/lib/invoices/gst-certificate.test.ts",
+              "case": "[INV-012]"
+            },
+            {
+              "file": "src/lib/invoices/gst-certificate-read.test.ts",
+              "case": "[INV-012]"
+            },
+            {
+              "file": "src/app/api/invoice-settings/gst-certificate/route.test.ts",
+              "case": "[INV-012]"
+            },
+            {
+              "file": "mobile/lib/gst-certificate.test.ts",
+              "case": "[INV-012]"
+            },
+            {
+              "file": "mobile/lib/gst-certificate-api.test.ts",
+              "case": "[INV-012]"
+            }
+          ],
+          "guards": [
+            "src/lib/invoices/gst-certificate.ts",
+            "src/lib/invoices/gst-certificate-read.ts",
+            "src/app/api/invoice-settings/gst-certificate/route.ts",
+            "mobile/lib/gst-certificate.ts",
+            "mobile/lib/gst-certificate-api.ts"
+          ]
         }
       ]
     },
@@ -8009,7 +8042,7 @@
         },
         {
           "id": "CPL-008",
-          "rule": "A spoken or typed instruction to schedule something (a visit, meeting, call or reminder) is recognised without a model call and answered with a confirm card on web and mobile that lists what the Helper understood; preparing the card writes no calendar record, a how-to question keeps its tour, a name that was not found is shown as not linked rather than guessed, and a client that does not send commands: true gets the Helper's earlier behaviour.",
+          "rule": "A spoken or typed instruction to schedule something (a visit, meeting, call or reminder) is recognised without a model call and answered with a confirm card on web and mobile that lists what the Helper understood; a date said month first (\"Jan 4th\"), with \"of\" (\"4th of January\") or with a dotted \"a.m.\" counts as a time, and so does an instruction that opens with \"Sir,\"; preparing the card writes no calendar record, a how-to question keeps its tour, a name that was not found is shown as not linked rather than guessed, and a client that does not send commands: true gets the Helper's earlier behaviour.",
           "tests": [
             {
               "file": "src/lib/copilot/commands.test.ts",
@@ -8413,7 +8446,7 @@
         },
         {
           "id": "CPL-023",
-          "rule": "A scheduling instruction that names what to schedule and for whom or what, but no day or time (\"Add a calendar event for following up with Varun Somani\", \"Schedule a follow-up with Ramesh\"), is never answered with a guide telling the member to retype it. The Helper asks when, on web and mobile and in Helper Live, with no model call and no command charged, and never guesses a date. A reply that gives a day or time straight after that question is joined to the instruction and becomes the usual confirm card. A bare ask with no detail (\"schedule a site visit\") keeps its guided tour, a how-to question keeps its answer, and a view-only member is told an agent must add it.",
+          "rule": "A scheduling instruction that names what to schedule and for whom or what, but no day or time (\"Add a calendar event for following up with Varun Somani\", \"Schedule a follow-up with Ramesh\"), is never answered with a guide telling the member to retype it. The Helper asks when, on web and mobile and in Helper Live, with no model call and no command charged, and never guesses a date. A reply that gives a day or time straight after that question is joined to the instruction and becomes the usual confirm card, however the date is said: \"tomorrow at 5 pm\", \"Jan 4th 11:00 a.m.\", \"January 4 at 11\" or \"the 4th of January\", with or without a leading \"Schedule on\". A bare ask with no detail (\"schedule a site visit\") keeps its guided tour, a how-to question keeps its answer, and a view-only member is told an agent must add it.",
           "tests": [
             {
               "file": "src/lib/copilot/commands.test.ts",
@@ -8421,6 +8454,10 @@
             },
             {
               "file": "src/lib/copilot/engine.commands.test.ts",
+              "case": "[CPL-023]"
+            },
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
               "case": "[CPL-023]"
             }
           ],
@@ -8723,7 +8760,7 @@
         },
         {
           "id": "CPL-035",
-          "rule": "The Helper's written answer never says it sent, shared, scheduled or changed something. That answer can only guide, so a reply that claims a finished action is replaced with a plain statement that nothing was sent or changed, and is not saved for reuse.",
+          "rule": "The Helper's written answer never says it sent, shared, scheduled or changed something, nor that it noted, saved, recorded or selected something, nor that it prepared something for the member to confirm on a card. That answer can only guide and never comes with a card, so a reply that claims a finished action is replaced with a plain statement that nothing was sent, saved or changed, and is not saved for reuse. An answer saved for reuse earlier that makes such a claim is not served; the question is answered afresh. A reply that says nothing was saved, or that tells the member how to do it, is left alone.",
           "tests": [
             {
               "file": "src/lib/copilot/honest-reply.test.ts",
@@ -8812,7 +8849,7 @@
         },
         {
           "id": "CPL-038",
-          "rule": "While Helper Live's microphone is open the bar shows it on web and mobile: a ring pulses on the mic and a wave scrolls with the level the microphone is really picking up, with a small ripple when nobody speaks. The panel opens when listening starts and closes when it ends, and is only as tall as its handle and the wave; a touch on the words or the handle closes or opens it without stopping the microphone. The text box wraps, scrolls and grows when touched, so a long transcript can be read whole before it is sent, and a touch on the words never replaces a text being written. While a task runs, a touch shows it in full. With reduced motion set on the device the ring and the ripple stay still. On mobile the bar sits above the tab bar on a tab screen and at the bottom edge on every other screen, so it never lies over the tabs, and a result card ends above the bar. On another screen it shrinks to a button (CPL-048).",
+          "rule": "While Helper Live's microphone is open the bar shows it on web and mobile: a ring pulses on the mic and a wave scrolls with the level the microphone is really picking up, with a small ripple when nobody speaks. The panel opens when listening starts and closes when it ends, and is only as tall as its handle and the wave; a touch on the words or the handle closes or opens it without stopping the microphone. The text box wraps, scrolls and grows when touched, so a long transcript can be read whole before it is sent, and a touch on the words never replaces a text being written. While a task runs, a touch shows it in full. With reduced motion set on the device the ring and the ripple stay still. On mobile the bar sits above the tab bar on a tab screen and at the bottom edge on every other screen, so it never lies over the tabs. On web and mobile a result card, or the history notice, is the top of the bar itself, one surface with the microphone under it, never a separate panel at the top of the screen; it is only as tall as the screen allows and a long result scrolls inside it. While a card is open and nothing is being said the bar reads Tap the mic to continue with a line on what to say next, such as asking for a change to an invoice. On another screen it shrinks to a button (CPL-048).",
           "tests": [
             {
               "file": "src/lib/copilot/live/voice-activity.test.ts",
@@ -8829,10 +8866,19 @@
             {
               "file": "mobile/lib/copilot-live.test.ts",
               "case": "[CPL-038]"
+            },
+            {
+              "file": "src/lib/copilot/live/protocol.test.ts",
+              "case": "[CPL-038]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CPL-038]"
             }
           ],
           "guards": [
             "src/lib/copilot/live/voice-activity.ts",
+            "src/lib/copilot/live/protocol.ts",
             "src/components/copilot/copilot-live.tsx",
             "src/components/copilot/live-voice-wave.tsx",
             "mobile/components/copilot-live.tsx",
@@ -11089,7 +11135,7 @@
         },
         {
           "id": "RDR-005",
-          "rule": "Alerts we start to buyers go out from 7:30 AM and stop at 9:00 PM on the Indian clock (07:30 allowed, 21:00 held): the instant new-listing alert, the daily buyer digest and its alerts-consent ask, the \"did it match\" question after a share, the showcase check-in, the deal status notice and the scheduled post-call check-in. A stricter client quiet period set by the workspace still wins and a looser one does not open these hours, but a workspace that switches client quiet hours off holds nothing. A contact filed as Agent is never held on the new-listing alert or the digest. The clock is read at delivery, so a queued row or a retry cannot pass it, and a held item stays unsent and unclaimed, or keeps its place in the queue, with no attempt spent. Replies to a person who wrote in, by the bot, a flow, an automation or an enquiry auto-reply, never read quiet hours in the shared sender or the inbound chain, and neither does the answer to a call the lead just had. Agent and account-owner notifications keep their own period.",
+          "rule": "Alerts we start to buyers go out from 7:30 AM and stop at 9:00 PM on the Indian clock (07:30 allowed, 21:00 held): the instant new-listing alert, the daily buyer digest and its alerts-consent ask, the \"did it match\" question after a share, the showcase check-in, the deal status notice and the scheduled post-call check-in. A stricter client quiet period set by the workspace still wins and a looser one does not open these hours, but a workspace that switches client quiet hours off holds nothing. A contact filed as Agent is never held on any alert that reaches one: the new-listing alert, the digest, the deal status notice and the post-call check-in. The clock is read at delivery, so a queued row or a retry cannot pass it, and a held item stays unsent and unclaimed, or keeps its place in the queue, with no attempt spent. Replies to a person who wrote in, by the bot, a flow, an automation or an enquiry auto-reply, never read quiet hours in the shared sender or the inbound chain, and neither does the answer to a call the lead just had. Agent and account-owner notifications keep their own period.",
           "tests": [
             {
               "file": "src/lib/notifications/quiet-hours.test.ts",
@@ -11116,6 +11162,10 @@
               "case": "[RDR-005]"
             },
             {
+              "file": "src/lib/deals/status-notices.test.ts",
+              "case": "[RDR-005]"
+            },
+            {
               "file": "src/lib/whatsapp/inbound/held-replay.test.ts",
               "case": "[RDR-005]"
             }
@@ -11128,7 +11178,7 @@
         },
         {
           "id": "RDR-006",
-          "rule": "Deal Mode alerts, listing status updates and offer outcomes raised outside the buyer alert hours wait in held_buyer_alerts and go out, once, on the first 15-minute run after the hours open. The same news in one night is one row. Each is checked again before it goes: a listing that changed status, an offer that moved on, a Deal Mode switched down or a contact made inactive drops it, as does being more than a day late. A send that never reached Meta is retried hourly, three times in all; one Meta accepted, or one whose run died mid-send, is never repeated. A contact filed as Agent is not held on the Deal Mode alert or the status update.",
+          "rule": "Deal Mode alerts, listing status updates and offer outcomes raised outside the buyer alert hours wait in held_buyer_alerts and go out, once, on the first 15-minute run after the hours open. The same news in one night is one row. Each is checked again before it goes: a listing that changed status, an offer that moved on, a Deal Mode switched down or a contact made inactive drops it, as does being more than a day late. A send that never reached Meta is retried hourly, three times in all; one Meta accepted, or one whose run died mid-send, is never repeated. A contact filed as Agent is not held on any of the three.",
           "tests": [
             {
               "file": "src/lib/buyer/held-alerts.test.ts",

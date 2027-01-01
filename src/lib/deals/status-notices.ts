@@ -27,6 +27,7 @@ import {
   isSessionOpenResult,
   sendDenNotificationResult,
 } from '@/lib/den/notify';
+import { isAgentContact } from '@/lib/inventory/showcase-audience';
 import { isListingHidden } from '@/lib/moderation/listing-hold';
 import { buyerAlertHold, runClock } from '@/lib/notifications/quiet-hours';
 import { accountBrandName } from '@/lib/showcase/account-showcase-url';
@@ -442,7 +443,7 @@ export async function drainDealStatusNotices(
     const [contactLookup, propertyLookup] = await Promise.all([
       db
         .from('contacts')
-        .select('id, name, phone, is_archived, is_merged')
+        .select('id, name, phone, classification, is_archived, is_merged')
         .eq('id', row.contact_id)
         .eq('account_id', accountId)
         .maybeSingle(),
@@ -473,6 +474,7 @@ export async function drainDealStatusNotices(
       id: string;
       name: string | null;
       phone: string | null;
+      classification?: string | null;
       is_archived?: boolean | null;
       is_merged?: boolean | null;
     } | null;
@@ -534,7 +536,7 @@ export async function drainDealStatusNotices(
     }
 
     holdAt ??= await buyerAlertHold(accountId);
-    if (holdAt(clock()).isQuiet) {
+    if (!isAgentContact(recipient) && holdAt(clock()).isQuiet) {
       await holdNotice(db, row, 'Held through client quiet hours');
       summary.deferred++;
       continue;

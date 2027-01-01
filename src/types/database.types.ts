@@ -6513,6 +6513,11 @@ export type Database = {
           default_particulars: string;
           default_sac: string;
           default_share_percent: number;
+          gst_certificate_details: Json | null;
+          gst_certificate_mime_type: string | null;
+          gst_certificate_name: string | null;
+          gst_certificate_path: string | null;
+          gst_certificate_uploaded_at: string | null;
           gst_mode: string;
           gst_note: string;
           gst_rate: number;
@@ -6546,6 +6551,11 @@ export type Database = {
           default_particulars?: string;
           default_sac?: string;
           default_share_percent?: number;
+          gst_certificate_details?: Json | null;
+          gst_certificate_mime_type?: string | null;
+          gst_certificate_name?: string | null;
+          gst_certificate_path?: string | null;
+          gst_certificate_uploaded_at?: string | null;
           gst_mode?: string;
           gst_note?: string;
           gst_rate?: number;
@@ -6579,6 +6589,11 @@ export type Database = {
           default_particulars?: string;
           default_sac?: string;
           default_share_percent?: number;
+          gst_certificate_details?: Json | null;
+          gst_certificate_mime_type?: string | null;
+          gst_certificate_name?: string | null;
+          gst_certificate_path?: string | null;
+          gst_certificate_uploaded_at?: string | null;
           gst_mode?: string;
           gst_note?: string;
           gst_rate?: number;

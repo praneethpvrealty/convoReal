@@ -16,6 +16,7 @@ import {
   type DenNotificationResult,
 } from './notify';
 import { holdBuyerAlert } from '@/lib/buyer/held-alerts';
+import { isAgentContact } from '@/lib/inventory/showcase-audience';
 import { buyerAlertHold } from '@/lib/notifications/quiet-hours';
 import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
@@ -150,7 +151,8 @@ interface BidOutcomeNotice {
 
 /** WhatsApp ping to the BIDDER's buyer contact (when the bid was
  *  placed for one) on owner responses, held for the sending hours when
- *  the owner answers at night. Best-effort. */
+ *  the owner answers at night unless the contact is a fellow agent.
+ *  Best-effort. */
 export async function notifyBidderOfOutcome(
   db: SupabaseClient,
   args: Omit<BidOutcomeNotice, 'bidderContactId'> & {
@@ -163,7 +165,15 @@ export async function notifyBidderOfOutcome(
   const { deliverAt } = (await buyerAlertHold(args.bidderAccountId))(
     new Date()
   );
-  if (deliverAt) {
+  const { data: contact } = deliverAt
+    ? await db
+        .from('contacts')
+        .select('classification')
+        .eq('id', bidderContactId)
+        .eq('account_id', args.bidderAccountId)
+        .maybeSingle()
+    : { data: null };
+  if (deliverAt && !isAgentContact(contact ?? {})) {
     await holdBuyerAlert(
       db,
       {

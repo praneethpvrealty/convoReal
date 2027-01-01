@@ -621,6 +621,49 @@ describe('[DSN-003] who is never messaged, and when a row waits', () => {
     ]);
   });
 
+  it.each([
+    ['Agent', 1],
+    ['Buyer', 0],
+    ['Developer', 0],
+  ])(
+    '[RDR-005] during quiet hours a contact filed as %s is sent %i notices',
+    async (classification, sent) => {
+      vi.mocked(buyerAlertHold).mockResolvedValue(() => ({
+        isQuiet: true,
+        deliverAt: new Date('2026-10-15T02:00:00.000Z'),
+      }));
+      vi.mocked(isSessionOpenResult).mockResolvedValue({
+        open: true,
+        error: null,
+      });
+      vi.mocked(sendDenNotificationResult).mockResolvedValue({
+        sent: true,
+        reachedMeta: true,
+      });
+      const { db } = fakeDb({
+        deal_status_notifications: [
+          { data: [buyerRow], error: null },
+          { data: { id: 'n-1' }, error: null },
+          { data: { id: 'n-1' }, error: null },
+        ],
+        contacts: [
+          {
+            data: {
+              id: 'c-1',
+              name: 'Adithi Rao',
+              phone: '+919999999999',
+              classification,
+            },
+          },
+        ],
+        properties: [{ data: listing }],
+        journey_items: [{ data: { contact_id: 'c-1', status: 'dropped' } }],
+      });
+      await drainDealStatusNotices(db, 'acc-1', { now: NOW });
+      expect(sendDenNotificationResult).toHaveBeenCalledTimes(sent);
+    }
+  );
+
   it('a held row keeps its claim so it leaves the batch for an hour instead of heading every run', async () => {
     const { db, calls } = fakeDb({
       deal_status_notifications: [
