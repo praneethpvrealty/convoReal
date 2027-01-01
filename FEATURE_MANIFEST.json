@@ -8042,7 +8042,7 @@
         },
         {
           "id": "CPL-008",
-          "rule": "A spoken or typed instruction to schedule something (a visit, meeting, call or reminder) is recognised without a model call and answered with a confirm card on web and mobile that lists what the Helper understood; preparing the card writes no calendar record, a how-to question keeps its tour, a name that was not found is shown as not linked rather than guessed, and a client that does not send commands: true gets the Helper's earlier behaviour.",
+          "rule": "A spoken or typed instruction to schedule something (a visit, meeting, call or reminder) is recognised without a model call and answered with a confirm card on web and mobile that lists what the Helper understood; a date said month first (\"Jan 4th\"), with \"of\" (\"4th of January\") or with a dotted \"a.m.\" counts as a time, and so does an instruction that opens with \"Sir,\"; preparing the card writes no calendar record, a how-to question keeps its tour, a name that was not found is shown as not linked rather than guessed, and a client that does not send commands: true gets the Helper's earlier behaviour.",
           "tests": [
             {
               "file": "src/lib/copilot/commands.test.ts",
@@ -8446,7 +8446,7 @@
         },
         {
           "id": "CPL-023",
-          "rule": "A scheduling instruction that names what to schedule and for whom or what, but no day or time (\"Add a calendar event for following up with Varun Somani\", \"Schedule a follow-up with Ramesh\"), is never answered with a guide telling the member to retype it. The Helper asks when, on web and mobile and in Helper Live, with no model call and no command charged, and never guesses a date. A reply that gives a day or time straight after that question is joined to the instruction and becomes the usual confirm card. A bare ask with no detail (\"schedule a site visit\") keeps its guided tour, a how-to question keeps its answer, and a view-only member is told an agent must add it.",
+          "rule": "A scheduling instruction that names what to schedule and for whom or what, but no day or time (\"Add a calendar event for following up with Varun Somani\", \"Schedule a follow-up with Ramesh\"), is never answered with a guide telling the member to retype it. The Helper asks when, on web and mobile and in Helper Live, with no model call and no command charged, and never guesses a date. A reply that gives a day or time straight after that question is joined to the instruction and becomes the usual confirm card, however the date is said: \"tomorrow at 5 pm\", \"Jan 4th 11:00 a.m.\", \"January 4 at 11\" or \"the 4th of January\", with or without a leading \"Schedule on\". A bare ask with no detail (\"schedule a site visit\") keeps its guided tour, a how-to question keeps its answer, and a view-only member is told an agent must add it.",
           "tests": [
             {
               "file": "src/lib/copilot/commands.test.ts",
@@ -8454,6 +8454,10 @@
             },
             {
               "file": "src/lib/copilot/engine.commands.test.ts",
+              "case": "[CPL-023]"
+            },
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
               "case": "[CPL-023]"
             }
           ],
@@ -8756,7 +8760,7 @@
         },
         {
           "id": "CPL-035",
-          "rule": "The Helper's written answer never says it sent, shared, scheduled or changed something, nor that it noted, saved, recorded or selected something. That answer can only guide, so a reply that claims a finished action is replaced with a plain statement that nothing was sent, saved or changed, and is not saved for reuse. An answer saved for reuse earlier that makes such a claim is not served; the question is answered afresh. A reply that says nothing was saved, or that tells the member how to do it, is left alone.",
+          "rule": "The Helper's written answer never says it sent, shared, scheduled or changed something, nor that it noted, saved, recorded or selected something, nor that it prepared something for the member to confirm on a card. That answer can only guide and never comes with a card, so a reply that claims a finished action is replaced with a plain statement that nothing was sent, saved or changed, and is not saved for reuse. An answer saved for reuse earlier that makes such a claim is not served; the question is answered afresh. A reply that says nothing was saved, or that tells the member how to do it, is left alone.",
           "tests": [
             {
               "file": "src/lib/copilot/honest-reply.test.ts",

@@ -34,6 +34,16 @@ describe('the Helper never claims an action it did not take', () => {
     }
   });
 
+  it('[CPL-035] spots a reply that says a card was prepared', () => {
+    for (const reply of [
+      'I have prepared the site visit for Mr. Mohan Rao on January 4th at 11:00 a.m. Please confirm the details on the card to save this to your calendar.',
+      'I’ve drafted the meeting for Friday. Review the card and press Save.',
+      'I have put together a card for the follow-up call.',
+    ]) {
+      expect(claimsCompletedAction(reply), reply).toBe(true);
+    }
+  });
+
   it('[CPL-035] leaves guidance about how to do it alone', () => {
     for (const reply of [
       'Open Inventory, tap Share on the listing and pick Chetan Kumar. Nothing is sent until you confirm.',
@@ -47,6 +57,9 @@ describe('the Helper never claims an action it did not take', () => {
       'Once you have selected the property, press Share and pick the contacts.',
       'Saved filters appear at the top of Contacts after you have set them.',
       'I have set out the steps below.',
+      'I have prepared a message you can copy: "The flat is still available."',
+      'Say "Site visit with Ramesh tomorrow at 5 pm" and I will show a card. Nothing is saved until you confirm the card.',
+      'I have drafted a reply for you. Open the contact card to send it.',
       NOTHING_DONE_REPLY,
     ]) {
       expect(claimsCompletedAction(reply), reply).toBe(false);

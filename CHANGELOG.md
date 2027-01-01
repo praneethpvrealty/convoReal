@@ -19,9 +19,15 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
-- **Fellow agents are not held by buyer alert hours.** Deal status notices, offer
-  outcomes and post-call check-ins to a contact filed as Agent now go out at any
-  hour, like their other alerts.
+- **The Helper understands "Jan 4th 11:00 a.m." as a day and time.** After the
+  Helper asked "When should I put this on the calendar?", answering "Schedule on
+  Jan 4th 11:00 a.m." got "I have prepared the site visit… Please confirm the
+  details on the card", with no card. Dates said month first ("Jan 4th", "January
+  4"), with "of" ("4th of January") or with a dotted "a.m." or "p.m." are now read
+  as the time, so the answer joins your instruction and the confirm card appears.
+  An instruction that opens with "Sir," is read too. A written answer that points to
+  a card it says it prepared is replaced with a plain statement that nothing was
+  saved. In the Helper chat and Helper Live, on web and mobile.
 - **Your GST certificate now has a home in ConvoReal.** Owners and admins can
   upload the agency's GST registration certificate as a PDF or photo, up to 4 MB.
   It is kept privately with the agency's invoice details, and ConvoReal reads the
@@ -49,8 +55,7 @@ than a written entry. Newest first.
   notices, scheduled post-call check-ins, Deal Mode alerts, sold and status
   updates and offer outcomes wait for those hours instead of going out at night,
   and go once. News that changes overnight is dropped rather than sent late.
-  Fellow agents still get new-listing, digest, Deal Mode and status messages at
-  any hour. Replies to someone who messages you are not affected, and neither are
+  Contacts filed as Agent are not held: they still get these messages at any hour. Replies to someone who messages you are not affected, and neither are
   your own notifications.
 - **Client quiet hours now end at 7:30 AM by default.** Workspaces on the old
   9 PM – 8 AM hours move to 9 PM – 7:30 AM; any other hours you set are kept, and
