@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   inboxMessageHitMap,
+  inboxRowsSettled,
   inboxSearchPreview,
   inboxSearchTerm,
   searchSnippet,
@@ -54,5 +55,27 @@ describe('[INB-030] inbox search preview', () => {
     expect(inboxSearchPreview(text, 'viewings')).toBe(
       'Two new viewings this week'
     );
+  });
+});
+
+describe('[INB-076] whether the loaded rows answer the typed search', () => {
+  it('waits for the typed text to be searched', () => {
+    expect(inboxRowsSettled('zzskydivecheck', '', false)).toBe(false);
+    expect(inboxRowsSettled('zzskydivecheck', 'villa', false)).toBe(false);
+  });
+
+  it('waits while the rows still belong to the previous query', () => {
+    expect(inboxRowsSettled('zzskydivecheck', 'zzskydivecheck', true)).toBe(
+      false
+    );
+    expect(inboxRowsSettled('', '', true)).toBe(false);
+  });
+
+  it('settles once the rows are the answer', () => {
+    expect(inboxRowsSettled(' zzskydivecheck ', 'zzskydivecheck', false)).toBe(
+      true
+    );
+    expect(inboxRowsSettled('', '', false)).toBe(true);
+    expect(inboxRowsSettled('z', '', false)).toBe(true);
   });
 });

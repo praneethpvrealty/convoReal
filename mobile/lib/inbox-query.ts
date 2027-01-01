@@ -1,7 +1,12 @@
+import { inboxSearchTerm } from '@shared/lib/conversations/inbox-search';
 import { ilikeTerm } from '@shared/lib/postgrest-search';
 import type { InboxFilterValue } from '@shared/lib/conversations/inbox-filters';
 
-import { CONVERSATION_CLOSE_REASONS } from '@/lib/conversation-closure';
+import {
+  CONVERSATION_CLOSE_REASONS,
+  conversationCloseReasonLabel,
+  type ConversationCloseReason,
+} from '@/lib/conversation-closure';
 import { UNANSWERED_GRACE_MS } from '@/lib/reply-state';
 
 export const INBOX_PAGE_SIZE = 40;
@@ -122,12 +127,16 @@ export function nextActiveOffset(
   return next < ids.length ? next : undefined;
 }
 
+interface SearchableConversation {
+  id: string;
+  last_message_text?: string | null;
+  close_reason?: ConversationCloseReason | null;
+  close_note?: string | null;
+  contact?: { name?: string | null; phone?: string | null } | null;
+}
+
 export function matchesLoadedSearch(
-  conversation: {
-    last_message_text?: string | null;
-    close_note?: string | null;
-    contact?: { name?: string | null; phone?: string | null } | null;
-  },
+  conversation: Omit<SearchableConversation, 'id'>,
   raw: string
 ): boolean {
   const q = raw.trim().toLowerCase();
@@ -136,6 +145,29 @@ export function matchesLoadedSearch(
     conversation.contact?.name,
     conversation.contact?.phone,
     conversation.last_message_text,
+    conversationCloseReasonLabel(conversation.close_reason),
     conversation.close_note,
   ].some((value) => value?.toLowerCase().includes(q));
+}
+
+export function inboxSearchRows<T extends SearchableConversation>(
+  rows: T[],
+  {
+    typed,
+    searchTerm,
+    settled,
+    lookupIds,
+  }: {
+    typed: string;
+    searchTerm: string;
+    settled: boolean;
+    lookupIds: ReadonlySet<string>;
+  }
+): T[] {
+  if (settled && searchTerm) return rows;
+  const knownIds =
+    inboxSearchTerm(typed) === searchTerm ? lookupIds : new Set<string>();
+  return rows.filter(
+    (row) => knownIds.has(row.id) || matchesLoadedSearch(row, typed)
+  );
 }

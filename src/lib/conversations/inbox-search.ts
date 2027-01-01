@@ -14,6 +14,14 @@ export function inboxSearchTerm(raw: string): string {
   return term.length >= INBOX_SEARCH_MIN_LENGTH ? term : '';
 }
 
+export function inboxRowsSettled(
+  typed: string,
+  searchTerm: string,
+  rowsArePrevious: boolean
+): boolean {
+  return !rowsArePrevious && inboxSearchTerm(typed) === searchTerm;
+}
+
 export function inboxMessageHitMap(
   rows: readonly InboxMessageHit[] | null | undefined
 ): Map<string, InboxMessageHit> {

@@ -7433,6 +7433,22 @@ describe('[UIX-009] mobile lists page, failed loads retry and edits are not lost
     expect(inbox).not.toContain('c.contact?.name?.toLowerCase().includes(q)');
   });
 
+  it('[INB-076] never shows rows left over from the previous search', () => {
+    const webInbox = webSource('components/inbox/conversation-list.tsx');
+    for (const source of [inbox, webInbox]) {
+      expect(source).toContain(
+        'const rowsSettled = inboxRowsSettled(search, searchTerm, isPlaceholderData);'
+      );
+    }
+    expect(inbox).toContain(
+      "const searchTerm = inboxSearchTerm(search) ? debouncedTerm : '';"
+    );
+    expect(inbox).toContain('settled: rowsSettled,');
+    expect(inbox).toContain(
+      '(!data || (!rowsSettled && filtered.length === 0))'
+    );
+  });
+
   it('[UIX-009] pages contacts and builds search from the shared filter', () => {
     expect(contacts).toContain('useInfiniteQuery({');
     expect(contacts).toContain(
@@ -7452,7 +7468,7 @@ describe('[UIX-009] mobile lists page, failed loads retry and edits are not lost
     }
     expect(inbox).toContain('const searchFailed =');
     expect(inbox).toContain("select('id, contacts!inner(id)')");
-    expect(inbox).toContain('matchesLoadedSearch(c, shortSearch)');
+    expect(inbox).toContain('inboxSearchRows(data ?? [], {');
     expect(inbox).toContain('nextActiveOffset(activeIds, all.length)');
     expect(inbox).toMatch(
       /!isFetchingNextPage &&\s*!isFetchNextPageError\s*\)/

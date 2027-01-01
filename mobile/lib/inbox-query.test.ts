@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { INBOX_FILTERS } from '@shared/lib/conversations/inbox-filters';
+import { inboxRowsSettled } from '@shared/lib/conversations/inbox-search';
 
 import {
   INBOX_ID_CAP,
@@ -9,6 +10,7 @@ import {
   inboxContactSearchFilter,
   inboxFilterPlan,
   inboxSearchFilter,
+  inboxSearchRows,
   activeIdsPage,
   nextActiveOffset,
   matchesLoadedSearch,
@@ -135,5 +137,61 @@ describe('[UIX-009] inbox paging and short searches', () => {
     expect(matchesLoadedSearch(row, '7')).toBe(true);
     expect(matchesLoadedSearch(row, 'z')).toBe(false);
     expect(matchesLoadedSearch(row, ' ')).toBe(true);
+  });
+});
+
+describe('[INB-076] rows shown while an inbox search runs', () => {
+  const inbox = [
+    { id: 'c1', last_message_text: 'Site visit', contact: { name: 'Asha' } },
+    { id: 'c2', last_message_text: 'Thanks', contact: { name: 'Ravi' } },
+    {
+      id: 'c3',
+      last_message_text: 'Ok',
+      close_reason: 'not_responding' as const,
+      contact: { name: 'Meera' },
+    },
+  ];
+  const shown = (
+    rows: typeof inbox,
+    typed: string,
+    searchTerm: string,
+    rowsArePrevious: boolean,
+    lookupIds: string[] = []
+  ) =>
+    inboxSearchRows(rows, {
+      typed,
+      searchTerm,
+      settled: inboxRowsSettled(typed, searchTerm, rowsArePrevious),
+      lookupIds: new Set(lookupIds),
+    }).map((row) => row.id);
+
+  it('never brings the previous rows back for a search nothing matches', () => {
+    expect(shown(inbox, 'zzskydivecheck', '', false)).toEqual([]);
+    expect(shown(inbox, 'zzskydivecheck', 'zzskydivecheck', true)).toEqual([]);
+    expect(shown([], 'zzskydivecheck', 'zzskydivecheck', false)).toEqual([]);
+  });
+
+  it('keeps a loaded match on screen from the first keystroke to the answer', () => {
+    expect(shown(inbox, 'ravi', '', false)).toEqual(['c2']);
+    expect(shown(inbox, 'ravi', 'ravi', true)).toEqual(['c2']);
+    expect(shown([inbox[1]], 'ravi', 'ravi', false)).toEqual(['c2']);
+    expect(shown(inbox, 'not responding', 'not responding', true)).toEqual([
+      'c3',
+    ]);
+  });
+
+  it('shows a thread the running search found in an older message', () => {
+    expect(shown(inbox, 'orchid', 'orchid', true, ['c1'])).toEqual(['c1']);
+    expect(shown([inbox[0]], 'orchid', 'orchid', false, ['c1'])).toEqual([
+      'c1',
+    ]);
+  });
+
+  it('drops the last search as soon as a different one is typed', () => {
+    expect(shown([inbox[0]], 'ravi', 'orchid', false, ['c1'])).toEqual([]);
+  });
+
+  it('shows every loaded row again once the box is cleared', () => {
+    expect(shown(inbox, '', '', false)).toEqual(['c1', 'c2', 'c3']);
   });
 });

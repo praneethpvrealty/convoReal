@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Inbox search no longer flashes the whole inbox.** While a search was still
+  running, the inbox could show "No matches", bring back every conversation for a
+  moment, then show "No matches" again. Now only conversations that match stay on
+  screen, the list shows that it is loading until the search has finished, and
+  clearing the box goes straight back to the inbox. Web and mobile.
 - **Buyer alerts keep to 7:30 AM – 9 PM (IST).** New-listing alerts, the daily
   match digest, the "did it match" question, showcase check-ins, deal status
   notices, scheduled post-call check-ins, Deal Mode alerts, sold and status

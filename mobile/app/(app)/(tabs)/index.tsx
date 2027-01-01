@@ -47,6 +47,7 @@ import { TAB_BAR_CLEARANCE } from '@/app/(app)/(tabs)/_layout';
 import { useUndoBar, type UndoBarHandle } from '@/components/undo-bar';
 import {
   inboxMessageHitMap,
+  inboxRowsSettled,
   inboxSearchTerm,
   inboxSearchPreview,
   type InboxMessageHit,
@@ -77,7 +78,7 @@ import {
   inboxContactSearchFilter,
   inboxFilterPlan,
   inboxSearchFilter,
-  matchesLoadedSearch,
+  inboxSearchRows,
   nextActiveOffset,
   activeIdsPage,
 } from '@/lib/inbox-query';
@@ -248,7 +249,8 @@ export default function InboxScreen() {
     };
   }, [accountId, userId]);
 
-  const searchTerm = inboxSearchTerm(useDebounced(search));
+  const debouncedTerm = inboxSearchTerm(useDebounced(search));
+  const searchTerm = inboxSearchTerm(search) ? debouncedTerm : '';
   const {
     data: messageHits,
     isPending: messageHitsPending,
@@ -311,6 +313,11 @@ export default function InboxScreen() {
         : null,
     [searchTerm, searchContactIds, messageHits]
   );
+  const lookupIds = useMemo(
+    () =>
+      new Set([...(searchContactIds ?? []), ...(messageHits?.keys() ?? [])]),
+    [searchContactIds, messageHits]
+  );
   const activeIds = useMemo(
     () => (filter === 'active' ? activeConversationIds(activity ?? []) : null),
     [filter, activity]
@@ -332,6 +339,7 @@ export default function InboxScreen() {
     hasNextPage,
     isFetchingNextPage,
     isFetchNextPageError,
+    isPlaceholderData,
   } = useInfiniteQuery({
     queryKey: [
       'conversations',
@@ -359,7 +367,7 @@ export default function InboxScreen() {
   );
   const loadFailed =
     isError || searchFailed || (filter === 'active' && activityFailed);
-  const isLoading = pagesLoading || (!data && !loadFailed);
+  const rowsSettled = inboxRowsSettled(search, searchTerm, isPlaceholderData);
   const pull = usePullRefresh(() =>
     Promise.all([
       searchTerm ? refetchMessageSearch() : null,
@@ -369,12 +377,14 @@ export default function InboxScreen() {
     ])
   );
 
-  const shortSearch = searchTerm === '' ? search.trim() : '';
   const filtered = useMemo(() => {
     if (searchFailed) return [];
-    let list = data ?? [];
-    if (shortSearch)
-      list = list.filter((c) => matchesLoadedSearch(c, shortSearch));
+    let list = inboxSearchRows(data ?? [], {
+      typed: search,
+      searchTerm,
+      settled: rowsSettled,
+      lookupIds,
+    });
     if (filter === 'unread') list = list.filter((c) => c.unread_count > 0);
     else if (filter === 'needs_reply')
       // Longest-waiting first: the closer a thread is to losing its
@@ -410,14 +420,27 @@ export default function InboxScreen() {
     else if (filter === 'open' || filter === 'pending' || filter === 'closed')
       list = list.filter((c) => c.status === filter);
     return list;
-  }, [data, filter, activityById, searchFailed, shortSearch]);
+  }, [
+    data,
+    filter,
+    activityById,
+    searchFailed,
+    search,
+    searchTerm,
+    rowsSettled,
+    lookupIds,
+  ]);
+  const isLoading =
+    pagesLoading ||
+    (!loadFailed && (!data || (!rowsSettled && filtered.length === 0)));
 
   const loadMore = () => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+    if (rowsSettled && hasNextPage && !isFetchingNextPage) void fetchNextPage();
   };
   useEffect(() => {
     if (
       data &&
+      rowsSettled &&
       filtered.length < INBOX_PAGE_SIZE / 2 &&
       hasNextPage &&
       !isFetchingNextPage &&
@@ -427,6 +450,7 @@ export default function InboxScreen() {
     }
   }, [
     data,
+    rowsSettled,
     filtered.length,
     hasNextPage,
     isFetchingNextPage,

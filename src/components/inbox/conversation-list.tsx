@@ -47,6 +47,7 @@ import { ConversationListSkeleton } from '@/components/inbox/conversation-list-s
 import { conversationCloseReasonLabel } from '@/lib/conversations/closure';
 import {
   inboxMessageHitMap,
+  inboxRowsSettled,
   inboxSearchTerm,
   inboxSearchPreview,
   type InboxMessageHit,
@@ -328,11 +329,13 @@ export function ConversationList({
     onConversationsLoadedRef.current = onConversationsLoaded;
   });
 
-  const [searchTerm, setSearchTerm] = useState(() => inboxSearchTerm(search));
+  const typedTerm = inboxSearchTerm(search);
+  const [debouncedTerm, setDebouncedTerm] = useState(typedTerm);
   useEffect(() => {
-    const timer = setTimeout(() => setSearchTerm(inboxSearchTerm(search)), 250);
+    const timer = setTimeout(() => setDebouncedTerm(typedTerm), 250);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [typedTerm]);
+  const searchTerm = typedTerm ? debouncedTerm : '';
 
   const archived = filter === 'archived';
   const messageSearch = useQuery({
@@ -460,7 +463,9 @@ export function ConversationList({
     hasNextPage,
     isFetchingNextPage,
     isFetchNextPageError,
+    isPlaceholderData,
   } = conversationsQuery;
+  const rowsSettled = inboxRowsSettled(search, searchTerm, isPlaceholderData);
 
   const pagedRows = useMemo(
     () => (pages ? inboxRows(pages.pages) : null),
@@ -483,8 +488,21 @@ export function ConversationList({
   );
   const serverMatchIds = useMemo(
     () =>
-      searchTerm && pagedRows ? new Set(pagedRows.map((c) => c.id)) : null,
-    [searchTerm, pagedRows]
+      typedTerm && typedTerm === searchTerm
+        ? new Set([
+            ...(contactSearch.data ?? []),
+            ...(messageHits?.keys() ?? []),
+            ...(rowsSettled ? (pagedRows ?? []).map((c) => c.id) : []),
+          ])
+        : null,
+    [
+      typedTerm,
+      searchTerm,
+      contactSearch.data,
+      messageHits,
+      rowsSettled,
+      pagedRows,
+    ]
   );
 
   useEffect(() => {
@@ -644,7 +662,6 @@ export function ConversationList({
           lastMsg.includes(q) ||
           closeReason.includes(q) ||
           closeNote.includes(q) ||
-          Boolean(messageHits?.has(c.id)) ||
           Boolean(serverMatchIds?.has(c.id))
         );
       });
@@ -662,7 +679,6 @@ export function ConversationList({
     user?.id,
     userPhoneDigits,
     activityById,
-    messageHits,
     serverMatchIds,
     pinnedId,
   ]);
@@ -828,7 +844,7 @@ export function ConversationList({
               retrying={conversationsQuery.isFetching}
             />
           </div>
-        ) : loading ? (
+        ) : loading || (!rowsSettled && filtered.length === 0) ? (
           <ConversationListSkeleton />
         ) : filtered.length === 0 && !hasNextPage ? (
           <div className="px-4 py-12 text-center">

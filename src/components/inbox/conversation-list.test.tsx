@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "settings": { "disableIframePageLoading": true, "disableJavaScriptFileLoading": true, "disableCSSFileLoading": true } }
 
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   render,
@@ -388,6 +389,91 @@ describe('ConversationList', () => {
         )
       ).toBe(true)
     );
+  });
+
+  describe('[INB-076] while a search is running', () => {
+    function Inbox() {
+      const [rows, setRows] = useState<Conversation[]>([]);
+      return (
+        <ConversationList
+          activeConversationId={null}
+          onSelect={() => {}}
+          conversations={rows}
+          onConversationsLoaded={setRows}
+        />
+      );
+    }
+
+    async function openInbox() {
+      render(
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <Inbox />
+        </QueryClientProvider>
+      );
+      await waitFor(() => expect(fetches.resolvers).toHaveLength(1));
+      fetches.resolvers[0].resolve([
+        { ...conversation('c1', 'Adithi'), assigned_agent_id: 'u1' },
+        { ...conversation('c2', 'Naveen'), assigned_agent_id: 'u1' },
+      ]);
+      await screen.findByText('Adithi');
+      const seen: string[] = [];
+      const note = () => {
+        const state = [
+          ...['Adithi', 'Naveen', 'No conversations found'].filter((text) =>
+            screen.queryByText(text)
+          ),
+          ...(loadingList() ? ['loading'] : []),
+        ].join('+');
+        if (seen.at(-1) !== state) seen.push(state);
+      };
+      const observer = new MutationObserver(note);
+      observer.observe(document.body, { childList: true, subtree: true });
+      const type = (value: string) => {
+        seen.length = 0;
+        fireEvent.change(
+          screen.getByPlaceholderText('Search conversations...'),
+          { target: { value } }
+        );
+        note();
+      };
+      const answer = async (count: number, rows: unknown[]) => {
+        await waitFor(() => expect(fetches.resolvers).toHaveLength(count));
+        fetches.resolvers[count - 1].resolve(rows);
+      };
+      return { seen, type, answer };
+    }
+
+    it('never brings the old rows back for a search nothing matches', async () => {
+      const { seen, type, answer } = await openInbox();
+      type('zzskydivecheck');
+      await answer(2, []);
+      await answer(3, []);
+      await screen.findByText('No conversations found');
+      expect(seen).toEqual(['loading', 'No conversations found']);
+    });
+
+    it('keeps a loaded match on screen and nothing else', async () => {
+      const { seen, type, answer } = await openInbox();
+      type('navee');
+      await answer(2, [{ id: 'c2' }]);
+      await waitFor(() => expect(fetches.resolvers).toHaveLength(3));
+      expect(seen).toEqual(['Naveen']);
+    });
+
+    it('returns to the inbox at once when the box is cleared', async () => {
+      const { seen, type, answer } = await openInbox();
+      type('zzskydivecheck');
+      await answer(2, []);
+      await answer(3, []);
+      await screen.findByText('No conversations found');
+      type('');
+      await screen.findByText('Adithi');
+      expect(seen).toEqual(['Adithi+Naveen']);
+    });
   });
 
   it('[UIX-012] tells the agent when undoing an archive fails', async () => {

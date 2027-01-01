@@ -1373,6 +1373,28 @@
               "case": "[INB-074]"
             }
           ]
+        },
+        {
+          "id": "INB-076",
+          "rule": "While an inbox search is still running, web and mobile never show rows left over from the previous view or search. A loaded thread stays on screen only if it matches what is typed or the running search's lookups found it, and when none does the list shows its loading state. \"No matches\" and \"No conversations found\" appear only once the search for the typed text has answered, and clearing the box returns to the inbox at once. A failed search still says so and offers Retry (UIX-009).",
+          "tests": [
+            {
+              "file": "src/components/inbox/conversation-list.test.tsx",
+              "case": "[INB-076]"
+            },
+            {
+              "file": "src/lib/conversations/inbox-search.test.ts",
+              "case": "[INB-076]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[INB-076]"
+            },
+            {
+              "file": "mobile/lib/inbox-query.test.ts",
+              "case": "[INB-076]"
+            }
+          ]
         }
       ]
     },
