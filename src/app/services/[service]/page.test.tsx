@@ -99,6 +99,28 @@ describe('[PRP-105] service page', () => {
     expect(nav).not.toContain('/services/farm-management');
   });
 
+  it('builds the WhatsApp link from digits only', async () => {
+    state.context = {
+      ...state.context,
+      engineWhatsAppPhone: '+91 83173 02613',
+      services: [
+        {
+          id: 's1',
+          slug: 'loan-services',
+          title: 'Loan services',
+          description: 'Arranged through banks.',
+          content: null,
+        },
+      ],
+    };
+    const html = await render('loan-services');
+    expect(html).toContain('href="https://wa.me/918317302613?text=');
+    const listed = await render('land-due-diligence');
+    expect(listed.slice(listed.indexOf('Other services'))).toContain(
+      '/services/loan-services?ref=acct-1'
+    );
+  });
+
   it('answers not found for a service the workspace does not have', async () => {
     await expect(render('no-such-service')).rejects.toThrow('NEXT_NOT_FOUND');
   });

@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **A workspace's own services are listed with the standard ones.** A service
+  added in Settings appeared under Our Services and on the other service
+  pages, but not in the showcase's Property advisory block or on the location
+  pages. All three now list the standard services followed by the
+  workspace's own. The "Contact on WhatsApp" button on such a service page
+  opened a broken link when the connected number was stored with a plus sign
+  or spaces; it now opens the chat. Web only (public showcase).
 - **Service and location pages now look and behave like the showcase they
   belong to.** A showcase's service pages and "Property consultant in …"
   pages were white pages with no header, and on a `name.convoreal.com`

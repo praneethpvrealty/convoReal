@@ -691,6 +691,7 @@ export default async function RootPage({ searchParams }: PageProps) {
             <AuthorityLinks
               businessName={siteName}
               properties={publishedProperties}
+              services={services}
               accountId={accountId}
             />
           )
