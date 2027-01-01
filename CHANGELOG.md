@@ -19,6 +19,15 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **An unlocked direct-owner property closes once it is sold.** When another
+  workspace's listing is sold, rented, taken off the market, archived or
+  rejected, its Match Radar card now says so and no longer shows the address,
+  photos or owner contact. The unlock is kept, so the details open again with
+  no new charge if the listing comes back. A workspace whose offer was accepted
+  keeps everything, and a live offer can still be withdrawn. A listing that is
+  only unpublished or under contract stays open as before. A closed listing can
+  no longer be unlocked or take a new offer, and no credits are spent trying.
+  Web only: unlocking is not in the mobile app.
 - **Review invoice no longer runs edge to edge in the app.** The invoice
   review sheet's labels and fields touched both sides of the screen while its
   title sat inset. They now line up with the title, and the Buyer, Seller and

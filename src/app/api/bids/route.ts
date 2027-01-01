@@ -17,6 +17,7 @@ import {
 } from '@/lib/auth/account';
 import { denAdmin } from '@/lib/den/auth';
 import { appendBidEvent, bidExpiryIso, notifyOwnerOfBid } from '@/lib/den/bids';
+import { isListingClosed } from '@/lib/inventory/listing-status';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
 export async function GET(req: NextRequest) {
@@ -80,12 +81,16 @@ export async function POST(req: NextRequest) {
     const { data: property } = await db
       .from('properties')
       .select(
-        'id, account_id, title, listing_type, deal_mode, is_published, min_bid, owner_contact_id'
+        'id, account_id, title, status, listing_type, deal_mode, is_published, min_bid, owner_contact_id'
       )
       .eq('id', propertyId)
       .maybeSingle();
     if (!property) throw new UserFacingError('Property not found', 404);
-    if (property.deal_mode === 'off' || !property.is_published) {
+    if (
+      property.deal_mode === 'off' ||
+      !property.is_published ||
+      isListingClosed(property.status)
+    ) {
       throw new UserFacingError(
         'The owner is no longer accepting offers on this property.',
         409
