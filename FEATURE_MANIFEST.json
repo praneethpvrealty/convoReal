@@ -1396,6 +1396,10 @@
               "case": "[INB-075]"
             },
             {
+              "file": "src/app/req/[token]/page.test.tsx",
+              "case": "[INB-075]"
+            },
+            {
               "file": "src/lib/pulse/member-view.test.ts",
               "case": "[INB-075]"
             },
