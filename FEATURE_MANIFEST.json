@@ -2700,6 +2700,39 @@
             "src/app/api/invoices/[id]/route.ts",
             "src/app/api/invoices/[id]/issue/route.ts"
           ]
+        },
+        {
+          "id": "INV-012",
+          "rule": "An owner or admin can store the agency's GST registration certificate with its invoice settings, on web and mobile. The file is a PDF or a JPEG, PNG or WebP photo of at most 4 MB, kept at one fixed name in the account's own folder of the private agency-documents bucket and reached only through a short-lived signed link from an admin-only route; a stored path outside that folder is neither linked nor deleted. Reading the certificate costs no credits, is limited to five reads an hour per account, and only proposes: the firm name, address, GSTIN, PAN and state it finds are saved as details of the certificate, and the letterhead fields invoices print change only when an admin saves them. A GSTIN is proposed only when its check character agrees, and the PAN and state are taken from that GSTIN, never from the model. The file is stored even when it cannot be read, is not a GST certificate, or the hourly reads are used up, and the reply says which.",
+          "tests": [
+            {
+              "file": "src/lib/invoices/gst-certificate.test.ts",
+              "case": "[INV-012]"
+            },
+            {
+              "file": "src/lib/invoices/gst-certificate-read.test.ts",
+              "case": "[INV-012]"
+            },
+            {
+              "file": "src/app/api/invoice-settings/gst-certificate/route.test.ts",
+              "case": "[INV-012]"
+            },
+            {
+              "file": "mobile/lib/gst-certificate.test.ts",
+              "case": "[INV-012]"
+            },
+            {
+              "file": "mobile/lib/gst-certificate-api.test.ts",
+              "case": "[INV-012]"
+            }
+          ],
+          "guards": [
+            "src/lib/invoices/gst-certificate.ts",
+            "src/lib/invoices/gst-certificate-read.ts",
+            "src/app/api/invoice-settings/gst-certificate/route.ts",
+            "mobile/lib/gst-certificate.ts",
+            "mobile/lib/gst-certificate-api.ts"
+          ]
         }
       ]
     },
@@ -8732,7 +8765,7 @@
         },
         {
           "id": "CPL-035",
-          "rule": "The Helper's written answer never says it sent, shared, scheduled or changed something. That answer can only guide, so a reply that claims a finished action is replaced with a plain statement that nothing was sent or changed, and is not saved for reuse.",
+          "rule": "The Helper's written answer never says it sent, shared, scheduled or changed something, nor that it noted, saved, recorded or selected something. That answer can only guide, so a reply that claims a finished action is replaced with a plain statement that nothing was sent, saved or changed, and is not saved for reuse. An answer saved for reuse earlier that makes such a claim is not served; the question is answered afresh. A reply that says nothing was saved, or that tells the member how to do it, is left alone.",
           "tests": [
             {
               "file": "src/lib/copilot/honest-reply.test.ts",
