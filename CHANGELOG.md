@@ -19,6 +19,22 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Service and location pages now look and behave like the showcase they
+  belong to.** A showcase's service pages and "Property consultant in …"
+  pages were white pages with no header, and on a `name.convoreal.com`
+  showcase they opened under the default workspace: the service page carried
+  another business's name and every location link answered "not found". They
+  now open in the workspace's own showcase design with its header (business
+  name, Browse properties, Portal Login), list the other services, and end
+  with the showcase footer. Every link keeps the visitor on the same
+  workspace. The Property advisory block on the showcase is drawn in the
+  showcase's colours and sits above the copyright line instead of below it.
+  A custom service's page text is now shown as plain text with its line
+  breaks; HTML typed there is no longer run as markup.
+  Web only (public showcase). Self-hosters on the wildcard Worker can also pin
+  `__tenant` on `/services/*` and `/property-consultants/*`, so a typed or
+  search-result address opens the right workspace too; see
+  `docs/domain-rehosting-guide.md`.
 - **Review invoice no longer runs edge to edge in the app.** The invoice
   review sheet's labels and fields touched both sides of the screen while its
   title sat inset. They now line up with the title, and the Buyer, Seller and

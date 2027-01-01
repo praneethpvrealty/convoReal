@@ -153,12 +153,32 @@ async function render(params: Record<string, string>) {
       initialAgentMode?: boolean;
       agentAudience?: boolean;
       initialIds?: string[];
+      beforeFooter?: ReactElement<{ accountId: string }>;
     },
   };
 }
 
 beforeEach(() => {
   state.targetProperty = null;
+});
+
+describe('advisory block', () => {
+  it('[PRP-105] sits inside the showcase, above its footer, and names the workspace', async () => {
+    const { tree, props } = await render({ ref: 'acct-1' });
+    const type = props.beforeFooter?.type as { name?: string } | undefined;
+    expect(type?.name).toBe('AuthorityLinks');
+    expect(props.beforeFooter?.props.accountId).toBe('acct-1');
+    const siblings = (tree as ReactElement<{ children: ReactNode[] }>).props
+      .children;
+    expect(
+      siblings.some(
+        (child) =>
+          (child as ReactElement | null)?.type &&
+          ((child as ReactElement).type as { name?: string }).name ===
+            'AuthorityLinks'
+      )
+    ).toBe(false);
+  });
 });
 
 describe('share token pins', () => {

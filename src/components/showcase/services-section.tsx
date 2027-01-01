@@ -5,12 +5,14 @@ import { AgencyService } from '@/types';
 import * as LucideIcons from 'lucide-react';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import { tenantHref } from '@/lib/seo/authority';
 
 interface ServicesSectionProps {
   services: AgencyService[];
+  accountId?: string;
 }
 
-export function ServicesSection({ services }: ServicesSectionProps) {
+export function ServicesSection({ services, accountId }: ServicesSectionProps) {
   if (!services || services.length === 0) return null;
 
   return (
@@ -38,7 +40,7 @@ export function ServicesSection({ services }: ServicesSectionProps) {
             return (
               <Link
                 key={service.id}
-                href={`/services/${service.slug}`}
+                href={tenantHref(`/services/${service.slug}`, accountId)}
                 className="group relative flex cursor-pointer flex-col items-start gap-4 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/50 p-6 transition-all hover:border-slate-700 hover:bg-slate-800"
               >
                 <div className="from-primary/5 absolute inset-0 bg-gradient-to-br to-transparent opacity-0 transition-opacity group-hover:opacity-100" />

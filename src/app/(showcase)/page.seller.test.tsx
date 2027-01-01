@@ -130,10 +130,16 @@ function findShowcaseView(node: ReactNode): ReactElement | null {
 function hasAuthorityLinks(node: ReactNode): boolean {
   if (!node || typeof node !== 'object') return false;
   if (Array.isArray(node)) return node.some(hasAuthorityLinks);
-  const element = node as ReactElement<{ children?: ReactNode }>;
+  const element = node as ReactElement<{
+    children?: ReactNode;
+    beforeFooter?: ReactNode;
+  }>;
   const type = element.type as { name?: string } | string;
   if (typeof type === 'function' && type.name === 'AuthorityLinks') return true;
-  return hasAuthorityLinks(element.props?.children);
+  return (
+    hasAuthorityLinks(element.props?.children) ||
+    hasAuthorityLinks(element.props?.beforeFooter)
+  );
 }
 
 async function renderSellerPage(params: Record<string, string>) {

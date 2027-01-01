@@ -686,13 +686,16 @@ export default async function RootPage({ searchParams }: PageProps) {
         showcase3dEnabled={presentation.threeDimensional}
         designFontClassName={dealFloorFontClassName}
         sellerPageSlug={sellerPage ? sellerSlug : undefined}
+        beforeFooter={
+          sellerPage ? undefined : (
+            <AuthorityLinks
+              businessName={siteName}
+              properties={publishedProperties}
+              accountId={accountId}
+            />
+          )
+        }
       />
-      {!sellerPage && (
-        <AuthorityLinks
-          businessName={siteName}
-          properties={publishedProperties}
-        />
-      )}
     </>
   );
 }

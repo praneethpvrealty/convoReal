@@ -89,13 +89,19 @@ Cloudflare proxies wildcard records on every plan (since September 2022), and it
          return fetch(request);
        }
        const target = new URL(url.pathname + url.search, CANONICAL);
-       if (url.pathname === '/') target.searchParams.set('__tenant', label);
+       if (
+         url.pathname === '/' ||
+         url.pathname.startsWith('/services/') ||
+         url.pathname.startsWith('/property-consultants/')
+       ) {
+         target.searchParams.set('__tenant', label);
+       }
        return fetch(new Request(target, request));
      },
    };
    ```
 
-   Only `/` gets the `__tenant` param — it is the only route that resolves a tenant from it, and keeping it off `/_next/*` and `/api/*` keeps their cache keys clean. Everything else is proxied as-is, so assets and API calls made from a tenant page work unchanged.
+   Only `/`, `/services/*` and `/property-consultants/*` get the `__tenant` param — they are the routes that resolve a tenant from it (`src/lib/seo/authority-context.ts` for the two advisory routes), and keeping it off `/_next/*` and `/api/*` keeps their cache keys clean. Everything else is proxied as-is, so assets and API calls made from a tenant page work unchanged. A Worker that still pins only `/` keeps working: links from a showcase to its advisory pages carry the workspace as `?ref=`, so only an address typed or found in search on a tenant host opens under the default workspace until the Worker is updated.
 
 3. **Routes** — on the `convoreal.com` zone, Workers Routes:
    - `*.convoreal.com/*` → the Worker above.
