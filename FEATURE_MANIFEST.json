@@ -2466,6 +2466,17 @@
           ]
         },
         {
+          "id": "CAL-027",
+          "rule": "A voice-note appointment reminder queued before the workspace's client quiet hours and reached by the worker after they began is not sent: the worker checks before rendering and again before each send, and hands the reminder back to the reminder cron, which sends it once the quiet hours end.",
+          "tests": [
+            {
+              "file": "src/lib/voice/reminder-audio-worker.test.ts",
+              "case": "[CAL-027]"
+            }
+          ],
+          "guards": ["src/lib/voice/reminder-audio-worker.ts"]
+        },
+        {
           "id": "CAL-028",
           "rule": "Appointment and to-do reminders use only contacts, liaisons and properties of the event's own workspace. A linked record of another workspace is never called, messaged or queued for a voice note, and its name, phone, title and address appear in no client reminder, event reminder, morning digest message, overdue nudge, to-do reminder, 'Message contact' send or reschedule notice. The reminder still goes to everyone who does belong, and an appointment left with nobody to reach is marked done instead of being retried every run.",
           "tests": [
@@ -2492,17 +2503,6 @@
             "src/lib/calendar/agent-reminders.ts",
             "src/lib/calendar/todo-reminders.ts"
           ]
-        },
-        {
-          "id": "CAL-027",
-          "rule": "A voice-note appointment reminder queued before the workspace's client quiet hours and reached by the worker after they began is not sent: the worker checks before rendering and again before each send, and hands the reminder back to the reminder cron, which sends it once the quiet hours end.",
-          "tests": [
-            {
-              "file": "src/lib/voice/reminder-audio-worker.test.ts",
-              "case": "[CAL-027]"
-            }
-          ],
-          "guards": ["src/lib/voice/reminder-audio-worker.ts"]
         }
       ]
     },
