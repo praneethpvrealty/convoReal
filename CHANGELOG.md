@@ -19,14 +19,17 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
-- **Reminders never reach or mention another workspace's people or listings.** If
+- **Reminders and agendas never use another workspace's people or listings.** If
   an event was wrongly linked to another workspace's contact, liaison or
   property, its reminders now leave them out: no call or message to them, and no
   name, number or address in yours. Everyone else on the event is still reminded.
-- **Meetings and to-dos can only be linked to your own workspace's contacts.**
-  If the person on a Helper card was merged or removed before you confirm, the
-  card now asks you to pick someone else. **Migration required:**
-  `20270101110000_event_contacts_same_workspace.sql`.
+  The agenda PDF, calendar feed, Google Calendar, the WhatsApp "today" and
+  schedule replies, the agenda API and portal expiry reminders leave them out too.
+- **Meetings and to-dos can only be linked to your own workspace's contacts,
+  properties and liaisons.** If the person on a Helper card was merged or removed
+  before you confirm, the card now asks you to pick someone else. Merging contacts
+  and showcase enquiries no longer touch another workspace's records.
+  **Migration required:** `20270101110000_event_links_same_workspace.sql`.
 - **Helper Live now confirms a meeting, reminder or new record without
   leaving.** Asking Live to schedule a meeting, set a reminder, add a lead or
   a listing, or change a record used to close Live and open the Helper chat

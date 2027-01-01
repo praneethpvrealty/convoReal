@@ -8,6 +8,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.localdb.ts'],
+    // Every file uses the one database, so they take turns.
+    fileParallelism: false,
     globalSetup: ['./src/test/local-db/global-setup.ts'],
     env: {
       NEXT_PUBLIC_SUPABASE_URL: 'http://local-db.invalid',

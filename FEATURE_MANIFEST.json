@@ -2503,6 +2503,27 @@
             "src/lib/calendar/agent-reminders.ts",
             "src/lib/calendar/todo-reminders.ts"
           ]
+        },
+        {
+          "id": "CAL-029",
+          "rule": "Every service-role reader of calendar links leaves out a contact or property of another workspace and still lists the event or to-do: the agenda PDF, the calendar feed and Google Calendar sync, the WhatsApp \"today\" reply and event matching, the schedule reply to a client (which lists only the workspace's own events), the stuck-conversation rescue, GET /api/v1/agenda and the portal listing expiry reminder.",
+          "tests": [
+            {
+              "file": "src/lib/calendar/event-link-readers.test.ts",
+              "case": "[CAL-029]"
+            },
+            {
+              "file": "src/lib/whatsapp/inbound/chain/stuck-thread-rescue-step.test.ts",
+              "case": "[CAL-029]"
+            }
+          ],
+          "guards": [
+            "src/lib/calendar/own-links.ts",
+            "src/lib/calendar/daily-agenda.ts",
+            "src/lib/calendar/member-events.ts",
+            "src/app/api/v1/agenda/route.ts",
+            "src/lib/portals/expiry-reminders.ts"
+          ]
         }
       ]
     },
@@ -8176,20 +8197,28 @@
         },
         {
           "id": "CPL-059",
-          "rule": "A meeting or to-do is linked only to contacts of its own workspace. Confirming a calendar card checks its contact again and, when that contact was merged, deleted or is no longer visible to the member, saves nothing and asks for another person; the card stays changeable. The database refuses any write, service role included, that adds a contact of another workspace to an appointment or to-do, while a row that already holds such a link can still be changed.",
+          "rule": "A meeting or to-do is linked only to contacts, properties and liaisons of its own workspace. Confirming a calendar card checks its contact again and, when that contact was merged, deleted or is no longer visible to the member, saves nothing and asks for another person; the card stays changeable. The database refuses any write, service role included, that adds a contact, property or liaison of another workspace to an appointment or to-do, or moves one to a workspace its links do not belong to, while a row that already holds such a link can still be changed. Merging contacts re-points only the workspace's own events, to-dos and notes, and a showcase enquiry naming a listing of another workspace is filed without that link.",
           "tests": [
             {
               "file": "src/lib/copilot/command-store.test.ts",
               "case": "[CPL-059]"
             },
             {
-              "file": "src/lib/migrations/event-contacts-same-workspace.test.ts",
+              "file": "src/lib/migrations/event-links-same-workspace.test.ts",
+              "case": "[CPL-059]"
+            },
+            {
+              "file": "src/app/api/contacts/merge/route.test.ts",
+              "case": "[CPL-059]"
+            },
+            {
+              "file": "src/app/api/public/inquiry/listing-link.test.ts",
               "case": "[CPL-059]"
             }
           ],
           "guards": [
             "src/lib/copilot/command-store.ts",
-            "supabase/migrations/20270101110000_event_contacts_same_workspace.sql"
+            "supabase/migrations/20270101110000_event_links_same_workspace.sql"
           ]
         },
         {

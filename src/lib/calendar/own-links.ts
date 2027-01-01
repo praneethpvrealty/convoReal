@@ -2,9 +2,9 @@ type Link = { account_id: string } | null | undefined;
 
 /**
  * Drops a linked contact, property or liaison that belongs to another
- * workspace. Reminders read with the service role, which skips RLS, and the
- * foreign keys only check that the linked row exists, so each link has to be
- * compared with the event's own workspace before anyone is messaged about it.
+ * workspace. Reminders and agendas read with the service role, which skips
+ * RLS, and the foreign keys only check that the linked row exists, so each link
+ * has to be compared with the event's own workspace before it is used or shown.
  */
 export function withOwnLinks<T extends { account_id: string }>(row: T): T {
   const own: T & Partial<Record<'contact' | 'property' | 'liaison', unknown>> =

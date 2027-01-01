@@ -111,6 +111,7 @@ describe('buildPortalExpiryReminderCopy', () => {
           expires_on: null,
           property: {
             id: 'property-1',
+            account_id: 'account-1',
             title: 'Maple House',
             property_code: 'PROP-1',
           },
@@ -135,6 +136,7 @@ describe('buildPortalExpiryReminderCopy', () => {
           expires_on: null,
           property: {
             id: 'property-2',
+            account_id: 'account-1',
             title: 'Lake View',
             property_code: 'PROP-2',
           },

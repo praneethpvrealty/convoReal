@@ -82,6 +82,28 @@ describe('POST /api/contacts/merge', () => {
     });
   });
 
+  it('[CPL-059] moves only its own workspace’s events, to-dos and notes', async () => {
+    const linked = ['contact_notes', 'appointments', 'todos'];
+    for (const table of linked) {
+      tables[table] = ['account-1', 'account-2'].map((account_id) => ({
+        id: account_id,
+        account_id,
+        contact_id: 'dupe',
+      }));
+    }
+    await POST(
+      new Request('http://localhost/api/contacts/merge', {
+        method: 'POST',
+        body: JSON.stringify({ sourceId: 'dupe', targetId: 'keep' }),
+      }) as never
+    );
+    for (const table of linked) {
+      // The merge also adds an audit note, after these.
+      const [own, other] = tables[table].map((row) => row.contact_id);
+      expect([own, other]).toEqual(['keep', 'dupe']);
+    }
+  });
+
   describe('[CTM-027] the contact photo', () => {
     const merge = () =>
       POST(

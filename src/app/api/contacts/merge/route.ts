@@ -135,16 +135,19 @@ export async function POST(request: NextRequest) {
       admin
         .from('contact_notes')
         .update({ contact_id: targetId })
+        .eq('account_id', ctx.accountId)
         .eq('contact_id', sourceId),
 
       admin
         .from('appointments')
         .update({ contact_id: targetId })
+        .eq('account_id', ctx.accountId)
         .eq('contact_id', sourceId),
 
       admin
         .from('todos')
         .update({ contact_id: targetId })
+        .eq('account_id', ctx.accountId)
         .eq('contact_id', sourceId),
     ]);
 

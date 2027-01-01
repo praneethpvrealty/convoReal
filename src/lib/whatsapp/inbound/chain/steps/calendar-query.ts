@@ -1,6 +1,7 @@
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
+import { withOwnLinks } from '@/lib/calendar/own-links';
 import { isLeadScheduleQuery } from '@/lib/calendar/whatsapp-scheduler';
 import type { InboundChainContext, StepResult } from '../context';
 
@@ -8,6 +9,7 @@ export async function calendarQuery(
   ctx: InboundChainContext
 ): Promise<StepResult> {
   const {
+    accountId,
     accessToken,
     phoneNumberId,
     senderPhone,
@@ -24,7 +26,10 @@ export async function calendarQuery(
     const nowIso = new Date().toISOString();
     const { data: appointments, error: apptError } = await supabaseAdmin()
       .from('appointments')
-      .select('*, property:properties(title, location, sublocality)')
+      .select(
+        '*, property:properties(account_id, title, location, sublocality)'
+      )
+      .eq('account_id', accountId)
       .eq('contact_id', contactRecord.id)
       .eq('status', 'scheduled')
       .gte('start_time', nowIso)
@@ -42,7 +47,7 @@ export async function calendarQuery(
     } else {
       replyText = `Hi ${contactRecord.name || 'there'},\n\nHere are your upcoming scheduled visits:\n\n`;
 
-      appointments.forEach(
+      appointments.map(withOwnLinks).forEach(
         (
           appt: {
             start_time: string;
