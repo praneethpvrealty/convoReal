@@ -22,7 +22,25 @@ than a written entry. Newest first.
 - **Meetings and to-dos can only be linked to your own workspace's contacts.**
   If the person on a Helper card was merged or removed before you confirm, the
   card now asks you to pick someone else. **Migration required:**
-  `20270101073000_event_contacts_same_workspace.sql`.
+  `20270101110000_event_contacts_same_workspace.sql`.
+- **The Helper understands "Jan 4th 11:00 a.m." as a day and time.** After the
+  Helper asked "When should I put this on the calendar?", answering "Schedule on
+  Jan 4th 11:00 a.m." got "I have prepared the site visit… Please confirm the
+  details on the card", with no card. Dates said month first ("Jan 4th", "January
+  4"), with "of" ("4th of January") or with a dotted "a.m." or "p.m." are now read
+  as the time, so the answer joins your instruction and the confirm card appears.
+  An instruction that opens with "Sir," is read too. A written answer that points to
+  a card it says it prepared is replaced with a plain statement that nothing was
+  saved. In the Helper chat and Helper Live, on web and mobile.
+- **Your GST certificate now has a home in ConvoReal.** Owners and admins can
+  upload the agency's GST registration certificate as a PDF or photo, up to 4 MB.
+  It is kept privately with the agency's invoice details, and ConvoReal reads the
+  firm name, address, GSTIN, PAN and state from it. The details are shown for you
+  to check: nothing prints on an invoice until you save them. Reading costs no
+  credits. On the web it is in Settings → Profile → Invoicing; in the app, under
+  More → GST certificate & agency details, where the firm name, address, GSTIN
+  and PAN can now be edited too. The Helper points here when asked about a GST
+  certificate. **Migration required:** `20270101073000_gst_certificate.sql`.
 - **The Helper no longer says it noted or selected something it did not.** Telling
   the Helper chat "10 am to 5 pm available" got "I have noted your availability",
   and asking to message a listing's buyers got "I have selected that property for

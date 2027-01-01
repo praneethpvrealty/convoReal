@@ -91,6 +91,30 @@ describe('the Helper’s written answer', () => {
     }
   );
 
+  it('[CPL-035] replaces a reply that points to a card it never made', async () => {
+    generateJson.mockResolvedValue(
+      JSON.stringify({
+        reply:
+          'I have prepared the site visit for Mr. Mohan Rao on January 4th at 11:00 a.m. Please confirm the details on the card to save this to your calendar.',
+        tourId: 'helper-commands',
+        navigateTo: null,
+        unsupported: null,
+      })
+    );
+    const answer = await answerQuestion({
+      audience: 'agent',
+      message: 'Mohan Rao is free on the 4th, in the morning',
+      pathname: '/dashboard',
+      history: [],
+      accountId: 'account-1',
+      platform: 'web',
+    });
+    expect(generateJson).toHaveBeenCalledTimes(1);
+    expect(answer.reply).toBe(NOTHING_DONE_REPLY);
+    expect(answer.actions).toBeUndefined();
+    expect(answer.cacheId).toBeUndefined();
+  });
+
   it('[CPL-035] does not serve a saved answer that claims it stored something', async () => {
     embedText.mockResolvedValue([0.1, 0.2]);
     lookupCachedAnswer.mockResolvedValue({

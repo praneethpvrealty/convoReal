@@ -152,7 +152,7 @@ const INSTRUCTIONAL =
   /\b(?:how\s+(?:do|can|should|would)\s+(?:i|we|you)|how\s+to|show\s+me\s+how|kaise|where\s+(?:do|can)\s+i)\b/i;
 
 const POLITE_PREFIX =
-  /^\s*(?:(?:hey|hi|ok|okay|please|pls)[\s,]+)*(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?|i\s+(?:want|need|would\s+like)\s+(?:you\s+)?to\s+|please\s+)?/i;
+  /^\s*(?:(?:hey|hi|ok|okay|please|pls|sir|madam)[\s,]+)*(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?|i\s+(?:want|need|would\s+like)\s+(?:you\s+)?to\s+|please\s+)?/i;
 
 const QUESTION_START =
   /^(?:who|whom|whose|which|what|when|where|why|how|do|does|did|is|are|was|were|am|can|could|would|should|will|have|has|show|list|find|tell|open|kya|kaun|kab|kahan)\b/i;
@@ -184,7 +184,7 @@ const REMIND_LEAD = /\bremind\s+(?:me|us)\s+(?:again\s+)?(?:by\s+)?/i;
 const SET_REMINDER = /\bset\s+(?:a\s+)?reminder\b/i;
 
 const TIME_CUE =
-  /\b(?:today|tonight|tomorrow|tmrw|day\s+after(?:\s+tomorrow)?|this\s+(?:morning|afternoon|evening|weekend|week)|next\s+(?:week|month|mon|tue|wed|thu|fri|sat|sun)[a-z]*|(?:on\s+|this\s+|coming\s+)?(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?|in\s+\d+\s+(?:min(?:ute)?s?|hours?|hrs?|days?|weeks?)|after\s+(?:a|one|two|\d+)\s+(?:days?|weeks?|months?)|\d{1,2}(?::\d{2})?\s*(?:am|pm)|at\s+\d{1,2}(?::\d{2})?\b|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|aaj|kal|parso|subah|shaam|baje)\b/i;
+  /\b(?:today|tonight|tomorrow|tmrw|day\s+after(?:\s+tomorrow)?|this\s+(?:morning|afternoon|evening|weekend|week)|next\s+(?:week|month|mon|tue|wed|thu|fri|sat|sun)[a-z]*|(?:on\s+|this\s+|coming\s+)?(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?|in\s+\d+\s+(?:min(?:ute)?s?|hours?|hrs?|days?|weeks?)|after\s+(?:a|one|two|\d+)\s+(?:days?|weeks?|months?)|\d{1,2}(?::\d{2})?\s*(?:a\.?m|p\.?m)|at\s+\d{1,2}(?::\d{2})?\b|\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?|aaj|kal|parso|subah|shaam|baje)\b/i;
 
 const LEADING_EVENT_NOUN =
   /^(?:site\s*visit|visit|meeting|meet|call|follow[\s-]?up|appointment)\b/i;
