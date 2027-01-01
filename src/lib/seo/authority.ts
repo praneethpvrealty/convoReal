@@ -108,6 +108,15 @@ export function getAuthorityService(slug: string): AuthorityService | null {
   return AUTHORITY_SERVICES.find((service) => service.slug === slug) ?? null;
 }
 
+export function tenantHref(
+  path: string,
+  accountId: string | null | undefined
+): string {
+  if (!accountId) return path;
+  const separator = path.includes('?') ? '&' : '?';
+  return `${path}${separator}ref=${encodeURIComponent(accountId)}`;
+}
+
 export function localitySlug(value: string): string {
   return value
     .normalize('NFKD')
