@@ -5,7 +5,7 @@ import { BRANDING } from '@/config/branding';
 import { ChevronRight } from 'lucide-react';
 import { PublicSiteShell } from '@/components/showcase/public-site-shell';
 import {
-  AUTHORITY_SERVICES,
+  advisoryServiceLinks,
   publishedLocalities,
   tenantHref,
 } from '@/lib/seo/authority';
@@ -183,7 +183,7 @@ export default async function ConsultantCityPage({
             Property advisory services
           </h2>
           <ul className="mt-5 text-sm">
-            {AUTHORITY_SERVICES.map((service) => (
+            {advisoryServiceLinks(context.services).map((service) => (
               <li key={service.slug}>
                 <Link
                   className="hover:text-primary flex min-h-11 items-center justify-between gap-3 border-t border-slate-900 py-2 font-semibold text-slate-200 transition-colors"

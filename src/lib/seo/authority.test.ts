@@ -3,6 +3,7 @@ import {
   AUTHORITY_SERVICES,
   getAuthorityService,
   localitySlug,
+  advisoryServiceLinks,
   publishedLocalities,
   tenantHref,
 } from './authority';
@@ -46,5 +47,22 @@ describe('SEO authority content', () => {
     expect(tenantHref('/services/property-sourcing', null)).toBe(
       '/services/property-sourcing'
     );
+  });
+
+  it('[PRP-105] lists a workspace’s own services after the standard ones', () => {
+    const links = advisoryServiceLinks([
+      { slug: 'loan-services', title: 'Loan services' },
+      { slug: null, title: 'No page yet' },
+      { slug: 'property-sourcing', title: 'Sourcing for investors' },
+    ]);
+    expect(links.map((link) => link.slug)).toEqual([
+      'property-sourcing',
+      'land-due-diligence',
+      'land-investment-advisory',
+      'commercial-property-advisory',
+      'loan-services',
+    ]);
+    expect(links[0].name).toBe('Sourcing for investors');
+    expect(links[4].name).toBe('Loan services');
   });
 });
