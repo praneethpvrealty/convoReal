@@ -1,8 +1,14 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { LIVE_ENTITIES, describeLiveEntities } from './catalog';
-import { findLiveRecords, liveSearchTerms, liveSearchZones } from './records';
+import { rowMatchesBengaluruZone } from '../../locality-match';
+import {
+  findLiveRecords,
+  liveSearchTerms,
+  liveSearchZones,
+  liveZoneRowMatches,
+} from './records';
 
 function fakeSupabase(rows: Record<string, unknown>[], count = rows.length) {
   const calls: Array<[string, ...unknown[]]> = [];
@@ -83,10 +89,32 @@ describe('Helper Live records', () => {
     expect(result.ignored).toEqual(['nonsense']);
   });
 
-  it('[CPL-060] searches a part of the city by the localities it covers', async () => {
+  it('[CPL-060] narrows a part of the city by its localities and lets the matching engine confirm each row', async () => {
     const fake = fakeSupabase([
       { id: 'p1', title: 'Shop in Hebbal', status: 'available' },
+      { id: 'p3', title: 'Plot', status: 'available' },
     ]);
+    fake.rpc.mockResolvedValueOnce({
+      data: [
+        { id: 'p1', matched: ['', '', 'Hebbal', '', 'Shop'], total: 4 },
+        {
+          id: 'p2',
+          matched: ['', '', 'Whitefield', '', 'Hall near the station'],
+          total: 4,
+        },
+        {
+          id: 'p3',
+          matched: ['', 'R T Nagar Post', '', '', 'Plot in North Bangalore'],
+          total: 4,
+        },
+        {
+          id: 'p4',
+          matched: ['', '', 'Kalyan Nagar 2nd Block', '', ''],
+          total: 4,
+        },
+      ],
+      error: null,
+    } as never);
     const result = await findLiveRecords(
       { supabase: fake.client, accountId: 'acct-1' },
       {
@@ -99,28 +127,102 @@ describe('Helper Live records', () => {
     expect(fake.rpc).toHaveBeenCalledTimes(1);
     const [name, args] = fake.rpc.mock.calls[0] as unknown as [
       string,
-      { p_places: string[]; p_terms: string[] },
+      { p_places: string[]; p_terms: string[]; p_limit: number },
     ];
     expect(name).toBe('copilot_live_area_search');
     expect(args).toMatchObject({
       p_account_id: 'acct-1',
       p_entity: 'properties',
       p_terms: ['commercial'],
+      p_limit: 300,
     });
     expect(args.p_places).toEqual(
       expect.arrayContaining([
-        'Hebbal',
-        'Yelahanka',
-        'Hennur',
+        'hebbal',
+        'yelahanka',
+        'hennur',
+        'kalyan',
         'north bangalore',
         'north bengaluru',
       ])
     );
-    expect(args.p_places).not.toContain('Whitefield');
+    expect(args.p_places).not.toContain('whitefield');
     expect(fake.calls).toContainEqual(['eq', 'account_id', 'acct-1']);
-    expect(fake.calls).toContainEqual(['in', 'id', ['p1']]);
+    expect(fake.calls).toContainEqual(['in', 'id', ['p1', 'p3', 'p4']]);
     expect(result.zones).toEqual(['North Bengaluru']);
-    expect(result.records).toHaveLength(1);
+    expect(result.partial).toBe(false);
+    expect(result.records.map((row) => row.matched)).toEqual([
+      ['area'],
+      ['area'],
+    ]);
+  });
+
+  it('[CPL-060] reads a locality the way the matching engine does', () => {
+    const east = liveSearchZones('properties', 'east bangalore')!;
+    const south = liveSearchZones('properties', 'south bengaluru')!;
+    const listing = (sublocality: string, title = '') => [
+      '',
+      sublocality,
+      '',
+      '',
+      title,
+    ];
+    expect(
+      liveZoneRowMatches('properties', east, listing('Indira Nagar'))
+    ).toBe(true);
+    expect(
+      liveZoneRowMatches(
+        'properties',
+        south,
+        listing('Electronics City Phase 1')
+      )
+    ).toBe(true);
+    expect(
+      liveZoneRowMatches(
+        'properties',
+        south,
+        listing('', 'Flat in East Bangalore')
+      )
+    ).toBe(false);
+    expect(
+      liveZoneRowMatches(
+        'properties',
+        east,
+        listing('', 'Flat in East Bangalore')
+      )
+    ).toBe(true);
+    expect(
+      liveZoneRowMatches('properties', east, listing('Yelahanka New Town'))
+    ).toBe(false);
+    for (const locality of ['Indiranagar', 'Whitefield', 'Marathahalli']) {
+      expect(
+        rowMatchesBengaluruZone({ sublocality: locality }, 'East Bengaluru')
+      ).toBe(liveZoneRowMatches('properties', east, listing(locality)));
+    }
+
+    expect(
+      liveZoneRowMatches('contacts', east, ['Indira Nagar', '3 BHK under 2 Cr'])
+    ).toBe(true);
+    expect(
+      liveZoneRowMatches('contacts', east, ['Yelahanka', 'wants a villa'])
+    ).toBe(false);
+    expect(
+      liveZoneRowMatches('contacts', east, ['', 'anywhere in east Bengaluru'])
+    ).toBe(true);
+  });
+
+  it('[CPL-060] says the count is a minimum when more rows than it can confirm were found', async () => {
+    const fake = fakeSupabase([{ id: 'p1', title: 'Shop in Hebbal' }]);
+    fake.rpc.mockResolvedValueOnce({
+      data: [{ id: 'p1', matched: ['', 'Hebbal', '', '', ''], total: 900 }],
+      error: null,
+    } as never);
+    const result = await findLiveRecords(
+      { supabase: fake.client, accountId: 'acct-1' },
+      { entity: 'properties', text: 'north bangalore' }
+    );
+    if ('error' in result) throw new Error(result.error);
+    expect(result.partial).toBe(true);
   });
 
   it('[CPL-060] says which part was searched when nothing is there, and leaves other searches as they were', async () => {
@@ -135,6 +237,19 @@ describe('Helper Live records', () => {
       'copilot_live_area_search',
       expect.objectContaining({ p_entity: 'contacts', p_terms: [] })
     );
+
+    const ruledOut = fakeSupabase([]);
+    await findLiveRecords(
+      { supabase: ruledOut.client, accountId: 'a' },
+      { entity: 'contacts', text: 'buyers East Bengaluru, not South Bangalore' }
+    );
+    expect(ruledOut.rpc).toHaveBeenCalledWith(
+      'copilot_live_area_search',
+      expect.objectContaining({ p_terms: ['buyers'] })
+    );
+    expect(
+      liveSearchZones('contacts', 'East Bengaluru, not South Bangalore')!.places
+    ).not.toContain('jayanagar');
 
     expect(liveSearchZones('properties', 'Whitefield')).toBeNull();
     expect(liveSearchZones('deals', 'north bangalore')).toBeNull();
@@ -152,22 +267,35 @@ describe('Helper Live records', () => {
     expect(found.zones).toBeUndefined();
   });
 
-  it('[CPL-060] the area search reads under the member’s own access and matches whole locality names', () => {
-    const sql = readFileSync(
-      join(
-        process.cwd(),
-        'supabase/migrations/20270101081804_copilot_live_area_search.sql'
-      ),
+  it('[CPL-060] the area search reads under the member’s own access and looks for the other words where the text search does', () => {
+    const migrations = readdirSync(join(process.cwd(), 'supabase/migrations'))
+      .filter((file) => file.includes('copilot_live_area_search'))
+      .sort();
+    expect(migrations).toHaveLength(2);
+    for (const file of migrations) {
+      const sql = readFileSync(
+        join(process.cwd(), 'supabase/migrations', file),
+        'utf8'
+      );
+      expect(sql).toContain('SECURITY INVOKER');
+      expect(sql).not.toContain('SECURITY DEFINER');
+      expect(sql).toContain('c.account_id = p_account_id');
+      expect(sql).toContain('p.account_id = p_account_id');
+      expect(sql).toContain(
+        'REVOKE ALL ON FUNCTION public.copilot_live_area_search(UUID, TEXT, TEXT[], TEXT[], INT) FROM PUBLIC, anon;'
+      );
+    }
+    const latest = readFileSync(
+      join(process.cwd(), 'supabase/migrations', migrations[1]),
       'utf8'
     );
-    expect(sql).toContain('SECURITY INVOKER');
-    expect(sql).not.toContain('SECURITY DEFINER');
-    expect(sql).toContain("SELECT DISTINCT ' ' || n.name || ' '");
-    expect(sql).toContain('c.account_id = p_account_id');
-    expect(sql).toContain('p.account_id = p_account_id');
-    expect(sql).toContain(
-      'REVOKE ALL ON FUNCTION public.copilot_live_area_search(UUID, TEXT, TEXT[], TEXT[], INT) FROM PUBLIC, anon;'
+    expect(latest).toContain('SELECT h.id, h.texts, COUNT(*) OVER ()::BIGINT');
+    expect(latest).toContain(
+      'p.location, p.sublocality, p.locality_canonical, p.city,'
     );
+    expect(latest).toContain("ARRAY_TO_STRING(c.areas_of_interest, ' '),");
+    expect(latest).toContain('FROM contact_notes n');
+    expect(latest).toContain("FROM UNNEST(STRING_TO_ARRAY(n, ' ')) AS stem");
   });
 
   it('[CPL-020] refuses a record kind outside the catalogue and caps the list at 25', async () => {

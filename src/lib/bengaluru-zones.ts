@@ -258,47 +258,62 @@ export function bengaluruZoneLocalities(value: string): readonly string[] {
 const ZONE_PHRASE =
   /\b(?:(north(?:[\s-]?(?:east|west))?|south(?:[\s-]?(?:east|west))?|east|west|central)\s+(?:bangalore|bengaluru)(?:\s+zone)?|cbd(?:\s*(?:&|and)\s*off[\s-]?cbd)?|off[\s-]?cbd|sbd|orr|outer ring road|pbd[\s-]?(?:east|south|north))\b/gi;
 
-function zonePhrases(text: string): RegExpMatchArray[] {
-  return [...text.matchAll(ZONE_PHRASE)].filter((match) => {
-    const preceding = text.slice(
-      Math.max(0, (match.index ?? 0) - 24),
-      match.index
-    );
-    return !/\b(?:not|except|excluding|exclude|avoid|no)\s*$/i.test(preceding);
+const NEGATION = /\b(?:not|except|excluding|exclude|avoid|no)\s*$/i;
+
+interface ZoneMention {
+  phrase: string;
+  /** Where the mention starts, its negating word included. */
+  start: number;
+  end: number;
+  excluded: boolean;
+}
+
+function zoneMentions(text: string): ZoneMention[] {
+  return [...text.matchAll(ZONE_PHRASE)].map((match) => {
+    const at = match.index ?? 0;
+    const negation = text.slice(Math.max(0, at - 24), at).match(NEGATION);
+    return {
+      phrase: match[0],
+      start: at - (negation?.[0].length ?? 0),
+      end: at + match[0].length,
+      excluded: !!negation,
+    };
   });
 }
 
 export function extractBengaluruZones(text: string): BengaluruZone[] {
-  const zones = zonePhrases(text)
-    .map((match) => canonicalBengaluruZone(match[0]))
+  const zones = zoneMentions(text)
+    .filter((mention) => !mention.excluded)
+    .map((mention) => canonicalBengaluruZone(mention.phrase))
     .filter((zone): zone is BengaluruZone => zone !== null);
   return [...new Set(zones)];
 }
 
 /** The zones a search names, the words used for them, and the text left
- *  once those words are taken out. */
+ *  once every mention of a zone is taken out, a ruled-out one ("not South
+ *  Bangalore") with its negating word. */
 export function splitBengaluruZones(text: string): {
   zones: BengaluruZone[];
   said: string[];
   rest: string;
 } {
-  const phrases = zonePhrases(text).filter((match) =>
-    canonicalBengaluruZone(match[0])
+  const mentions = zoneMentions(text).filter((mention) =>
+    canonicalBengaluruZone(mention.phrase)
   );
   let rest = text;
-  for (const match of [...phrases].reverse()) {
-    const start = match.index ?? 0;
-    rest = `${rest.slice(0, start)} ${rest.slice(start + match[0].length)}`;
+  for (const mention of [...mentions].reverse()) {
+    rest = `${rest.slice(0, mention.start)} ${rest.slice(mention.end)}`;
   }
+  const named = mentions.filter((mention) => !mention.excluded);
   return {
     zones: [
       ...new Set(
-        phrases.map(
-          (match) => canonicalBengaluruZone(match[0]) as BengaluruZone
+        named.map(
+          (mention) => canonicalBengaluruZone(mention.phrase) as BengaluruZone
         )
       ),
     ],
-    said: [...new Set(phrases.map((match) => match[0].toLowerCase()))],
+    said: [...new Set(named.map((mention) => mention.phrase.toLowerCase()))],
     rest: rest.replace(/\s+/g, ' ').trim(),
   };
 }

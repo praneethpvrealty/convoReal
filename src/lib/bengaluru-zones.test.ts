@@ -26,12 +26,11 @@ describe('Bengaluru zones in a search', () => {
     });
   });
 
-  it('[CPL-060] leaves a locality, a bare direction and an excluded part alone', () => {
+  it('[CPL-060] leaves a locality and a bare direction alone', () => {
     for (const text of [
       'Whitefield',
       'east facing plots',
       'North Road villa',
-      'anything except north bangalore',
     ]) {
       expect(splitBengaluruZones(text)).toEqual({
         zones: [],
@@ -39,7 +38,25 @@ describe('Bengaluru zones in a search', () => {
         rest: text,
       });
     }
+  });
+
+  it('[CPL-060] takes a ruled-out part out of the words with its negating word', () => {
+    expect(
+      splitBengaluruZones('buyers in East Bengaluru, not South Bangalore')
+    ).toEqual({
+      zones: ['East Bengaluru'],
+      said: ['east bengaluru'],
+      rest: 'buyers in ,',
+    });
+    expect(splitBengaluruZones('anything except north bangalore')).toEqual({
+      zones: [],
+      said: [],
+      rest: 'anything',
+    });
     expect(extractBengaluruZones('not east bangalore')).toEqual([]);
+    expect(
+      extractBengaluruZones('East Bengaluru, not South Bangalore')
+    ).toEqual(['East Bengaluru']);
   });
 
   it('[CPL-060] counts the north-east and north-west under the north', () => {

@@ -37,7 +37,10 @@ than a written entry. Newest first.
   so Live found almost nothing and then listed everything instead. Live now
   searches every locality the part covers (Hebbal, Yelahanka, Hennur and the
   rest for the north), for listings and for contacts, on web and mobile.
-  **Migration required:** `20270101081804_copilot_live_area_search.sql`.
+  A locality is read the way property matching reads it, so "Indira Nagar"
+  counts as Indiranagar.
+  **Migrations required:** `20270101081804_copilot_live_area_search.sql`, then
+  `20270101090516_copilot_live_area_search_candidates.sql`.
 - **Add a note on a client by voice in Helper Live.** "Note that Anand Rao
   wants possession by March" or "Add a note for Kiran: budget is now 2 crore"
   drafts the note on the Live bar with the contact's name, on web and mobile.

@@ -2,7 +2,14 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   bengaluruZoneLocalities,
   splitBengaluruZones,
+  type BengaluruZone,
 } from '../../bengaluru-zones';
+import {
+  LOCALITY_MATCH_FIELDS,
+  localityStems,
+  rowMatchesBengaluruZone,
+  textContainsLocality,
+} from '../../locality-match';
 import { splitUnitNumber, unitNumberFilter } from '../../inventory/unit-number';
 import {
   liveEntity,
@@ -13,6 +20,8 @@ import {
 
 export const LIVE_RECORD_LIMIT = 25;
 const TEXT_MATCH_LIMIT = 100;
+/** Rows the area search may return for the matching engine to confirm. */
+const AREA_CANDIDATE_LIMIT = 300;
 export const LIVE_ID_LIMIT = 100;
 const MAX_TERMS = 6;
 const NUMBERED_LIMIT = 300;
@@ -60,27 +69,79 @@ const STOP_WORDS =
 
 const ZONED_ENTITIES = new Set(['contacts', 'properties']);
 
+export interface LiveSearchZones {
+  zones: BengaluruZone[];
+  /** The zone as the member said it, for a row that names the part itself. */
+  said: string[];
+  /** Each locality as the matching engine's stems, to narrow the read. */
+  places: string[];
+  rest: string;
+}
+
+function plain(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
 /** A part of the city named in a search ("North Bangalore", "ORR"), as the
  *  localities it covers, with the rest of the words. Contacts and listings
  *  name a locality, never the part, so the words as said match nothing. */
 export function liveSearchZones(
   entityKey: string,
   value: unknown
-): { zones: string[]; places: string[]; rest: string } | null {
+): LiveSearchZones | null {
   if (typeof value !== 'string' || !ZONED_ENTITIES.has(entityKey)) return null;
-  const { zones, said, rest } = splitBengaluruZones(value);
+  const { zones, said: phrases, rest } = splitBengaluruZones(value);
   if (!zones.length) return null;
+  const said = [
+    ...new Set(
+      [
+        ...zones,
+        ...phrases,
+        ...phrases.map((phrase) => phrase.replace(/bangalore/g, 'bengaluru')),
+      ].map(plain)
+    ),
+  ];
+  const localities = zones.flatMap((zone) => bengaluruZoneLocalities(zone));
   return {
     zones,
+    said,
     places: [
       ...new Set([
-        ...zones.flatMap((zone) => [zone, ...bengaluruZoneLocalities(zone)]),
+        ...localities.map(
+          (locality) => localityStems(locality).join(' ') || plain(locality)
+        ),
         ...said,
-        ...said.map((phrase) => phrase.replace(/bangalore/g, 'bengaluru')),
       ]),
-    ],
+    ].filter(Boolean),
     rest,
   };
+}
+
+/** Whether a row the area search returned is inside the part of the city,
+ *  by the matching engine's own reading of a locality. `texts` is the row's
+ *  locality text: a listing's five locality fields in the engine's order, or
+ *  every area and requirement a contact holds. */
+export function liveZoneRowMatches(
+  entityKey: string,
+  zoned: Pick<LiveSearchZones, 'zones' | 'said'>,
+  texts: string[]
+): boolean {
+  const spoken = ` ${texts.map(plain).join(' | ')} `;
+  if (zoned.said.some((phrase) => spoken.includes(` ${phrase} `))) return true;
+  if (entityKey === 'properties') {
+    const row = Object.fromEntries(
+      LOCALITY_MATCH_FIELDS.map((field, index) => [field, texts[index] ?? null])
+    );
+    return zoned.zones.some((zone) => rowMatchesBengaluruZone(row, zone));
+  }
+  return zoned.zones.some((zone) =>
+    bengaluruZoneLocalities(zone).some((locality) =>
+      texts.some((text) => !!text && textContainsLocality(text, locality))
+    )
+  );
 }
 
 export function liveSearchTerms(value: unknown): string[] {
@@ -292,6 +353,7 @@ async function readRecords(
 
   const matchedById = new Map<string, string[]>();
   let textTotal: number | null = null;
+  let areaCut = false;
   if (terms.length || zoned) {
     const { data, error } = zoned
       ? await ctx.supabase.rpc('copilot_live_area_search', {
@@ -299,7 +361,7 @@ async function readRecords(
           p_entity: entity.key,
           p_places: zoned.places,
           p_terms: terms,
-          p_limit: TEXT_MATCH_LIMIT,
+          p_limit: AREA_CANDIDATE_LIMIT,
         })
       : await ctx.supabase.rpc('copilot_live_text_search', {
           p_account_id: ctx.accountId,
@@ -308,13 +370,21 @@ async function readRecords(
           p_limit: TEXT_MATCH_LIMIT,
         });
     if (error) throw new Error(error.message);
-    const rows = (data ?? []) as Array<{
+    const found = (data ?? []) as Array<{
       id: string;
       matched: string[] | null;
       total: number | string | null;
     }>;
-    for (const row of rows) matchedById.set(row.id, row.matched ?? []);
-    textTotal = Number(rows[0]?.total ?? 0);
+    const rows = zoned
+      ? found.filter((row) =>
+          liveZoneRowMatches(entity.key, zoned, row.matched ?? [])
+        )
+      : found;
+    for (const row of rows.slice(0, TEXT_MATCH_LIMIT)) {
+      matchedById.set(row.id, zoned ? ['area'] : (row.matched ?? []));
+    }
+    textTotal = zoned ? rows.length : Number(rows[0]?.total ?? 0);
+    areaCut = !!zoned && Number(found[0]?.total ?? 0) > found.length;
     if (!rows.length) {
       return {
         entity,
@@ -387,7 +457,7 @@ async function readRecords(
       ? Math.max((textTotal ?? 0) - scopedOut, records.length)
       : (count ?? records.length);
   const partial =
-    capped && (filtered || !!sortColumn || !!ids || scopedOut > 0);
+    areaCut || (capped && (filtered || !!sortColumn || !!ids || scopedOut > 0));
   return {
     entity,
     records,
