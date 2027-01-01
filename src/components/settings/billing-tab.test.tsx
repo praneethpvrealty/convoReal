@@ -13,12 +13,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const state = vi.hoisted(() => ({
   plan: 'starter',
+  isOwner: true,
   subscription: null as Record<string, unknown> | null,
   refresh: vi.fn(),
 }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 vi.mock('sonner', () => ({ toast }));
+vi.mock('@/hooks/useAuth', () => ({
+  useAuth: () => ({ isOwner: state.isOwner }),
+}));
 vi.mock('@/hooks/usePlan', () => ({
   usePlan: () => ({
     plan: state.plan,
@@ -45,6 +49,7 @@ function renderTab() {
 
 beforeEach(() => {
   state.plan = 'starter';
+  state.isOwner = true;
   state.subscription = null;
   state.refresh.mockReset().mockResolvedValue(undefined);
   toast.success.mockReset();
@@ -281,4 +286,23 @@ describe('[BIL-013] choosing a higher plan without billing details', () => {
       await waitFor(() => expect(payments(url)).toBe(2));
     }
   );
+});
+
+describe('[BIL-013] the billing details section', () => {
+  const details = () =>
+    fetchMock.mock.calls.filter(([url]) => url === '/api/billing/details');
+
+  it('is there for the owner', () => {
+    renderTab();
+    expect(screen.getByText('Billing details')).toBeTruthy();
+    expect(details()).toHaveLength(1);
+  });
+
+  it('is not shown to or asked for by anyone else, who would only see an error', () => {
+    state.isOwner = false;
+    renderTab();
+    expect(screen.queryByText('Billing details')).toBeNull();
+    expect(details()).toHaveLength(0);
+    expect(screen.getByText('Monthly')).toBeTruthy();
+  });
 });

@@ -34,6 +34,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useAuth } from '@/hooks/useAuth';
 import { usePlan } from '@/hooks/usePlan';
 import { BILLING_DETAILS_REQUIRED } from '@/lib/invoices/billing-details';
 import {
@@ -254,6 +255,7 @@ async function confirmPaidCheckout(): Promise<{ plan: Plan | null }> {
 // ── Main component ──────────────────────────────────────────────────────────
 
 export function BillingTab() {
+  const { isOwner } = useAuth();
   const { plan, limits, usage, subscription, isLoading, refresh } = usePlan();
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
@@ -531,7 +533,7 @@ export function BillingTab() {
         </CardContent>
       </Card>
 
-      <BillingDetailsCard />
+      {isOwner && <BillingDetailsCard />}
 
       {/* Billing cycle toggle */}
       <div className="bg-muted flex w-fit items-center gap-1 rounded-lg p-1">
