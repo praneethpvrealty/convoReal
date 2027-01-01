@@ -15,6 +15,7 @@ import {
   summarizeLeadSources,
 } from '@/lib/contacts/source-analytics';
 import { BarChart } from '@/components/tremor/bar-chart';
+import { AnimatedCounter, formatCount } from '@/components/ui/animated-counter';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { InfoHint } from '@/components/ui/info-hint';
 import { cn } from '@/lib/utils';
@@ -42,6 +43,7 @@ export default function SourcesContent() {
     queryKey: ['lead-sources', accountId, range],
     queryFn: () => loadLeadSourceAnalytics(db, accountId!, range),
     enabled: !!accountId,
+    placeholderData: (prev) => prev,
   });
 
   const healthQuery = useQuery({
@@ -92,7 +94,7 @@ export default function SourcesContent() {
   const tiles = [
     {
       title: 'New Contacts',
-      value: summary.contactsAdded.toLocaleString(),
+      value: summary.contactsAdded,
       sub: `from ${summary.sources} source${summary.sources === 1 ? '' : 's'}`,
       icon: UserPlus,
     },
@@ -106,7 +108,7 @@ export default function SourcesContent() {
     },
     {
       title: 'Deals From Leads',
-      value: summary.dealsCreated.toLocaleString(),
+      value: summary.dealsCreated,
       sub: `${summary.dealsWon.toLocaleString()} won`,
       icon: Handshake,
     },
@@ -143,7 +145,13 @@ export default function SourcesContent() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+      <div
+        aria-busy={sourcesQuery.isPlaceholderData}
+        className={cn(
+          'grid grid-cols-1 gap-6 transition-opacity md:grid-cols-2 lg:grid-cols-4',
+          sourcesQuery.isPlaceholderData && 'opacity-60'
+        )}
+      >
         {tiles.map((tile) => (
           <Card
             key={tile.title}
@@ -157,7 +165,15 @@ export default function SourcesContent() {
             </CardHeader>
             <CardContent>
               <div className="truncate text-2xl font-black text-white">
-                {tile.value}
+                {typeof tile.value === 'number' ? (
+                  <AnimatedCounter
+                    value={tile.value}
+                    format={formatCount}
+                    duration={650}
+                  />
+                ) : (
+                  tile.value
+                )}
               </div>
               <p className="mt-1 text-xs text-slate-500">{tile.sub}</p>
             </CardContent>

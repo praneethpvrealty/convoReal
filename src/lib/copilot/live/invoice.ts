@@ -14,6 +14,8 @@ export const LIVE_INVOICE_RATE =
   'What brokerage should I bill? Say a percentage or an amount.';
 export const LIVE_INVOICE_VALUE =
   'What is the property’s sale value? The brokerage is worked out on it.';
+export const LIVE_INVOICE_GSTIN =
+  'Add your GSTIN in invoice settings before you issue it with GST.';
 export const LIVE_INVOICE_READ_ONLY =
   'Your access is view only, so you cannot prepare an invoice.';
 const MAX_PROPERTY_WORDS = 160;
@@ -52,6 +54,38 @@ export function readPercent(value: unknown): number | null {
     : null;
 }
 
+const DEFAULT_GST_PERCENT = 18;
+const NO_GST = /^(?:no|none|nil|zero|without|exempt|false|off)\b/;
+
+/** The GST the member asked for on this one invoice: a rate, 0 for none,
+ *  or null when they said nothing about it. */
+export function readGst(value: unknown): number | null {
+  if (value === true) return DEFAULT_GST_PERCENT;
+  if (value === false) return 0;
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const said = value.trim().toLowerCase();
+  if (!said) return null;
+  if (NO_GST.test(said)) return 0;
+  const digits = said.match(/\d+(?:\.\d+)?/)?.[0];
+  if (!digits)
+    return /^(?:yes|with|add|true|on)\b/.test(said)
+      ? DEFAULT_GST_PERCENT
+      : null;
+  const rate = Number(digits);
+  return rate <= 100 ? rate : null;
+}
+
+const INVOICE_TITLE = 'Invoice draft for ';
+
+/** The Helper's last reply was an invoice card, so a correction carries on
+ *  with that invoice. */
+export function isLiveInvoiceCard(reply: string): boolean {
+  return reply.startsWith(INVOICE_TITLE);
+}
+
 const PREPARES_INVOICE =
   /\b(?:(?:raise|create|make|prepare|generate|issue)\b(?:\s+[\w'’-]+){0,4}?|(?:need|want|draft)\s+(?:an?|the|one|his|her|their|my)\b(?:\s+[\w'’-]+){0,2}?)\s+invoices?\b|^\s*(?:an?\s+)?(?:brokerage\s+)?invoice\s+(?:for|to)\b/i;
 const ASKS_ABOUT =
@@ -83,6 +117,7 @@ export function readLiveInvoice(raw: unknown): LiveInvoice | null {
   const percent = readPercent(input.percent);
   const discount = readRupees(input.discount);
   const share = readPercent(input.share);
+  const gst = readGst(input.gst);
   return {
     contactId,
     ...(propertyId ? { propertyId } : {}),
@@ -94,6 +129,7 @@ export function readLiveInvoice(raw: unknown): LiveInvoice | null {
       ? { side: input.side }
       : {}),
     ...(discount ? { discount } : {}),
+    ...(gst != null ? { gst } : {}),
     ...(share ? { share } : {}),
   };
 }
@@ -150,11 +186,17 @@ export function buildInvoiceResult(plan: LiveInvoicePlan): LiveResult {
             ? `IGST at ${trimmed(plan.gstRate)}%`
             : `CGST and SGST at ${trimmed(plan.gstRate / 2)}% each`,
         }
-      : { label: 'No GST', subtitle: 'As set in your invoice settings' },
+      : {
+          label: 'No GST',
+          subtitle:
+            plan.invoice.gst === 0
+              ? 'As you asked, for this invoice only'
+              : 'As set in your invoice settings. Say "add 18% GST" to charge it on this invoice.',
+        },
     { label: `Total ${money(plan.total)}` },
   ];
   return {
-    title: `Invoice draft for ${plan.customer.label}`,
+    title: `${INVOICE_TITLE}${plan.customer.label}`,
     summary: `The invoice for ${plan.customer.label} comes to ${money(plan.total)}${
       gst > 0 ? ' with GST' : ''
     }. Check it and press ${LIVE_INVOICE_CREATE}.`,

@@ -104,6 +104,30 @@ describe('Helper commands in the engine', () => {
     expect(answer.actions).toEqual([card]);
   });
 
+  it('[CPL-023] prepares the card when the answer is a spoken date', async () => {
+    const commandExecutor = vi.fn().mockResolvedValue({
+      reply: 'Check this before I save it.',
+      actions: [card],
+      meter,
+    });
+    const instruction =
+      'schedule a meeting with Mr Mohan Rao regarding his joint venture property in Mysore road';
+    const answer = await ask('Schedule on Jan 4th 11:00 a.m.', {
+      commandExecutor,
+      history: [
+        { role: 'user', text: instruction },
+        { role: 'assistant', text: SCHEDULE_TIME_REPLY },
+      ],
+    });
+    expect(commandExecutor).toHaveBeenCalledWith(
+      'schedule',
+      `${instruction} Schedule on Jan 4th 11:00 a.m.`,
+      []
+    );
+    expect(answer.actions).toEqual([card]);
+    expect(generateJson).not.toHaveBeenCalled();
+  });
+
   it('[CPL-023] tells a view-only member instead of asking for a time', async () => {
     const answer = await ask('Schedule a follow-up with Varun Somani', {
       commandExecutor: vi.fn(),

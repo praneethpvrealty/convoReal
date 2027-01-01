@@ -5,10 +5,20 @@ import {
 import { CHUNKS } from '../chunks';
 import {
   completeScheduleTime,
+  isUpdateCommandType,
+  meterNote,
   needsScheduleTime,
   recognizeCommand,
 } from '../commands';
 import { requestsShare, resolveCopilotAction } from '../actions';
+import {
+  buildLiveGreeting,
+  GREETING_VIEW_ONLY,
+  readGreetingRequest,
+  readModelGreeting,
+  type GreetingRequest,
+} from '../greeting-request';
+import { OCCASIONS } from '../../greetings/occasions';
 import { entityHref, type EntityReference } from '../entities';
 import { isListingAudienceShare } from '../intent';
 import type { AnswerResult, ChatTurn } from '../engine';
@@ -51,12 +61,36 @@ import {
   LIVE_NOBODY_TITLE,
   nobodyUnreachedText,
 } from './unreached';
+import { readMissingFieldsLead } from '../create-command-drafts';
+import {
+  LIVE_NOTE_EMPTY,
+  LIVE_NOTE_LONG,
+  LIVE_NOTE_MAX_CHARS,
+  LIVE_NOTE_READ_ONLY,
+  LIVE_NOTE_TITLE,
+  LIVE_NOTE_WAITING,
+  LIVE_NOTE_WHO,
+  liveNoteCard,
+} from './note';
+import {
+  LIVE_COMMAND_DROP,
+  LIVE_COMMAND_MORE,
+  LIVE_COMMAND_NOTE,
+  LIVE_COMMAND_TAP,
+  liveCommandCard,
+  liveCommandAsked,
+  liveCommandProposal,
+  liveCommandRevised,
+  liveCommandSaid,
+} from './command-card';
 import {
   buildInvoiceResult,
   isLiveInvoice,
+  isLiveInvoiceCard,
   LIVE_INVOICE_RATE,
   LIVE_INVOICE_WHO,
   liveInvoiceAsk,
+  readGst,
   readPercent,
   readRupees,
   type LiveInvoicePlan,
@@ -93,6 +127,8 @@ export interface LiveAgentInput {
   entities: EntityReference[];
   /** English name of the language the member reads the app in. */
   languageName: string;
+  /** The member can look but not create or send. */
+  readOnly?: boolean;
   now?: Date;
   signal?: AbortSignal;
   emit: (event: LiveEvent) => void;
@@ -118,6 +154,14 @@ export interface LiveAgentInput {
   ) => Promise<LiveListingOffer | null>;
   /** The row the member tapped when the last result asked which one. */
   picked?: LivePicked;
+  /** The app can show a drafted change as a card and confirm it there. */
+  commandCard?: boolean;
+  /** The draft waiting on the last card, as the app holds it. */
+  draft?: string;
+  /** The app can show a drafted note as a card and save it there. */
+  noteCard?: boolean;
+  /** The id a drafted note is saved under, so a second tap adds nothing. */
+  newId?: () => string;
   /** The listing or contact whose own screen the member is on. */
   open?: LivePicked;
   /** The result card open when the member asked, re-read by id. */
@@ -134,6 +178,8 @@ export interface LiveAgentInput {
 export interface LiveHelperSubject {
   message: string;
   entities: EntityReference[];
+  /** The waiting draft this instruction corrects. */
+  replaces?: string;
 }
 
 interface Handle {
@@ -388,21 +434,35 @@ export function buildLiveSystemPrompt(input: {
     '- A broadcast reply only prepares it. The member reviews the message and the people and presses Send themselves.',
     '',
     "SENDING ON FROM THE MEMBER'S OWN WHATSAPP",
+    `- A festival or occasion card, banner, poster or wishes for clients, in any language ("Create a New Year card for my clients", "Diwali ka card banao"): the app has a Greetings screen that writes it and designs a card with the agency's own banner. Reply at once, without tools, {"task": "...", "greeting": {"occasion": "new_year", "create": true}}. "occasion" is one of ${OCCASIONS.map(({ id }) => id).join(', ')}; leave it out for any other occasion. "create" is true only when the member asked for it to be made. Wishes to one named person are a "message".`,
     '- "Send this from my personal WhatsApp to the people it didn\'t reach", "message the failed ones from my own number": reply {"task": "...", "followUp": {"broadcast": "r1.1", "listing"?: "r2.1", "text"?: "only if the member said what to write"}}. The app lists who did not get that broadcast and why, leaves out agents and anyone who asked to stop, leaves people under WhatsApp\'s marketing limit for the member to tick, and opens the chats one by one. Never use "broadcast", "message" or "share" for this.',
     '- "Send it from my personal WhatsApp" right after a broadcast or a follow-up card means the same thing, even when nothing is said about failures.',
     '- "broadcast" is one row of a broadcasts list: the one the card on screen is about, o1.1 when a broadcast is open on screen, otherwise the one the member named, otherwise the newest one with failed messages. Each row shows what it said. Several could be meant: "choose".',
     '- When what it said offers one listing, find that listing first with find_records on properties (its project or area) and pass it as "listing", so each person gets their own tracked link. Leave "listing" out when none clearly matches.',
     '',
     'A BROKERAGE INVOICE',
-    '- "Raise / create / prepare an invoice for <person> for <property> at 1% of 7.25 Cr": the app makes brokerage invoices. In one step find the person with find_records on contacts, and the property with find_records on properties, using its number and area as text ("site number 27 HBR Layout"). Then reply {"task": "...", "invoice": {"contact": "r1.1", "listing"?: "r2.1", "deal"?: "r3.1", "property"?: "Site No. 27, HBR Layout", "value"?: "7.25 Cr", "percent"?: 1, "amount"?: "5 lakh", "discount"?: "500", "side"?: "buyer"}}. The app works out the brokerage, GST and total and shows a draft to confirm. Never work out amounts yourself, never say invoices cannot be made, and never reply "helper" for a request to make one.',
+    '- "Raise / create / prepare an invoice for <person> for <property> at 1% of 7.25 Cr": the app makes brokerage invoices. In one step find the person with find_records on contacts, and the property with find_records on properties, using its number and area as text ("site number 27 HBR Layout"). Then reply {"task": "...", "invoice": {"contact": "r1.1", "listing"?: "r2.1", "deal"?: "r3.1", "property"?: "Site No. 27, HBR Layout", "value"?: "7.25 Cr", "percent"?: 1, "amount"?: "5 lakh", "discount"?: "500", "gst"?: 18, "side"?: "buyer"}}. The app works out the brokerage, GST and total and shows a draft to confirm. Never work out amounts yourself, never say invoices cannot be made, and never reply "helper" for a request to make one.',
     '- "contact" is who the invoice is billed to. "side" is "buyer" when they are buying ("for his purchase") and "seller" when they are selling. Copy "value", "percent", "amount" and "discount" as the member said them, and leave out what they did not say.',
+    '- "gst" only when the member speaks about GST or tax on this invoice: the rate they say ("add 18% GST", "select the GST also, 18 percent" is 18), 18 when they ask for GST without a rate ("with GST", "plus GST", "charge GST"), and 0 when they want none ("without GST", "no GST", "remove the GST"). Leave it out otherwise and the invoice settings decide. You can set it: never say GST is changed somewhere else and never reply "helper" for it. When a later correction is about something else, keep the GST the card already shows: the full rate when it lists GST ("CGST and SGST at 9% each" is 18), 0 when it says no GST as the member asked.',
     '- "listing" only when that very property is in the results. A listing with another number is a different property: 28 is not 27. When the property is not in the inventory, leave "listing" out and put the member\'s own words in "property"; the invoice does not need a listing. When the member says to use another listing in its place, pass that listing and still put the property they named in "property".',
     '- Never answer "choose" with listings that are not the property named. "Choose" only between people with the same name, or listings that all fit the words.',
-    '- The property may not be saved and the member may correct you: "it is not in this list, use 28", "make it 2 percent". Those continue the same invoice. Take everything already settled from EARLIER IN THIS CONVERSATION and reply "invoice" again.',
+    '- The property may not be saved and the member may correct you: "it is not in this list, use 28", "make it 2 percent", "add GST". Those continue the same invoice. Take everything already settled from EARLIER IN THIS CONVERSATION and reply "invoice" again.',
     '',
     'NAMES YOU HAVE TO FIND',
     '- When the task names a listing, project or person, look it up with tools. Never ask the member to select it with #, @ or &, and never reply "helper" only because nothing is selected.',
     '- When exactly one record matches and the task is to change it or act on it, reply {"helper": true, "about": ["r1.1"]}. Sharing a listing is "share", above.',
+    '',
+    'A NOTE ON A CLIENT',
+    '- Asking to note, record or keep something about one client ("note that Anand wants possession by March", "add a note for Kiran: budget is now 2 crore", "he is free 10 am to 5 pm, note it"): find the person with find_records on contacts, then reply {"task": "...", "note": {"about": "r1.1", "text": "Wants possession by March."}}. The app drafts the note on that contact and saves it only when the member taps. Never reply "helper" for this, and never say you noted or saved it.',
+    '- "text" is what to keep, in the member’s own words and language: drop the request itself ("note that", "add a note for Kiran") and add nothing they did not say. A contact open on screen or listed alone is who "this client", "him" or "her" means.',
+    '- When two people fit the name, reply "choose". When no client is named, open or listed, reply {"note": {"text": "..."}} and the app asks who it is about.',
+    `- When the last Helper card in EARLIER IN THIS CONVERSATION starts "${LIVE_NOTE_TITLE}" and ends "${LIVE_NOTE_WAITING}", the member may correct that note ("make it April", "also say he prefers east facing"): find the same person again and reply "note" with the whole corrected text. When they only agree or ask to save it ("yes", "save it"), reply at once {"note": {"save": true}}; only the button saves.`,
+    '- A note is not a reminder. "Remind me to…" and anything to be done on a day stays {"helper": true}.',
+    '',
+    'A DRAFT WAITING TO BE CONFIRMED',
+    `- When the last Helper card in EARLIER IN THIS CONVERSATION has an "Asked:" line and ends "${LIVE_COMMAND_NOTE}", a calendar event, to-do or new record is waiting on that card, or the Helper asked there for a detail it still needs. When the member now corrects it, adds to it or gives that detail ("make it 11 am", "schedule on Jan 4th", "no, it is with Mr Reddy", "Lochan is joining too", "add that it is a joint venture discussion", "his number is 98450 12345"), reply at once, without tools, {"helper": true, "revise": true}. The app redrafts the card from everything they said and drops the draft it replaces.`,
+    '- When they only agree or ask to save it ("yes", "confirm", "save it", "go ahead"), in any language, reply {"helper": true, "confirm": true}. Only the button on the card saves. When they only ask to drop it ("cancel that", "never mind"), reply {"helper": true, "cancel": true}.',
+    '- When they ask for something else instead, a new event for another person included, handle that as usual and leave those out.',
     '- When several records could be meant, or none matches the name and you found near matches, reply {"task": "...", "choose": {"from": "r1", "pick"?: [row numbers], "ask": "Which listing did you mean?", "carry": "the whole task as one instruction, naming everything already settled, e.g. Share a Vijaya Bank Layout listing with Chetan Kumar (agent)"}}. The member taps one and the task in "carry" runs again about that row.',
     "- Ask only about what is really unclear. A person's full name that matches one contact, or one contact once the role filter is applied, is settled: do not ask. When both the listing and the person are unclear, ask about the listing first.",
     '- When the member answers your question by saying a name instead of tapping, EARLIER IN THIS CONVERSATION holds the task they are still on: carry on with that task, and keep everything they already settled.',
@@ -411,7 +471,7 @@ export function buildLiveSystemPrompt(input: {
     'HOW TO WORK',
     '- "Buyers / leads / who is interested in <project or listing>": call BOTH who_engaged {"listing"} and find_records on contacts with the name as text, in the same step. They answer different things: real activity on the listing, and contacts whose requirement, tags or notes mention it.',
     '- Ask for everything you need in one step when you can. You get at most three steps.',
-    '- A question about how to do something in the app, a request to change, create or schedule something, or small talk: reply {"helper": true}. You cannot change records yourself. Sharing a listing and messages to people are the exception: use the "share", "message" and "broadcast" replies.',
+    '- A question about how to do something in the app, a request to change, create or schedule something, or small talk: reply {"helper": true}. You cannot change records yourself. Sharing a listing, messages to people, greeting cards and a note on a client are the exception: use the "share", "message", "broadcast", "greeting" and "note" replies.',
     '- "Open / go to / take me to <page>": reply "final" at once with "open" and no groups. No tool call is needed.',
     '- If no tool can answer, reply {"helper": true}.',
     '',
@@ -421,10 +481,12 @@ export function buildLiveSystemPrompt(input: {
     '{"task": "...", "message": {"rows": ["r1.1"], "text"?: "..."}}',
     '{"task": "...", "share": {"listing": "r1.1", "to"?: ["r2.1"], "audience"?: true}}',
     '{"task": "...", "broadcast": {"from": ["r1"], "rows"?: ["r2.1"], "text": "...", "who"?: "buyers", "about"?: "o1.1"}}',
-    '{"task": "...", "invoice": {"contact": "r1.1", "listing"?: "r2.1", "property"?: "...", "value"?: "...", "percent"?: 1, "amount"?: "...", "discount"?: "...", "side"?: "buyer"}}',
+    '{"task": "...", "invoice": {"contact": "r1.1", "listing"?: "r2.1", "property"?: "...", "value"?: "...", "percent"?: 1, "amount"?: "...", "discount"?: "...", "gst"?: 18, "side"?: "buyer"}}',
+    '{"task": "...", "note": {"about"?: "r1.1", "text": "...", "save"?: true}}',
     '{"task": "...", "followUp": {"broadcast": "r1.1", "listing"?: "r2.1", "text"?: "..."}}',
+    '{"task": "...", "greeting": {"occasion"?: "new_year", "create"?: true}}',
     '{"task": "...", "choose": {"from": "r1", "pick"?: [1, 2], "ask": "...", "carry"?: "..."}}',
-    '{"helper": true, "about"?: ["s1.1"]}',
+    '{"helper": true, "about"?: ["s1.1"], "revise"?: true, "confirm"?: true, "cancel"?: true}',
     '',
     'RULES FOR final',
     '- groups point at tool results by handle (r1, r2...). Omit "pick" to list them all. Use "pick" only to drop rows that do not answer the question.',
@@ -1394,6 +1456,24 @@ function buildShareResult(
   };
 }
 
+const randomId = () => crypto.randomUUID();
+
+function buildNoteReply(
+  input: LiveAgentInput,
+  raw: Record<string, unknown>,
+  handles: Handle[]
+): LiveResult {
+  if (input.readOnly) return liveInvoiceAsk(LIVE_NOTE_READ_ONLY);
+  const text = short(raw.text, LIVE_NOTE_MAX_CHARS + 1);
+  if (!text) return liveInvoiceAsk(LIVE_NOTE_EMPTY);
+  if (text.length > LIVE_NOTE_MAX_CHARS) return liveInvoiceAsk(LIVE_NOTE_LONG);
+  const contact = resolveRefs(handles, [raw.about], 1).find(
+    (found) => found.entity === 'contacts'
+  )?.row;
+  if (!contact) return liveInvoiceAsk(LIVE_NOTE_WHO);
+  return liveNoteCard(contact, text, (input.newId ?? randomId)());
+}
+
 async function buildInvoiceReply(
   input: LiveAgentInput,
   raw: Record<string, unknown>,
@@ -1411,6 +1491,7 @@ async function buildInvoiceReply(
   const amount = readRupees(raw.amount);
   const percent = readPercent(raw.percent);
   const discount = readRupees(raw.discount);
+  const gst = readGst(raw.gst);
   const plan = await input.invoice({
     contactId,
     ...(propertyId ? { propertyId } : {}),
@@ -1419,6 +1500,7 @@ async function buildInvoiceReply(
     ...(value ? { value } : {}),
     ...(amount ? { amount } : percent ? { percent } : {}),
     ...(discount ? { discount } : {}),
+    ...(gst != null ? { gst } : {}),
     ...(raw.side === 'buyer' || raw.side === 'seller'
       ? { side: raw.side }
       : {}),
@@ -1616,28 +1698,77 @@ export function buildLiveResult(
   };
 }
 
+const COMMAND_ALLOWANCE_LOW = 5;
+
+/** What the member said for the draft still waiting on the last card. Words
+ *  that got no card since do not hide it. */
+export function pendingCommandSaid(
+  history: LiveAgentInput['history']
+): string | null {
+  const last = history.filter(({ role }) => role === 'assistant').at(-1);
+  if (!last || history.indexOf(last) < 1) return null;
+  return liveCommandSaid(last.text);
+}
+
 async function delegate(
   input: LiveAgentInput,
-  about: Array<{ row: LiveRecord; entity?: string }> = []
+  about: Array<{ row: LiveRecord; entity?: string }> = [],
+  revised?: string
 ): Promise<void> {
   const names = about.map(({ row }) => row.title).join(', ');
-  const subject = names
-    ? {
-        message: `${input.message.replace(/[.\s]+$/, '')} (${names})`,
-        entities: about.flatMap(({ row, entity }) => {
-          const kind = entity ? REFERENCE_KIND[entity] : undefined;
-          return kind ? [{ kind, id: row.id, label: row.title }] : [];
-        }),
-      }
-    : undefined;
+  const message = revised ?? input.message;
+  const subject =
+    names || revised
+      ? {
+          message: names
+            ? `${message.replace(/[.\s]+$/, '')} (${names})`
+            : message,
+          entities: about.flatMap(({ row, entity }) => {
+            const kind = entity ? REFERENCE_KIND[entity] : undefined;
+            return kind ? [{ kind, id: row.id, label: row.title }] : [];
+          }),
+          ...(revised && input.draft ? { replaces: input.draft } : {}),
+        }
+      : undefined;
+  const asked =
+    subject?.message ??
+    completeScheduleTime(input.message, input.history) ??
+    message;
   const answer = await input.helper(subject);
-  if (isPlainAnswer(answer)) {
-    const choice = input.picked
-      ? null
-      : await chooseInstead(input, answer.reply);
+  const proposal =
+    input.commandCard && !answer.choices?.length
+      ? liveCommandProposal(answer)
+      : null;
+  if (proposal) {
+    const meter = answer.commandMeter;
     input.emit({
       type: 'result',
-      result: choice ?? answerResult(input, answer),
+      result: liveCommandCard(proposal, answer.reply, {
+        ...(meter && meter.remaining <= COMMAND_ALLOWANCE_LOW
+          ? { note: meterNote(meter) }
+          : {}),
+        ...(isUpdateCommandType(proposal.type)
+          ? {}
+          : { said: liveCommandAsked(asked) }),
+      }),
+    });
+  } else if (isPlainAnswer(answer)) {
+    const needed = input.commandCard
+      ? readMissingFieldsLead(answer.reply)
+      : null;
+    const choice =
+      input.picked || needed ? null : await chooseInstead(input, answer.reply);
+    input.emit({
+      type: 'result',
+      result: needed
+        ? {
+            title: LIVE_ANSWER_TITLE,
+            text: `${needed} ${LIVE_COMMAND_MORE}`,
+            groups: [],
+            notes: [],
+            pending: liveCommandAsked(asked),
+          }
+        : (choice ?? answerResult(input, answer)),
     });
   } else {
     input.emit({ type: 'answer', answer });
@@ -1687,7 +1818,29 @@ async function loadMeant(
   };
 }
 
+function replyGreeting(input: LiveAgentInput, request: GreetingRequest): void {
+  const result: LiveResult = input.readOnly
+    ? {
+        title: 'Greetings',
+        text: GREETING_VIEW_ONLY,
+        groups: [],
+        notes: [],
+      }
+    : buildLiveGreeting(request, input.now ?? new Date());
+  input.emit({ type: 'task', title: result.title });
+  input.emit({ type: 'result', result });
+  input.emit({ type: 'done' });
+}
+
 export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
+  const greeting =
+    input.picked || isLiveFollowUp(input.message)
+      ? null
+      : readGreetingRequest(input.message, input.entities);
+  if (greeting) {
+    replyGreeting(input, greeting);
+    return;
+  }
   const chosen = await loadPicked(input);
   const followUp = isLiveFollowUpHere(input);
   const broadcast =
@@ -1702,13 +1855,29 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     recognizeCommand(input.message, input.entities) == null &&
     !needsScheduleTime(input.message);
   const earlier = input.history.filter(({ role }) => role === 'user').slice(-2);
+  const command = recognizeCommand(input.message, input.entities);
   const invoice =
     !followUp &&
     !broadcast &&
     !share &&
     isLiveInvoice(input.message) &&
-    recognizeCommand(input.message, input.entities) == null &&
+    (command == null || command === 'update') &&
     !needsScheduleTime(input.message);
+  const carriesInvoice =
+    !invoice &&
+    !followUp &&
+    !broadcast &&
+    !share &&
+    (earlier.some(({ text }) => isLiveInvoice(text)) ||
+      isLiveInvoiceCard(
+        input.history.filter(({ role }) => role === 'assistant').at(-1)?.text ??
+          ''
+      ));
+  const correctsInvoice = carriesInvoice && command === 'update';
+  const pending =
+    chosen || followUp || broadcast || share || invoice
+      ? null
+      : pendingCommandSaid(input.history);
   const kind = REFERENCE_KIND[chosen?.entity ?? ''];
   if (chosen && kind && !broadcast && !share && !followUp && !invoice) {
     const row = chosen.rows[0];
@@ -1730,6 +1899,8 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     !share &&
     !followUp &&
     !invoice &&
+    !correctsInvoice &&
+    !pending &&
     (isLiveDelegated(input.message, input.entities) ||
       completeScheduleTime(input.message, input.history) != null)
   ) {
@@ -1756,12 +1927,6 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
   const opened = await loadMeant(input, listed, selected);
   const handles: Handle[] = opened ? [...listed, opened] : listed;
   const screenCount = handles.length;
-  const carriesInvoice =
-    !invoice &&
-    !followUp &&
-    !broadcast &&
-    !share &&
-    earlier.some(({ text }) => isLiveInvoice(text));
   let taskSent = false;
   if (followUp && !handles.some(({ entity }) => entity === 'broadcasts')) {
     handles.push(
@@ -1829,6 +1994,19 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
       if (followUp || unread) {
         break;
       }
+      if (pending && (parsed?.confirm === true || parsed?.cancel === true)) {
+        input.emit({
+          type: 'error',
+          message:
+            parsed.confirm === true ? LIVE_COMMAND_TAP : LIVE_COMMAND_DROP,
+        });
+        input.emit({ type: 'done' });
+        return;
+      }
+      if (pending && parsed?.revise === true) {
+        await delegate(input, [], liveCommandRevised(pending, input.message));
+        return;
+      }
       const about = resolveRefs(handles, parsed?.about, MAX_ABOUT);
       const subject = chosen ?? (share ? opened : null);
       await delegate(
@@ -1872,6 +2050,17 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
       return;
     }
 
+    if (parsed.greeting && typeof parsed.greeting === 'object') {
+      replyGreeting(
+        input,
+        readModelGreeting(
+          parsed.greeting as Record<string, unknown>,
+          handles.length === screenCount
+        )
+      );
+      return;
+    }
+
     if (parsed.followUp && typeof parsed.followUp === 'object') {
       const result = await buildFollowUpResult(
         input,
@@ -1880,6 +2069,21 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
       );
       if (!result) break;
       input.emit({ type: 'result', result });
+      input.emit({ type: 'done' });
+      return;
+    }
+
+    if (parsed.note && typeof parsed.note === 'object') {
+      const note = parsed.note as Record<string, unknown>;
+      if (!input.noteCard) {
+        await delegate(input, resolveRefs(handles, [note.about], 1));
+        return;
+      }
+      input.emit(
+        note.save === true
+          ? { type: 'error', message: LIVE_NOTE_WAITING }
+          : { type: 'result', result: buildNoteReply(input, note, handles) }
+      );
       input.emit({ type: 'done' });
       return;
     }

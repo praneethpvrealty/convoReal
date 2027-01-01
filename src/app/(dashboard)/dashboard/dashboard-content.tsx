@@ -151,7 +151,7 @@ export default function DashboardContent() {
           <>
             <MetricCard
               title="Active Conversations"
-              value={metrics.activeConversations.current.toLocaleString()}
+              value={metrics.activeConversations.current}
               icon={MessageSquare}
               highlight={true}
               delta={{
@@ -162,7 +162,7 @@ export default function DashboardContent() {
             />
             <MetricCard
               title="New Contacts Today"
-              value={metrics.newContactsToday.current.toLocaleString()}
+              value={metrics.newContactsToday.current}
               icon={UserPlus}
               delta={{
                 value:
@@ -173,14 +173,15 @@ export default function DashboardContent() {
             />
             <MetricCard
               title="Expected Revenue (Brokerage)"
-              value={formatCurrency(metrics.openDealsValue, currency)}
+              value={metrics.openDealsValue}
+              format={(amount) => formatCurrency(amount, currency)}
               icon={getCurrencyIcon(currency)}
               subtitle={`${metrics.openDealsCount} open deal${metrics.openDealsCount === 1 ? '' : 's'}`}
               hint="Total deal value across all open pipeline stages, representing potential brokerage earnings."
             />
             <MetricCard
               title="Messages Sent Today"
-              value={metrics.messagesSentToday.current.toLocaleString()}
+              value={metrics.messagesSentToday.current}
               icon={Send}
               delta={{
                 value:

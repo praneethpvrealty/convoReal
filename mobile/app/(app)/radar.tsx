@@ -14,7 +14,8 @@ import {
 
 import { ConvoRealLoader } from '@/components/loader';
 import { ContactPickerSheet } from '@/components/contact-picker-sheet';
-import { EnterRow } from '@/components/motion';
+import { AvatarStack } from '@/components/avatar-stack';
+import { EnterRow, RevealRow } from '@/components/motion';
 import {
   Banner,
   EmptyState,
@@ -40,8 +41,10 @@ import { scoreTone } from '@/lib/match-chips';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
 import { resolveRequirementSource } from '@/lib/requirements-profile';
+import { stackRevealDelay, stackSplit } from '@shared/lib/people-stack';
 import {
   DEFAULT_ALERT_MIN_SCORE,
+  MATCH_TARGET_PREVIEW_COUNT,
   defaultSelectedTargetIds,
   isImplausibleListingPrice,
 } from '@shared/lib/radar/alert-defaults';
@@ -66,6 +69,9 @@ export default function RadarScreen() {
   const { colors } = useTheme();
   const [checked, setChecked] = useState<CheckedState>({});
   const [manualContacts, setManualContacts] = useState<ManualContactState>({});
+  // Cards whose target list is open past the preview. Held here, not in
+  // the card, so a card scrolled out of the list and back keeps its state.
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [pickerEvent, setPickerEvent] = useState<MatchEvent | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [dismissingId, setDismissingId] = useState<string | null>(null);
@@ -142,9 +148,20 @@ export default function RadarScreen() {
     setChecked((prev) => ({ ...prev, [evt.id]: new Set(ids) }));
   };
 
+  const setExpanded = (eventId: string, open: boolean) =>
+    setExpandedIds((current) => {
+      const next = new Set(current);
+      if (open) next.add(eventId);
+      else next.delete(eventId);
+      return next;
+    });
+
   const saveManualContacts = (evt: MatchEvent, contacts: Contact[]) => {
     const previous = manualContacts[evt.id] ?? [];
     setManualContacts((current) => ({ ...current, [evt.id]: contacts }));
+    // A contact added by hand lands at the end of the list; open it so
+    // the new row is on show and not folded into the stack.
+    if (contacts.length > previous.length) setExpanded(evt.id, true);
     setChecked((current) => {
       const next = new Set(current[evt.id] ?? defaultSelection(evt));
       const keptIds = new Set(contacts.map((contact) => contact.id));
@@ -292,6 +309,9 @@ export default function RadarScreen() {
                 dismissing={dismissingId === item.id}
                 templateMissing={templateMissingFor[item.id]}
                 manualContacts={manualContacts[item.id] ?? NO_CONTACTS}
+                expanded={expandedIds.has(item.id)}
+                onExpand={() => setExpanded(item.id, true)}
+                onCollapse={() => setExpanded(item.id, false)}
                 onToggleTarget={(targetId) => toggleTarget(item, targetId)}
                 onToggleAll={() => toggleAll(item)}
                 onSelectTargets={(ids) => selectTargets(item, ids)}
@@ -346,6 +366,9 @@ function EventCard({
   dismissing,
   templateMissing,
   manualContacts,
+  expanded,
+  onExpand,
+  onCollapse,
   onToggleTarget,
   onToggleAll,
   onSelectTargets,
@@ -360,6 +383,10 @@ function EventCard({
   dismissing: boolean;
   templateMissing?: string[];
   manualContacts: Contact[];
+  /** True once the targets past the preview are open as rows. */
+  expanded: boolean;
+  onExpand: () => void;
+  onCollapse: () => void;
   onToggleTarget: (targetId: string) => void;
   onToggleAll: () => void;
   onSelectTargets: (ids: string[]) => void;
@@ -383,6 +410,11 @@ function EventCard({
     })),
   ];
   const allTargetIds = displayTargets.map((target) => target.id);
+  const { visible: visibleTargets, stacked: stackedTargets } = stackSplit(
+    displayTargets,
+    MATCH_TARGET_PREVIEW_COUNT,
+    expanded
+  );
   const strongTargetIds = [
     ...defaultSelectedTargetIds(event.matches),
     ...manualContacts.map((contact) => contact.id),
@@ -503,21 +535,61 @@ function EventCard({
       </View>
 
       <View style={{ gap: spacing.xs }}>
-        {displayTargets.map((match) => (
-          <MatchTargetRow
-            key={match.id}
-            name={match.name}
-            detail={match.detail}
-            scoreLabel={
-              match.manuallyAdded ? 'Added manually' : `${match.score}%`
-            }
-            tone={match.manuallyAdded ? 'accent' : scoreTone(match.score ?? 0)}
-            chips={match.chips.slice(0, 3).map((chip) => ({ label: chip }))}
-            selected={selected.has(match.id)}
-            onToggle={() => onToggleTarget(match.id)}
-          />
-        ))}
+        {visibleTargets.map((match, index) => {
+          const row = (
+            <MatchTargetRow
+              key={match.id}
+              name={match.name}
+              detail={match.detail}
+              scoreLabel={
+                match.manuallyAdded ? 'Added manually' : `${match.score}%`
+              }
+              tone={
+                match.manuallyAdded ? 'accent' : scoreTone(match.score ?? 0)
+              }
+              chips={match.chips.slice(0, 3).map((chip) => ({ label: chip }))}
+              selected={selected.has(match.id)}
+              onToggle={() => onToggleTarget(match.id)}
+            />
+          );
+          // Rows past the preview only exist once the stack is opened,
+          // so they spring in on mount, one after another.
+          return index >= MATCH_TARGET_PREVIEW_COUNT ? (
+            <RevealRow
+              key={match.id}
+              delay={stackRevealDelay(index - MATCH_TARGET_PREVIEW_COUNT)}
+            >
+              {row}
+            </RevealRow>
+          ) : (
+            row
+          );
+        })}
       </View>
+
+      <AvatarStack
+        people={stackedTargets}
+        label={`Show all ${displayTargets.length}`}
+        onExpand={onExpand}
+      />
+      {expanded && displayTargets.length > MATCH_TARGET_PREVIEW_COUNT ? (
+        <Pressable
+          onPress={() => {
+            haptic.tap();
+            onCollapse();
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: true }}
+          style={{ alignSelf: 'flex-start' }}
+        >
+          <Text
+            style={{ fontSize: 12, fontFamily: f.bold, color: colors.primary }}
+          >
+            Show fewer
+          </Text>
+        </Pressable>
+      ) : null}
 
       {templateMissing && templateMissing.length > 0 ? (
         <View

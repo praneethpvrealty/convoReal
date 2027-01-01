@@ -1,5 +1,6 @@
 import type { BrokerageType } from '../pipelines/brokerage';
 import type { GstMode } from './gst';
+import type { GstCertificateDetails } from './gst-certificate';
 
 export type { GstMode };
 
@@ -172,6 +173,11 @@ export interface InvoiceSettings {
   number_prefix: string;
   starting_number: number;
   number_resets_yearly: boolean;
+  gst_certificate_path: string | null;
+  gst_certificate_name: string | null;
+  gst_certificate_mime_type: string | null;
+  gst_certificate_uploaded_at: string | null;
+  gst_certificate_details: GstCertificateDetails | null;
   created_at: string;
   updated_at: string;
 }
