@@ -33,7 +33,7 @@ const CLAIMED_VERBS = [
 ].join('|');
 
 const CLAIMS_DONE = new RegExp(
-  `\\bI(?:'ve|\u2019ve| have)?\\s+(?:(?:just|already|now|also|successfully)\\s+)*(?:${CLAIMED_VERBS})\\b`,
+  `\\bI(?:'ve|\u2019ve| have)?\\s+(?:(?:just|already|now|also|successfully)\\s+)*(?:${CLAIMED_VERBS})\\b(?!\\s+nothing\\b)`,
   'i'
 );
 

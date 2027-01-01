@@ -41,6 +41,8 @@ describe('the Helper never claims an action it did not take', () => {
       'I can open the Share screen for you.',
       'I will open the share flow. No message is sent until you choose recipients.',
       'I have not saved anything. Add your hours under Settings, then press Save.',
+      'I have saved nothing yet. Open Settings and tap Save to store your hours.',
+      'I’ve sent nothing. Pick the contacts and press Send.',
       'I cannot note your availability here. Nothing is saved until you confirm.',
       'Once you have selected the property, press Share and pick the contacts.',
       'Saved filters appear at the top of Contacts after you have set them.',
