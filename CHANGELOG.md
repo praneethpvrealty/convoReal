@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **The Helper no longer says it noted or selected something it did not.** Telling
+  the Helper chat "10 am to 5 pm available" got "I have noted your availability",
+  and asking to message a listing's buyers got "I have selected that property for
+  you", though nothing was saved or chosen. A written answer that claims to have
+  noted, saved, recorded, stored, selected or set something is now replaced with a
+  plain statement that nothing was sent, saved or changed, as one claiming a send
+  or a change already was. On web and mobile.
 - **A Helper Live result now sits on the mic bar.** The result card opens as
   the top of the Live bar on web and mobile instead of as a separate panel at
   the top of the screen, so the answer and the microphone are one surface. With
