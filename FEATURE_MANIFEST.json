@@ -2464,6 +2464,17 @@
             "src/lib/calendar/whatsapp-scheduler.ts",
             "src/lib/whatsapp/inbound/chain/steps/calendar-query.ts"
           ]
+        },
+        {
+          "id": "CAL-027",
+          "rule": "A voice-note appointment reminder queued before the workspace's client quiet hours and reached by the worker after they began is not sent: the worker checks before rendering and again before each send, and hands the reminder back to the reminder cron, which sends it once the quiet hours end.",
+          "tests": [
+            {
+              "file": "src/lib/voice/reminder-audio-worker.test.ts",
+              "case": "[CAL-027]"
+            }
+          ],
+          "guards": ["src/lib/voice/reminder-audio-worker.ts"]
         }
       ]
     },
@@ -4297,7 +4308,7 @@
         },
         {
           "id": "PRP-067",
-          "rule": "A co-broker asked to consent to a guarded location or listing request has four daytime hours to answer: the clock stops during the account's client quiet hours (21:00-08:00 IST by default), so an ask sent at 06:08 is reminded at 10:00 and closes at 12:00. The consent ask stamps consent_remind_at and consent_deadline_at, and the 15-minute sweep sends one reminder with the same Approve and Decline buttons halfway through, claimed before it is sent so overlapping sweeps cannot both send it. The seeker stays masked in the reminder. Neither a reminder nor a deadline falls inside quiet hours (one that would is moved to when they end), and a sweep that runs during them leaves due rows alone until the first sweep after. A sweep reads past rows it leaves for quiet hours and acts on at most 50 others per run, so one account's quiet hours never hold up another account's reminders or deadlines.",
+          "rule": "A co-broker asked to consent to a guarded location or listing request has four daytime hours to answer: the clock stops during the account's client quiet hours (21:00-07:30 IST by default), so an ask sent at 06:08 is reminded at 09:30 and closes at 11:30. The consent ask stamps consent_remind_at and consent_deadline_at, and the 15-minute sweep sends one reminder with the same Approve and Decline buttons halfway through, claimed before it is sent so overlapping sweeps cannot both send it. The seeker stays masked in the reminder. Neither a reminder nor a deadline falls inside quiet hours (one that would is moved to when they end), and a sweep that runs during them leaves due rows alone until the first sweep after. A sweep reads past rows it leaves for quiet hours and acts on at most 50 others per run, so one account's quiet hours never hold up another account's reminders or deadlines.",
           "tests": [
             {
               "file": "src/lib/inventory/consent-clock.test.ts",
@@ -11075,6 +11086,59 @@
             }
           ],
           "guards": ["src/lib/buyer/digest-sender.ts", "src/lib/matching.ts"]
+        },
+        {
+          "id": "RDR-005",
+          "rule": "Alerts we start to buyers go out from 7:30 AM and stop at 9:00 PM on the Indian clock (07:30 allowed, 21:00 held): the instant new-listing alert, the daily buyer digest and its alerts-consent ask, the \"did it match\" question after a share, the showcase check-in, the deal status notice and the scheduled post-call check-in. A stricter client quiet period set by the workspace still wins and a looser one does not open these hours, but a workspace that switches client quiet hours off holds nothing. A contact filed as Agent is never held on the new-listing alert or the digest. The clock is read at delivery, so a queued row or a retry cannot pass it, and a held item stays unsent and unclaimed, or keeps its place in the queue, with no attempt spent. Replies to a person who wrote in, by the bot, a flow, an automation or an enquiry auto-reply, never read quiet hours in the shared sender or the inbound chain, and neither does the answer to a call the lead just had. Agent and account-owner notifications keep their own period.",
+          "tests": [
+            {
+              "file": "src/lib/notifications/quiet-hours.test.ts",
+              "case": "[RDR-005]"
+            },
+            {
+              "file": "src/lib/notifications/reactive-replies.test.ts",
+              "case": "[RDR-005]"
+            },
+            {
+              "file": "src/lib/buyer/realtime-alerts.test.ts",
+              "case": "[RDR-005]"
+            },
+            {
+              "file": "src/lib/buyer/digest-hold.test.ts",
+              "case": "[RDR-005]"
+            },
+            {
+              "file": "src/lib/whatsapp/share-feedback.test.ts",
+              "case": "[RDR-005]"
+            },
+            {
+              "file": "src/lib/outreach/dispatcher.send.test.ts",
+              "case": "[RDR-005]"
+            },
+            {
+              "file": "src/lib/whatsapp/inbound/held-replay.test.ts",
+              "case": "[RDR-005]"
+            }
+          ],
+          "guards": [
+            "src/lib/notifications/quiet-hours.ts",
+            "src/lib/showcase/view-nudges.ts",
+            "src/lib/deals/status-notices.ts"
+          ]
+        },
+        {
+          "id": "RDR-006",
+          "rule": "Deal Mode alerts, listing status updates and offer outcomes raised outside the buyer alert hours wait in held_buyer_alerts and go out, once, on the first 15-minute run after the hours open. The same news in one night is one row. Each is checked again before it goes: a listing that changed status, an offer that moved on, a Deal Mode switched down or a contact made inactive drops it, as does being more than a day late. A send that never reached Meta is retried hourly, three times in all; one Meta accepted, or one whose run died mid-send, is never repeated. A contact filed as Agent is not held on the Deal Mode alert or the status update.",
+          "tests": [
+            {
+              "file": "src/lib/buyer/held-alerts.test.ts",
+              "case": "[RDR-006]"
+            }
+          ],
+          "guards": [
+            "src/lib/buyer/held-alerts.ts",
+            "src/lib/buyer/held-alerts-drain.ts"
+          ]
         }
       ]
     },

@@ -1,6 +1,11 @@
 import { SupabaseClient } from '@supabase/supabase-js';
+import { addMinutes, subHours } from 'date-fns';
 import { mergeWinnerId } from '@/lib/contacts/merge-chain';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
+import {
+  buyerAlertHold,
+  type QuietPeriodStatus,
+} from '@/lib/notifications/quiet-hours';
 import { lookupConversation } from '@/lib/conversations/resolve';
 import { withContactConversationLease } from '@/lib/conversations/outbound-lease';
 import { isWithinCustomerWindow } from '@/lib/whatsapp/customer-window';
@@ -69,6 +74,26 @@ const MAX_LISTED_PROPERTIES = 3;
 export const SHARE_FEEDBACK_CLAIM_STALE_MS = 15 * 60 * 1000;
 export const SHARE_FEEDBACK_CLAIM_GRACE_MS = 30 * 60 * 1000;
 
+const ASK_AFTER_MINUTES = 30;
+const ASK_WINDOW_MINUTES = 90;
+const SHARE_LOOKBACK_HOURS = 24;
+const FETCH_LIMIT = 500;
+const SHARES_PER_RUN = 50;
+
+/** When a share stops being worth asking about: 90 minutes after the ask
+ *  fell due, counted from the next sending hour when either end of that
+ *  window is held, so a share made in the evening is asked about in the
+ *  morning rather than aging out overnight. */
+export function shareFeedbackExpiresAt(
+  createdAt: Date,
+  holdAt: (at: Date) => QuietPeriodStatus
+): Date {
+  const due = addMinutes(createdAt, ASK_AFTER_MINUTES);
+  const expires = addMinutes(holdAt(due).deliverAt ?? due, ASK_WINDOW_MINUTES);
+  const reopens = holdAt(expires).deliverAt;
+  return reopens ? addMinutes(reopens, ASK_WINDOW_MINUTES) : expires;
+}
+
 /**
  * Finds property shares to buyers that are older than 30 minutes and have
  * not yet received a feedback request or had a reply from the buyer.
@@ -76,12 +101,7 @@ export const SHARE_FEEDBACK_CLAIM_GRACE_MS = 30 * 60 * 1000;
 export async function processShareFeedbackFollowups(
   db: SupabaseClient
 ): Promise<number> {
-  const thirtyMinsAgo = new Date(Date.now() - 30 * 60 * 1000).toISOString();
-  // Don't go back forever, just the last 2 hours to avoid spamming old shares
-  const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-  const claimGraceStart = new Date(
-    Date.now() - 2 * 60 * 60 * 1000 - SHARE_FEEDBACK_CLAIM_GRACE_MS
-  ).toISOString();
+  const now = new Date();
 
   // Find pending shares for buyers (not agents)
   const { data: shares, error } = await db
@@ -94,16 +114,16 @@ export async function processShareFeedbackFollowups(
       property_id,
       created_at,
       created_by,
+      feedback_sent_at,
       contacts!inner(id, name)
     `
     )
     .eq('feedback_status', 'pending')
     .eq('recipient_kind', 'buyer')
-    .lte('created_at', thirtyMinsAgo)
-    .or(
-      `created_at.gte.${twoHoursAgo},and(feedback_sent_at.not.is.null,created_at.gte.${claimGraceStart})`
-    )
-    .limit(50);
+    .lte('created_at', addMinutes(now, -ASK_AFTER_MINUTES).toISOString())
+    .gte('created_at', subHours(now, SHARE_LOOKBACK_HOURS).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(FETCH_LIMIT);
 
   if (error) {
     console.error('[share-feedback] Failed to fetch pending shares:', error);
@@ -112,8 +132,25 @@ export async function processShareFeedbackFollowups(
 
   if (!shares || shares.length === 0) return 0;
 
-  const byContact = new Map<string, PendingShare[]>();
+  const holds = new Map<string, Awaited<ReturnType<typeof buyerAlertHold>>>();
+  const due: PendingShare[] = [];
   for (const share of shares as PendingShare[]) {
+    const holdAt =
+      holds.get(share.account_id) ?? (await buyerAlertHold(share.account_id));
+    holds.set(share.account_id, holdAt);
+    if (holdAt(now).isQuiet) continue;
+    const expiresAt = shareFeedbackExpiresAt(
+      new Date(share.created_at),
+      holdAt
+    ).getTime();
+    const grace = share.feedback_sent_at ? SHARE_FEEDBACK_CLAIM_GRACE_MS : 0;
+    if (now.getTime() <= expiresAt + grace) due.push(share);
+  }
+
+  due.sort((a, b) => a.created_at.localeCompare(b.created_at));
+
+  const byContact = new Map<string, PendingShare[]>();
+  for (const share of due.slice(0, SHARES_PER_RUN)) {
     const key = `${share.account_id}:${share.contact_id}`;
     byContact.set(key, [...(byContact.get(key) ?? []), share]);
   }
@@ -121,6 +158,7 @@ export async function processShareFeedbackFollowups(
   let sentCount = 0;
 
   for (const group of byContact.values()) {
+    if (holds.get(group[0].account_id)?.(new Date()).isQuiet) continue;
     const claimedAt = new Date().toISOString();
     const claimed: PendingShare[] = [];
     for (const share of group) {
@@ -161,6 +199,7 @@ interface PendingShare {
   property_id: string | null;
   created_at: string;
   created_by?: string | null;
+  feedback_sent_at?: string | null;
 }
 
 interface SharedProperty {

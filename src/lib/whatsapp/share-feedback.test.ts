@@ -1,12 +1,33 @@
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { afterAll, beforeEach, describe, it, expect, vi } from 'vitest';
 
 type Row = Record<string, unknown>;
 
-const h = vi.hoisted(() => ({
-  send: vi.fn(),
-  lease: 'run' as 'run' | 'busy' | 'lookup_failed',
-  beforeRun: null as (() => void) | null,
-  leased: [] as string[],
+const h = vi.hoisted(() => {
+  const noonIst = new Date('2026-12-15T06:30:00.000Z');
+  vi.useFakeTimers({ toFake: ['Date'], now: noonIst });
+  return {
+    noonIst,
+    quietAccounts: {} as Record<string, Record<string, unknown>>,
+    send: vi.fn(),
+    lease: 'run' as 'run' | 'busy' | 'lookup_failed',
+    beforeRun: null as (() => void) | null,
+    leased: [] as string[],
+  };
+});
+
+vi.mock('@/lib/supabase/admin', () => ({
+  supabaseAdmin: () => ({
+    from: () => ({
+      select: () => ({
+        eq: (_column: string, id: string) => ({
+          maybeSingle: async () => ({
+            data: h.quietAccounts[id] ?? {},
+            error: null,
+          }),
+        }),
+      }),
+    }),
+  }),
 }));
 
 vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
@@ -27,9 +48,11 @@ vi.mock('@/lib/conversations/outbound-lease', () => ({
   },
 }));
 
+import { buyerAlertStatus } from '@/lib/notifications/quiet-hours';
 import {
   findFeedbackSharePropertyId,
   processShareFeedbackFollowups,
+  shareFeedbackExpiresAt,
   SHARE_FEEDBACK_CLAIM_STALE_MS,
 } from './share-feedback';
 
@@ -133,6 +156,7 @@ function makeDb(
     const ors: string[] = [];
     const ins: [string, unknown[]][] = [];
     const lowerBounds: [string, string][] = [];
+    const upperBounds: [string, string][] = [];
     let columns: string[] | null = null;
     let patch: Row | null = null;
     const applyPatch = () => {
@@ -162,7 +186,10 @@ function makeDb(
         ins.push([column, values]);
         return b;
       },
-      lte: () => b,
+      lte: (column: string, value: string) => {
+        upperBounds.push([column, value]);
+        return b;
+      },
       gte: (column: string, value: string) => {
         lowerBounds.push([column, value]);
         return b;
@@ -256,6 +283,7 @@ function makeDb(
                 (r) =>
                   r.feedback_status === 'pending' &&
                   lowerBounds.every(([c, v]) => String(r[c]) >= v) &&
+                  upperBounds.every(([c, v]) => String(r[c]) <= v) &&
                   ors.every((expr) => matchesOr(r, expr))
               )
               .map((r) => ({ ...r })),
@@ -282,7 +310,11 @@ function makeDb(
   return { from: (table: string) => builder(table), state };
 }
 
+afterAll(() => vi.useRealTimers());
+
 beforeEach(() => {
+  vi.setSystemTime(h.noonIst);
+  h.quietAccounts = {};
   h.send.mockReset();
   h.send.mockResolvedValue({
     success: true,
@@ -930,5 +962,103 @@ describe('findFeedbackSharePropertyId', () => {
       )
     ).toBeNull();
     expect(db.tables).toEqual([]);
+  });
+});
+
+describe('[RDR-005] the fit question waits for the sending hours', () => {
+  const ist = (value: string) => new Date(`${value}+05:30`);
+  const runAt = (db: unknown, value: string) => {
+    vi.setSystemTime(ist(value));
+    return processShareFeedbackFollowups(db as never);
+  };
+  const shareAt = (value: string) => ({
+    created_at: ist(value).toISOString(),
+  });
+
+  beforeEach(() => {
+    h.quietAccounts = { [ACCOUNT_ID]: {} };
+  });
+
+  it('asks the next morning, once, about a listing shared late in the evening', async () => {
+    const db = makeDb({
+      lastCustomerMessageAt: null,
+      share: shareAt('2026-12-15T20:45:00'),
+    });
+
+    for (const held of [
+      '2026-12-15T21:15:00',
+      '2026-12-15T23:30:00',
+      '2026-12-16T07:29:59',
+    ]) {
+      expect(await runAt(db, held)).toBe(0);
+    }
+    expect(h.send).not.toHaveBeenCalled();
+    expect(db.state.shares[0]).toMatchObject({
+      feedback_status: 'pending',
+      feedback_sent_at: null,
+    });
+
+    expect(await runAt(db, '2026-12-16T07:30:00')).toBe(1);
+    expect(await runAt(db, '2026-12-16T07:45:00')).toBe(0);
+    expect(h.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the question when the buyer answered overnight', async () => {
+    const db = makeDb({
+      lastCustomerMessageAt: ist('2026-12-15T22:00:00').toISOString(),
+      share: shareAt('2026-12-15T20:45:00'),
+    });
+    expect(await runAt(db, '2026-12-16T07:30:00')).toBe(0);
+    expect(h.send).not.toHaveBeenCalled();
+    expect(db.state.shares[0].feedback_status).toBe('skipped');
+  });
+
+  it('retries in the morning a share whose evening send was refused', async () => {
+    const db = makeDb({
+      lastCustomerMessageAt: null,
+      share: shareAt('2026-12-15T20:15:00'),
+    });
+    h.send.mockResolvedValueOnce({ success: false, error: 'rate limited' });
+    expect(await runAt(db, '2026-12-15T20:59:59')).toBe(0);
+    expect(await runAt(db, '2026-12-15T21:00:00')).toBe(0);
+    expect(h.send).toHaveBeenCalledTimes(1);
+    expect(await runAt(db, '2026-12-16T07:30:00')).toBe(1);
+  });
+
+  it('holds only the workspace that is closed', async () => {
+    h.quietAccounts['acc-2'] = {
+      client_quiet_hours_enabled: true,
+      client_quiet_hours_start: '12:00',
+      client_quiet_hours_end: '14:00',
+    };
+    const db = makeDb({
+      lastCustomerMessageAt: null,
+      share: shareAt('2026-12-15T11:45:00'),
+      moreShares: [
+        {
+          id: 'share-2',
+          account_id: 'acc-2',
+          contact_id: 'contact-2',
+          property_id: PROPERTY_ID,
+          ...shareAt('2026-12-15T11:45:00'),
+        },
+      ],
+    });
+    expect(await runAt(db, '2026-12-15T12:30:00')).toBe(1);
+    expect(h.send.mock.calls[0][0]).toMatchObject({ accountId: ACCOUNT_ID });
+    expect(db.state.shares[1].feedback_status).toBe('pending');
+  });
+
+  it.each([
+    ['2026-12-15T12:00:00', '2026-12-15T14:00:00'],
+    ['2026-12-15T18:59:00', '2026-12-15T20:59:00'],
+    ['2026-12-15T19:00:00', '2026-12-16T09:00:00'],
+    ['2026-12-15T22:00:00', '2026-12-16T09:00:00'],
+    ['2026-12-16T05:40:00', '2026-12-16T09:00:00'],
+    ['2026-12-16T07:30:00', '2026-12-16T09:30:00'],
+  ])('a share at %s is asked about until %s', (created, expires) => {
+    const hold = (at: Date) =>
+      buyerAlertStatus(at, { enabled: true, start: '21:00', end: '07:30' });
+    expect(shareFeedbackExpiresAt(ist(created), hold)).toEqual(ist(expires));
   });
 });

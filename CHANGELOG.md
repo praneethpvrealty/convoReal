@@ -19,6 +19,18 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Buyer alerts keep to 7:30 AM – 9 PM (IST).** New-listing alerts, the daily
+  match digest, the "did it match" question, showcase check-ins, deal status
+  notices, scheduled post-call check-ins, Deal Mode alerts, sold and status
+  updates and offer outcomes wait for those hours instead of going out at night,
+  and go once. News that changes overnight is dropped rather than sent late.
+  Fellow agents still get new-listing, digest, Deal Mode and status messages at
+  any hour. Replies to someone who messages you are not affected, and neither are
+  your own notifications.
+- **Client quiet hours now end at 7:30 AM by default.** Workspaces on the old
+  9 PM – 8 AM hours move to 9 PM – 7:30 AM; any other hours you set are kept, and
+  stricter ones also hold buyer alerts. Switching client quiet hours off in
+  Settings → Notifications switches the buyer alert hours off too.
 - **Tell Helper Live the GST for an invoice.** Asking for "18% GST" on an invoice
   card did nothing: the card kept saying "No GST, as set in your invoice settings",
   and the Helper chat sent you to the desktop to change settings. Say "add 18% GST"
