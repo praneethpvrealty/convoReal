@@ -48,6 +48,11 @@ const SETTINGS: InvoiceSettings = {
   number_prefix: '',
   starting_number: 101,
   number_resets_yearly: true,
+  gst_certificate_path: null,
+  gst_certificate_name: null,
+  gst_certificate_mime_type: null,
+  gst_certificate_uploaded_at: null,
+  gst_certificate_details: null,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
 };
@@ -132,6 +137,25 @@ describe('buildPrefill — the uploaded reference invoice', () => {
     expect(result.cgst).toBe(51030);
     expect(result.sgst).toBe(51030);
     expect(result.grand_total).toBe(669060);
+  });
+
+  // [INV-003] GST agreed for one invoice wins over the account default, both ways.
+  it('charges the GST agreed for one invoice over the account default', () => {
+    const charged = buildPrefill({ ...REFERENCE_INPUT, gst: 18 });
+    expect(charged.gst_mode).toBe('intra');
+    expect(charged.gst_rate).toBe(18);
+    expect(charged.cgst).toBe(51030);
+    expect(charged.sgst).toBe(51030);
+    expect(charged.grand_total).toBe(669060);
+
+    const exempt = buildPrefill({
+      ...REFERENCE_INPUT,
+      settings: { ...SETTINGS, gst_mode: 'intra', gst_rate: 18 },
+      gst: 0,
+    });
+    expect(exempt.gst_mode).toBe('nil');
+    expect(exempt.gst_rate).toBe(18);
+    expect(exempt.grand_total).toBe(567000);
   });
 
   // [INV-003] The toggle moves both ways, so the note travels with every snapshot.

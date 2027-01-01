@@ -94,6 +94,11 @@ export const MENU_LINKS = {
     icon: 'storefront-outline',
     label: 'Public business profile',
   },
+  gstCertificate: {
+    href: '/(app)/gst-certificate',
+    icon: 'document-text-outline',
+    label: 'GST certificate & agency details',
+  },
   botRules: {
     href: '/(app)/bot-rules',
     icon: 'book-outline',
@@ -160,6 +165,7 @@ export const MENU_SECTIONS: { title: string; ids: readonly MenuRouteId[] }[] = [
       'credits',
       'notifications',
       'showcaseProfile',
+      'gstCertificate',
       'botRules',
       'widgets',
       'connectedApps',
@@ -168,7 +174,10 @@ export const MENU_SECTIONS: { title: string; ids: readonly MenuRouteId[] }[] = [
   },
 ];
 
-const ADMIN_ONLY_IDS: ReadonlySet<MenuRouteId> = new Set(['connectedApps']);
+const ADMIN_ONLY_IDS: ReadonlySet<MenuRouteId> = new Set([
+  'connectedApps',
+  'gstCertificate',
+]);
 
 export function isWorkspaceAdmin(
   profile:

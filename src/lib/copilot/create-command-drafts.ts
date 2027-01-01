@@ -234,7 +234,19 @@ export function missingFieldsReply(
     entity === 'contact'
       ? '"Add contact Ramesh Kumar, 98450 12345, buyer"'
       : '"Add a 3 BHK flat in HSR Layout for 1.2 crore"';
-  return `To add this ${noun} I still need: ${missing.join(', ')}. Say it all in one go, for example ${example}. This did not use a command.`;
+  return `${missingFieldsLead(noun, missing)} Say it all in one go, for example ${example}. This did not use a command.`;
+}
+
+function missingFieldsLead(noun: string, missing: string[]): string {
+  return `To add this ${noun} I still need: ${missing.join(', ')}.`;
+}
+
+const MISSING_FIELDS = /^To add this (?:contact|listing) I still need: [^.]+\./;
+
+/** The opening of a missing-details reply, for a surface that takes the rest
+ *  as a follow-up instead of asking for it all again. */
+export function readMissingFieldsLead(reply: string): string | null {
+  return MISSING_FIELDS.exec(reply)?.[0] ?? null;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

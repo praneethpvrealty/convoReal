@@ -45,6 +45,7 @@ export const ACCOUNT_BUCKETS = [
   'deal-invoices',
   'generated-invoices',
   'signatures',
+  'agency-documents',
 ];
 
 export const USER_BUCKETS = ['avatars'];

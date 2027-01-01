@@ -147,12 +147,32 @@ describe('Helper Live on web and mobile', () => {
     '[CPL-034] %s opens the app’s own Share screen for a share result and keeps a way back to it',
     (surface) => {
       expect(live[surface]).toContain('event.result.share');
-      expect(live[surface]).toContain("setCaption('Opening Share')");
-      expect(live[surface]).toContain('Open Share');
+      expect(live[surface]).toContain(
+        'setCaption(`Opening ${liveShareScreen(share)}`)'
+      );
+      expect(live[surface]).toContain('Open {liveShareScreen(result.share)}');
       if (surface === 'web') {
         expect(live.web).toContain("aside ? 'z-40' : 'z-[70]'");
       }
       expect(live[surface]).not.toContain('/api/properties');
+    }
+  );
+
+  it.each(['web', 'mobile'] as const)(
+    '[CPL-054] %s starts composing only for the greeting just asked for, never from a saved result',
+    (surface) => {
+      expect(live[surface]).toMatch(
+        /if \(share\.compose\) askGreetingCompose\(share\.navigateTo\);\s+router\.push/
+      );
+      expect(live[surface].match(/askGreetingCompose\(/g)).toHaveLength(1);
+      const screen = read(
+        surface === 'web'
+          ? 'src/app/(dashboard)/broadcasts/greetings-content.tsx'
+          : 'mobile/app/(app)/greetings.tsx'
+      );
+      expect(screen).toContain('!takeGreetingCompose(ask)');
+      expect(screen).toContain('if (hasDraft || generateMutation.isPending)');
+      expect(screen).toContain('{GREETING_COMPOSING}');
     }
   );
 
@@ -344,9 +364,7 @@ describe('Helper Live on web and mobile', () => {
     '[CPL-031] %s shows and reads a written answer in the Live card',
     (surface) => {
       expect(live[surface]).toContain('{result.text}');
-      expect(live[surface]).toContain(
-        'event.result.text ?? liveResultToText(event.result)'
-      );
+      expect(live[surface]).toContain('liveHistoryText(event.result)');
       expect(live[surface]).toMatch(
         /event\.result\.text \|\|\s+event\.result\.summary \|\|\s+event\.result\.title/
       );

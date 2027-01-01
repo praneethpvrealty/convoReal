@@ -119,10 +119,23 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   tool calls (`find_records`, `who_engaged`, `who_was_sent`) and a final step that points at
   rows by handle (`r1`, `r2.3`). The server builds the card from the rows.
 - **Reads only.** Instructions and how-to questions go to `answerQuestion`.
-  An answer that needs the chat (a confirm card, a tour, the command meter, a
-  mobile coverage notice) comes back as an `answer` event and the client hands
-  it to the normal Helper. An answer of words and links is shown in the Live
-  card as a `result` with `text`, so Live stays open (CPL-031).
+  An answer that needs the chat (several confirm cards, a question of which
+  record, a tour, a mobile coverage notice) comes back as an `answer` event and
+  the client hands it to the normal Helper. An answer of words and links is
+  shown in the Live card as a `result` with `text`, so Live stays open
+  (CPL-031).
+- **One confirm card stays in Live (CPL-058).** `command-card.ts` turns a
+  single drafted change into a `result` with `command`, and the card's button
+  posts to `/api/copilot/actions` like the chat's confirm, so nothing about
+  saving is new. The client sends `cards: ['command']`; without it the answer
+  is handed over as before. The card carries `command.said`, everything the
+  member said for the draft, and `liveHistoryText` keeps it as an `Asked:` line
+  in the conversation. When the next words correct the draft the model replies
+  `{"helper": true, "revise": true}` and the server runs the command again on
+  `said` plus the correction. The client names the waiting draft in `draft`,
+  and `runCopilotCommandReplacing` cancels it and gives its command back once
+  the new draft exists, so a chain of corrections costs one command.
+  Spoken "confirm" and "cancel" are answered in words; only the button saves.
 - **Broadcasts (CPL-029).** One message to many people (`isLiveBroadcast`)
   always goes to the model, which reads the people and replies `broadcast`
   with the lists and its draft. The server repeats the interest read through
@@ -132,6 +145,12 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   `src/lib/broadcasts/prefill.ts`, in memory, for one navigation. Live never
   calls the send route. A cut-off model reply still yields the broadcast, with
   a plain default draft.
+- **Greeting cards (CPL-054).** `readGreetingRequest` (`greeting-request.ts`)
+  spots "create a New Year card for my clients" without the model; another
+  language reaches the same `buildLiveGreeting` through the model's `greeting`
+  reply. The result opens the Greetings screen, and because composing spends
+  credits the go-ahead travels in memory (`src/lib/greetings/live-compose.ts`),
+  for that one navigation, never in the address. Sending stays on that screen.
 - **Who gets a message (CPL-041 to CPL-043).** The model only names lists;
   the server decides. `readLiveAudience` (`live/people.ts`) reads the role out
   of the member's own words ("the buyers", "not the agents"), with the model's
@@ -228,8 +247,11 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   before the request, because a later one is blocked as a pop-up. Pulse's
   Shared links view (`pulse_shared_links`, PLS-017) reads the result.
 - **No invented actions (CPL-035).** The Helper's written answer can only
-  guide. `honest-reply.ts` replaces a reply that claims something was sent or
-  changed, and that reply is not cached.
+  guide. `honest-reply.ts` replaces a reply that claims something was sent,
+  changed, noted, saved or selected, or that points to a card it says it
+  prepared, and that reply is not cached. A cached
+  answer that makes such a claim is treated as a miss. A command card's reply
+  returns before the guard, so it is never checked.
 - **Clients.** Web: `src/components/copilot/copilot-live.tsx`. Mobile:
   `mobile/components/copilot-live.tsx`. Both share `client.ts` (stream
   reader) and `voice-activity.ts` (pause detection, listening window).

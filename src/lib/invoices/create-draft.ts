@@ -12,7 +12,13 @@ import type { Invoice, InvoiceSettings } from './types';
 
 export type InvoiceDraftTerms = Pick<
   PrefillInput,
-  'side' | 'sharePercent' | 'invoiceDate' | 'basis' | 'subject' | 'discount'
+  | 'side'
+  | 'sharePercent'
+  | 'invoiceDate'
+  | 'basis'
+  | 'subject'
+  | 'discount'
+  | 'gst'
 >;
 
 interface DraftContext {

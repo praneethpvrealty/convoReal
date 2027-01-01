@@ -6385,6 +6385,69 @@ export type Database = {
           },
         ];
       };
+      held_buyer_alerts: {
+        Row: {
+          account_id: string;
+          attempt_count: number;
+          claimed_at: string | null;
+          contact_id: string;
+          created_at: string;
+          due_at: string;
+          id: string;
+          kind: string;
+          last_error: string | null;
+          payload: Json;
+          status: string;
+          subject_id: string;
+          variant: string;
+        };
+        Insert: {
+          account_id: string;
+          attempt_count?: number;
+          claimed_at?: string | null;
+          contact_id: string;
+          created_at?: string;
+          due_at: string;
+          id?: string;
+          kind: string;
+          last_error?: string | null;
+          payload?: Json;
+          status?: string;
+          subject_id: string;
+          variant: string;
+        };
+        Update: {
+          account_id?: string;
+          attempt_count?: number;
+          claimed_at?: string | null;
+          contact_id?: string;
+          created_at?: string;
+          due_at?: string;
+          id?: string;
+          kind?: string;
+          last_error?: string | null;
+          payload?: Json;
+          status?: string;
+          subject_id?: string;
+          variant?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'held_buyer_alerts_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'held_buyer_alerts_contact_id_fkey';
+            columns: ['contact_id'];
+            isOneToOne: false;
+            referencedRelation: 'contacts';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       image_cleanup_log: {
         Row: {
           account_id: string;
@@ -6513,6 +6576,11 @@ export type Database = {
           default_particulars: string;
           default_sac: string;
           default_share_percent: number;
+          gst_certificate_details: Json | null;
+          gst_certificate_mime_type: string | null;
+          gst_certificate_name: string | null;
+          gst_certificate_path: string | null;
+          gst_certificate_uploaded_at: string | null;
           gst_mode: string;
           gst_note: string;
           gst_rate: number;
@@ -6546,6 +6614,11 @@ export type Database = {
           default_particulars?: string;
           default_sac?: string;
           default_share_percent?: number;
+          gst_certificate_details?: Json | null;
+          gst_certificate_mime_type?: string | null;
+          gst_certificate_name?: string | null;
+          gst_certificate_path?: string | null;
+          gst_certificate_uploaded_at?: string | null;
           gst_mode?: string;
           gst_note?: string;
           gst_rate?: number;
@@ -6579,6 +6652,11 @@ export type Database = {
           default_particulars?: string;
           default_sac?: string;
           default_share_percent?: number;
+          gst_certificate_details?: Json | null;
+          gst_certificate_mime_type?: string | null;
+          gst_certificate_name?: string | null;
+          gst_certificate_path?: string | null;
+          gst_certificate_uploaded_at?: string | null;
           gst_mode?: string;
           gst_note?: string;
           gst_rate?: number;

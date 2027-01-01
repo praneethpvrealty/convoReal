@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { lookupConversation } from '@/lib/conversations/resolve';
 import { withContactConversationLease } from '@/lib/conversations/outbound-lease';
-import { resolveQuietPeriod } from '@/lib/notifications/quiet-hours';
+import { buyerAlertHold, runClock } from '@/lib/notifications/quiet-hours';
 import { isWithinCustomerWindow } from '@/lib/whatsapp/customer-window';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { submitMessageTemplate } from '@/lib/whatsapp/meta-api';
@@ -173,15 +173,10 @@ export async function processShowcaseViewNudges(
     return totals;
   }
 
-  const startedAt = Date.now();
-  const clock = () => new Date(now.getTime() + Date.now() - startedAt);
+  const clock = runClock(now);
   for (const candidate of (data ?? []) as ViewNudgeCandidate[]) {
-    const { isQuiet } = await resolveQuietPeriod(
-      candidate.account_id,
-      'client',
-      clock()
-    );
-    if (isQuiet) {
+    const holdAt = await buyerAlertHold(candidate.account_id);
+    if (holdAt(clock()).isQuiet) {
       totals.held.quiet_hours++;
       continue;
     }

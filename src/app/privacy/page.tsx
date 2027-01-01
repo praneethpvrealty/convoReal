@@ -80,6 +80,11 @@ export default function PrivacyPage() {
                   each customer, which can include their name, address, email
                   address, phone number, GSTIN and PAN.
                 </li>
+                <li>
+                  If you upload your agency&apos;s GST registration certificate,
+                  we store the file with your invoice settings, along with the
+                  firm name, address, GSTIN and PAN read from it.
+                </li>
               </ul>
             </section>
 

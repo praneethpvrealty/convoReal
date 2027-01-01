@@ -5,12 +5,13 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 
-import { BottomSheet } from '@/components/sheet';
+import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { SuccessSheet } from '@/components/success-sheet';
 import { Banner, PrimaryButton } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
@@ -140,7 +141,7 @@ export function PropertyInterestFollowUpSheet({
       onClose={closeSheet}
       title="Check latest interest"
     >
-      <View style={{ paddingHorizontal: spacing.lg, gap: spacing.lg }}>
+      <ScrollView style={sheetScrollArea} contentContainerStyle={styles.body}>
         <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>
           Ask {name} whether they are still considering{' '}
           {property.property_code ? `[${property.property_code}] ` : ''}
@@ -197,7 +198,9 @@ export function PropertyInterestFollowUpSheet({
             outside the Engine.
           </Text>
         </View>
+      </ScrollView>
 
+      <View style={styles.footer}>
         {error ? <Banner kind="error" text={error} /> : null}
 
         <PrimaryButton
@@ -247,6 +250,12 @@ export function PropertyInterestFollowUpSheet({
 }
 
 const styles = StyleSheet.create({
+  body: { paddingHorizontal: spacing.lg, gap: spacing.lg },
+  footer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    gap: spacing.lg,
+  },
   preview: {
     minHeight: 96,
     borderRadius: radius.lg,

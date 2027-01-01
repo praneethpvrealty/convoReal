@@ -10,7 +10,14 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DEN_BID_EXPIRY_DAYS } from './costs';
-import { sendDenNotification } from './notify';
+import {
+  sendDenNotification,
+  sendDenNotificationResult,
+  type DenNotificationResult,
+} from './notify';
+import { holdBuyerAlert } from '@/lib/buyer/held-alerts';
+import { isAgentContact } from '@/lib/inventory/showcase-audience';
+import { buyerAlertHold } from '@/lib/notifications/quiet-hours';
 
 export const DEN_BID_RECEIVED_TEMPLATE_NAME = 'den_bid_received';
 export const DEN_BID_UPDATE_TEMPLATE_NAME = 'den_bid_update';
@@ -131,26 +138,67 @@ export async function notifyOwnerOfBid(
   });
 }
 
+interface BidOutcomeNotice {
+  bidderAccountId: string;
+  bidderContactId: string;
+  propertyTitle: string;
+  outcome: 'accepted' | 'rejected' | 'countered';
+  counterAmount?: number | null;
+}
+
 /** WhatsApp ping to the BIDDER's buyer contact (when the bid was
- *  placed for one) on owner responses. Best-effort. */
+ *  placed for one) on owner responses, held for the sending hours when
+ *  the owner answers at night unless the contact is a fellow agent.
+ *  Best-effort. */
 export async function notifyBidderOfOutcome(
   db: SupabaseClient,
-  args: {
-    bidderAccountId: string;
+  args: Omit<BidOutcomeNotice, 'bidderContactId'> & {
+    bidId: string;
     bidderContactId: string | null;
-    propertyTitle: string;
-    outcome: 'accepted' | 'rejected' | 'countered';
-    counterAmount?: number | null;
   }
 ): Promise<boolean> {
-  if (!args.bidderContactId) return false;
+  const { bidId, bidderContactId, ...notice } = args;
+  if (!bidderContactId) return false;
+  const { deliverAt } = (await buyerAlertHold(args.bidderAccountId))(
+    new Date()
+  );
+  const { data: contact } = deliverAt
+    ? await db
+        .from('contacts')
+        .select('classification')
+        .eq('id', bidderContactId)
+        .eq('account_id', args.bidderAccountId)
+        .maybeSingle()
+    : { data: null };
+  if (deliverAt && !isAgentContact(contact ?? {})) {
+    await holdBuyerAlert(
+      db,
+      {
+        accountId: args.bidderAccountId,
+        contactId: bidderContactId,
+        kind: 'bid_outcome',
+        subjectId: bidId,
+        variant: args.outcome,
+        payload: { propertyTitle: args.propertyTitle },
+      },
+      deliverAt
+    );
+    return false;
+  }
+  return (await sendBidOutcome(db, { ...notice, bidderContactId })).sent;
+}
+
+export async function sendBidOutcome(
+  db: SupabaseClient,
+  args: BidOutcomeNotice
+): Promise<DenNotificationResult> {
   const text =
     args.outcome === 'accepted'
       ? `🎉 *Offer accepted!* The owner of *${args.propertyTitle}* accepted your offer. Your agent will share the owner's contact details to take it forward.`
       : args.outcome === 'countered'
         ? `↩️ The owner of *${args.propertyTitle}* made a counter-offer${args.counterAmount ? ` of *${inr(args.counterAmount)}*` : ''}. Ask your agent for details.`
         : `The owner of *${args.propertyTitle}* declined your offer. Your agent can help you find similar options.`;
-  return sendDenNotification(db, {
+  return sendDenNotificationResult(db, {
     accountId: args.bidderAccountId,
     contactId: args.bidderContactId,
     text,

@@ -23,6 +23,7 @@ import {
 } from '@/lib/team-analytics/queries';
 import { TabSkeleton } from '@/components/dashboard/skeleton';
 import { BarChart } from '@/components/tremor/bar-chart';
+import { AnimatedCounter, formatCount } from '@/components/ui/animated-counter';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -54,6 +55,7 @@ export default function TeamAnalyticsContent() {
     queryKey: ['team-analytics', accountId, range],
     queryFn: () => loadTeamAnalytics(db, accountId!, range),
     enabled: !!accountId && planAllowed && canView,
+    placeholderData: (prev) => prev,
   });
 
   if (!planLoading && !planAllowed) {
@@ -126,19 +128,19 @@ export default function TeamAnalyticsContent() {
   const tiles = [
     {
       title: 'Messages Sent',
-      value: summary.messagesSent.toLocaleString(),
+      value: summary.messagesSent,
       sub: `by ${summary.agents} member${summary.agents === 1 ? '' : 's'}`,
       icon: MessageSquare,
     },
     {
       title: 'Conversations Closed',
-      value: summary.conversationsClosed.toLocaleString(),
+      value: summary.conversationsClosed,
       sub: `${summary.openConversations.toLocaleString()} currently open`,
       icon: UserCheck,
     },
     {
       title: 'Deals Won',
-      value: summary.dealsWon.toLocaleString(),
+      value: summary.dealsWon,
       sub: formatCurrencyShort(summary.dealsWonValue),
       icon: Handshake,
     },
@@ -201,7 +203,13 @@ export default function TeamAnalyticsContent() {
               </CardContent>
             </Card>
           )}
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+          <div
+            aria-busy={analyticsQuery.isPlaceholderData}
+            className={cn(
+              'grid grid-cols-1 gap-6 transition-opacity md:grid-cols-2 lg:grid-cols-4',
+              analyticsQuery.isPlaceholderData && 'opacity-60'
+            )}
+          >
             {tiles.map((tile) => (
               <Card
                 key={tile.title}
@@ -215,7 +223,15 @@ export default function TeamAnalyticsContent() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-black text-white">
-                    {tile.value}
+                    {typeof tile.value === 'number' ? (
+                      <AnimatedCounter
+                        value={tile.value}
+                        format={formatCount}
+                        duration={650}
+                      />
+                    ) : (
+                      tile.value
+                    )}
                   </div>
                   <p className="mt-1 text-xs text-slate-500">{tile.sub}</p>
                 </CardContent>
