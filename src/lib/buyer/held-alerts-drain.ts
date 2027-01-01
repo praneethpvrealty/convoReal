@@ -229,10 +229,11 @@ async function drainAccount(
 }
 
 /** Sends the held alerts whose hours have opened, for every workspace
- *  with a connected sender. */
+ *  with a connected sender. No send starts after `stopAt` (epoch ms), so a
+ *  caller with a time limit is not cut off mid-send. */
 export async function drainHeldBuyerAlerts(
   db: SupabaseClient,
-  startedAt: Date = new Date()
+  stopAt = Infinity
 ): Promise<HeldAlertSummary> {
   const summary: HeldAlertSummary = {
     sent: 0,
@@ -249,8 +250,8 @@ export async function drainHeldBuyerAlerts(
     console.error('[held-alerts] sender lookup failed:', error.message);
     return summary;
   }
-  const clock = runClock(startedAt);
-  const deadline = Date.now() + RUN_BUDGET_MS;
+  const clock = runClock(new Date());
+  const deadline = Math.min(Date.now() + RUN_BUDGET_MS, stopAt);
   for (const accountId of new Set(
     (configs ?? []).map((config) => config.account_id as string)
   )) {

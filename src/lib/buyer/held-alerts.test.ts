@@ -415,6 +415,15 @@ describe('[RDR-006] the queue', () => {
     }
   );
 
+  it('claims nothing once its caller is out of time', async () => {
+    seed([contact('b-1')]);
+    held().push(row());
+    at('2027-01-02T07:30:00');
+    await drainHeldBuyerAlerts(db, Date.now() - 1);
+    expect(held()[0]).toMatchObject({ status: 'pending', attempt_count: 0 });
+    expect((await drainHeldBuyerAlerts(db)).sent).toBe(1);
+  });
+
   it('records a run that died mid-send as failed instead of repeating it', async () => {
     seed([contact('b-1')]);
     held().push(

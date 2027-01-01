@@ -5,6 +5,7 @@ import { drainHeldBuyerAlerts } from '@/lib/buyer/held-alerts-drain';
 import { drainDealStatusNoticesForConnectedAccounts } from '@/lib/deals/status-notices';
 
 export const maxDuration = 300;
+const SENDS_STOP_MS = 240 * 1000;
 
 /**
  * Deal status notices cron — for every connected account, completes the
@@ -41,10 +42,14 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const startedAt = Date.now();
   try {
     const db = supabaseAdmin();
     const notices = await drainDealStatusNoticesForConnectedAccounts(db);
-    const result = { ...notices, heldAlerts: await drainHeldBuyerAlerts(db) };
+    const result = {
+      ...notices,
+      heldAlerts: await drainHeldBuyerAlerts(db, startedAt + SENDS_STOP_MS),
+    };
     console.log('[deal-status-notices]', JSON.stringify(result));
     return NextResponse.json(result);
   } catch (err) {
