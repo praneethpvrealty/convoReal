@@ -24,6 +24,12 @@ than a written entry. Newest first.
   moment, then show "No matches" again. Now only conversations that match stay on
   screen, the list shows that it is loading until the search has finished, and
   clearing the box goes straight back to the inbox. Web and mobile.
+- **A Helper Live result now sits on the mic bar.** The result card opens as
+  the top of the Live bar on web and mobile instead of as a separate panel at
+  the top of the screen, so the answer and the microphone are one surface. With
+  a card open the bar reads "Tap the mic to continue" and says what to ask
+  next, such as "add 18% GST" on an invoice draft. A long result scrolls inside
+  the card, which never grows past the screen.
 - **Buyer alerts keep to 7:30 AM – 9 PM (IST).** New-listing alerts, the daily
   match digest, the "did it match" question, showcase check-ins, deal status
   notices, scheduled post-call check-ins, Deal Mode alerts, sold and status

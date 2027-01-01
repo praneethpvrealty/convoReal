@@ -6248,6 +6248,34 @@ describe('broadcast send list can be edited by name', () => {
     }
   });
 
+  it('[CPL-038] both apps hold the Helper result card inside the Live bar', () => {
+    const web = webSource('components/copilot/copilot-live.tsx');
+    const mobile = mobileSource('components/copilot-live.tsx');
+    for (const live of [web, mobile]) {
+      expect(live).toContain('liveNextHint(result)');
+      expect(live).toContain('? LIVE_NEXT_LABEL');
+      expect(live).toContain(': LIVE_IDLE_LABEL');
+      expect(live).not.toContain("'Tap the mic to speak'");
+    }
+    const inBar = (live: string, bar: string, card: string, end: string) => {
+      const at = [bar, card, end].map((mark) => live.indexOf(mark));
+      expect(at.every((index) => index >= 0)).toBe(true);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+    };
+    inBar(
+      web,
+      'data-tour="copilot-live-bar"',
+      'aria-label="Helper result"',
+      'aria-label="End Helper Live"'
+    );
+    inBar(
+      mobile,
+      'styles.shell,',
+      'testID="copilot-live-card"',
+      'accessibilityLabel="End Helper Live"'
+    );
+  });
+
   it('[CPL-051] both apps open the saved Helper results and never keep them on the device', () => {
     for (const [hook, live] of [
       [
