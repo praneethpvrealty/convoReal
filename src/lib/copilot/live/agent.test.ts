@@ -1679,7 +1679,6 @@ describe('a change waiting to be confirmed in Helper Live', () => {
       },
       notes: [LIVE_COMMAND_NOTE],
     });
-    expect(result.command?.revises).toBeUndefined();
     expect(result.groups[0].items).toEqual([
       { label: 'When', subtitle: 'Mon 4 Jan, 11:00 am' },
       { label: 'Place', subtitle: 'Lake Road (was Hill Road)' },
@@ -1769,6 +1768,7 @@ describe('a change waiting to be confirmed in Helper Live', () => {
       {
         message: 'Schedule on Jan 4th 11:00 a.m.',
         commandCard: true,
+        draft: 'a0',
         history: waiting,
         helper: vi.fn(async () => drafted()),
       }
@@ -1779,12 +1779,36 @@ describe('a change waiting to be confirmed in Helper Live', () => {
     expect(input.helper).toHaveBeenCalledWith({
       message: revised,
       entities: [],
+      replaces: 'a0',
     });
     expect(resultOf(events).command).toMatchObject({
       id: 'a1',
-      revises: true,
       said: revised,
     });
+  });
+
+  it('[CPL-058] keeps the record the model found in what the draft was asked', async () => {
+    const find =
+      '{"task": "Call Asha", "calls": [{"tool": "find_records", "args": {"entity": "contacts", "text": "Asha"}}]}';
+    const { events, input } = setup(
+      [find, '{"helper": true, "about": ["r1.1"]}'],
+      {
+        message: 'Asha asked for a callback on Friday, please take care of it',
+        commandCard: true,
+        draft: 'a0',
+        records: vi.fn(async () => found(['Asha'])),
+        helper: vi.fn(async () => drafted()),
+      }
+    );
+    await runLiveTurn(input);
+    expect(input.helper).toHaveBeenCalledWith({
+      message:
+        'Asha asked for a callback on Friday, please take care of it (Asha)',
+      entities: [{ kind: 'contact', id: 'c1', label: 'Asha' }],
+    });
+    expect(resultOf(events).command?.said).toBe(
+      'Asha asked for a callback on Friday, please take care of it (Asha)'
+    );
   });
 
   it('[CPL-058] waits for a missing detail instead of asking for it all again', async () => {
@@ -1851,12 +1875,15 @@ describe('a change waiting to be confirmed in Helper Live', () => {
     const { events, input } = setup(['{"helper": true}'], {
       message: 'Schedule a site visit with Kiran tomorrow at 4 pm',
       commandCard: true,
+      draft: 'a0',
       history: waiting,
       helper: vi.fn(async () => drafted()),
     });
     await runLiveTurn(input);
     expect(input.helper).toHaveBeenCalledWith(undefined);
-    expect(resultOf(events).command?.revises).toBeUndefined();
+    expect(resultOf(events).command?.said).toBe(
+      'Schedule a site visit with Kiran tomorrow at 4 pm'
+    );
   });
 
   it('[CPL-058] finds the waiting card past words that got no card, and not past another result', () => {

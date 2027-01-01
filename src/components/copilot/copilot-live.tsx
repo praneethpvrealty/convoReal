@@ -67,7 +67,7 @@ import { COPILOT_COMMAND_SAVED_EVENT } from '@/lib/copilot/actions';
 import {
   LIVE_COMMAND_FAILED,
   LIVE_COMMAND_SAVING,
-  liveCommandDecision,
+  liveCommandConfirm,
   liveCommandSaved,
   liveHistoryText,
   readLiveCommandReply,
@@ -79,7 +79,6 @@ import {
   liveResultToText,
   liveShareScreen,
   LIVE_MAX_MESSAGE_CHARS,
-  type LiveCommand,
   type LiveEvent,
   type LivePicked,
   type LiveResult,
@@ -122,13 +121,6 @@ const SPOKEN_MAX_CHARS = 400;
 const POINTER_TRAVEL_MS = 650;
 const POINTER_PRESS_MS = 350;
 const PAGE_SETTLE_MS = 700;
-
-const decideCommand = (command: LiveCommand, decision: 'confirm' | 'cancel') =>
-  fetch('/api/copilot/actions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(liveCommandDecision(command, 'web', decision)),
-  });
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => window.setTimeout(resolve, ms));
@@ -202,7 +194,7 @@ export function CopilotLive() {
   const [sharing, setSharing] = useState(false);
   const [invoicing, setInvoicing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const draftRef = useRef<LiveCommand | null>(null);
+  const draftRef = useRef<string | null>(null);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
   const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
@@ -337,11 +329,7 @@ export function CopilotLive() {
         } else {
           setShown(0);
         }
-        const drafted = event.result.command ?? null;
-        if (drafted?.revises && draftRef.current) {
-          decideCommand(draftRef.current, 'cancel').catch(() => {});
-        }
-        draftRef.current = drafted;
+        draftRef.current = event.result.command?.id ?? null;
         historyRef.current.push({
           role: 'assistant',
           text: liveHistoryText(event.result),
@@ -432,6 +420,7 @@ export function CopilotLive() {
           ...(screen.length ? { screen } : {}),
           ...(picked ? { picked } : {}),
           ...(open ? { open } : {}),
+          ...(draftRef.current ? { draft: draftRef.current } : {}),
         },
         onEvent
       ).catch(() => {
@@ -789,7 +778,11 @@ export function CopilotLive() {
     setError(null);
     setSaving(true);
     try {
-      const response = await decideCommand(command, 'confirm');
+      const response = await fetch('/api/copilot/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(liveCommandConfirm(command, 'web')),
+      });
       const made = readLiveCommandReply(
         response.ok,
         await response.json().catch(() => null)
@@ -805,8 +798,12 @@ export function CopilotLive() {
           ? { ...turn, text: liveHistoryText(saved) }
           : turn
       );
-      if (draftRef.current?.id === command.id) draftRef.current = null;
-      editShown(() => saved);
+      if (draftRef.current === command.id) draftRef.current = null;
+      editLiveResult((kept) =>
+        kept.command?.id === command.id
+          ? liveCommandSaved(kept, made.navigateTo)
+          : kept
+      );
       window.dispatchEvent(new CustomEvent(COPILOT_COMMAND_SAVED_EVENT));
     } catch {
       setError(LIVE_COMMAND_FAILED);

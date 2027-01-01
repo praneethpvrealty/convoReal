@@ -131,8 +131,10 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   is handed over as before. The card carries `command.said`, everything the
   member said for the draft, and `liveHistoryText` keeps it as an `Asked:` line
   in the conversation. When the next words correct the draft the model replies
-  `{"helper": true, "revise": true}`, the server runs the command again on
-  `said` plus the correction, and the client cancels the draft it replaces.
+  `{"helper": true, "revise": true}` and the server runs the command again on
+  `said` plus the correction. The client names the waiting draft in `draft`,
+  and `runCopilotCommandReplacing` cancels it and gives its command back once
+  the new draft exists, so a chain of corrections costs one command.
   Spoken "confirm" and "cancel" are answered in words; only the button saves.
 - **Broadcasts (CPL-029).** One message to many people (`isLiveBroadcast`)
   always goes to the model, which reads the people and replies `broadcast`

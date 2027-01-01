@@ -131,6 +131,7 @@ import {
   CommandError,
   confirmCopilotCommand,
   runCopilotCommand,
+  runCopilotCommandReplacing,
 } from './command-store';
 
 function ctx(
@@ -192,6 +193,85 @@ beforeEach(() => {
   parseEventsFromInput.mockReset().mockResolvedValue([visit]);
   getAccountPlan.mockReset().mockResolvedValue('starter');
   hasGeminiKey.mockReset().mockResolvedValue(true);
+});
+
+describe('runCopilotCommandReplacing', () => {
+  const correct = (replacedId: string, context = ctx()) =>
+    runCopilotCommandReplacing(
+      context,
+      {
+        kind: 'schedule',
+        message: 'Site visit with Ramesh tomorrow 5 pm. Correction: make it 6',
+        platform: 'mobile',
+        viaVoice: true,
+      },
+      replacedId
+    );
+  const row = (id: string) =>
+    tables.copilot_commands.find((entry) => entry.id === id);
+
+  it('[CPL-058] replaces the waiting draft without a second command', async () => {
+    const first = await run();
+    const second = await correct(first.actions[0].id);
+    expect(second.actions).toHaveLength(1);
+    expect(second.meter).toMatchObject({ used: 1, remaining: 19 });
+    expect(row(first.actions[0].id)).toMatchObject({
+      status: 'cancelled',
+      metered: false,
+    });
+    expect(row(second.actions[0].id)).toMatchObject({
+      status: 'proposed',
+      metered: true,
+    });
+  });
+
+  it('[CPL-058] corrects a draft made with the last command of the month', async () => {
+    tables.copilot_commands = Array.from({ length: 19 }, (_, index) => ({
+      id: `used-${index}`,
+      account_id: 'account-1',
+      metered: true,
+      created_at: new Date().toISOString(),
+    }));
+    const first = await run();
+    expect(first.meter?.remaining).toBe(0);
+    const second = await correct(first.actions[0].id);
+    expect(second.actions).toHaveLength(1);
+    expect(second.meter).toMatchObject({ used: 20, remaining: 0 });
+  });
+
+  it('[CPL-058] keeps the waiting draft when the correction makes no new one', async () => {
+    const first = await run();
+    parseEventsFromInput.mockResolvedValue([{ ...visit, intent: 'none' }]);
+    expect((await correct(first.actions[0].id)).actions).toEqual([]);
+    expect(row(first.actions[0].id)).toMatchObject({
+      status: 'proposed',
+      metered: true,
+    });
+
+    parseEventsFromInput.mockRejectedValue(new Error('down'));
+    await correct(first.actions[0].id);
+    expect(row(first.actions[0].id)).toMatchObject({
+      status: 'proposed',
+      metered: true,
+    });
+  });
+
+  it('[CPL-058] leaves a saved draft and another member’s draft alone, and counts the new one', async () => {
+    const first = await run();
+    const saved = row(first.actions[0].id)!;
+    saved.status = 'confirmed';
+    const second = await correct(first.actions[0].id);
+    expect(second.meter?.used).toBe(2);
+    expect(saved).toMatchObject({ status: 'confirmed', metered: true });
+
+    const theirs = await run(ctx({ userId: 'user-2' }));
+    const third = await correct(theirs.actions[0].id);
+    expect(third.meter?.used).toBe(4);
+    expect(row(theirs.actions[0].id)).toMatchObject({
+      status: 'proposed',
+      metered: true,
+    });
+  });
 });
 
 describe('runCopilotCommand', () => {

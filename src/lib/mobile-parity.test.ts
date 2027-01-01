@@ -6254,13 +6254,19 @@ describe('broadcast send list can be edited by name', () => {
     for (const live of [web, mobile]) {
       expect(live).toContain('result.command.confirmLabel');
       expect(live).toContain('LIVE_COMMAND_SAVING');
-      expect(live).toContain('liveCommandSaved(result, made.navigateTo)');
+      expect(live).toContain('liveCommandSaved(kept, made.navigateTo)');
+      expect(live).toContain('kept.command?.id === command.id');
       expect(live).toContain('liveHistoryText(event.result)');
-      expect(live).toContain('drafted?.revises && draftRef.current');
+      expect(live).toContain(
+        'draftRef.current = event.result.command?.id ?? null'
+      );
+      expect(live).toContain(
+        '...(draftRef.current ? { draft: draftRef.current } : {})'
+      );
     }
-    expect(web).toContain("liveCommandDecision(command, 'web', decision)");
+    expect(web).toContain("liveCommandConfirm(command, 'web')");
     expect(mobileSource('lib/copilot-live-transport.ts')).toContain(
-      "liveCommandDecision(command, 'mobile', decision)"
+      "liveCommandConfirm(command, 'mobile')"
     );
   });
 

@@ -52,7 +52,7 @@ import {
 import { commandQueryKeys } from '@/lib/copilot-command-queries';
 import {
   createLiveInvoice,
-  decideLiveCommand,
+  confirmLiveCommand,
   fetchLiveShareLinks,
   recordLiveShare,
   runCopilotLiveTurn,
@@ -104,7 +104,6 @@ import {
   liveResultToText,
   liveShareScreen,
   LIVE_MAX_MESSAGE_CHARS,
-  type LiveCommand,
   type LiveEvent,
   type LivePicked,
   type LiveResult,
@@ -201,7 +200,7 @@ export function CopilotLive({
   const [sharing, setSharing] = useState(false);
   const [invoicing, setInvoicing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const draftRef = useRef<LiveCommand | null>(null);
+  const draftRef = useRef<string | null>(null);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
   const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
@@ -365,11 +364,7 @@ export function CopilotLive({
         } else {
           setShown(0);
         }
-        const drafted = event.result.command ?? null;
-        if (drafted?.revises && draftRef.current) {
-          void decideLiveCommand(draftRef.current, 'cancel');
-        }
-        draftRef.current = drafted;
+        draftRef.current = event.result.command?.id ?? null;
         historyRef.current.push({
           role: 'assistant',
           text: liveHistoryText(event.result),
@@ -451,6 +446,7 @@ export function CopilotLive({
           ...(screen.length ? { screen } : {}),
           ...(picked ? { picked } : {}),
           ...(open ? { open } : {}),
+          ...(draftRef.current ? { draft: draftRef.current } : {}),
         },
         onEvent,
         controller.signal
@@ -712,7 +708,7 @@ export function CopilotLive({
     stopListening();
     setError(null);
     setSaving(true);
-    const made = await decideLiveCommand(command, 'confirm');
+    const made = await confirmLiveCommand(command);
     setSaving(false);
     if ('error' in made) {
       haptic.warn();
@@ -726,8 +722,12 @@ export function CopilotLive({
         ? { ...turn, text: liveHistoryText(saved) }
         : turn
     );
-    if (draftRef.current?.id === command.id) draftRef.current = null;
-    editShown(() => saved);
+    if (draftRef.current === command.id) draftRef.current = null;
+    onEditResult((kept) =>
+      kept.command?.id === command.id
+        ? liveCommandSaved(kept, made.navigateTo)
+        : kept
+    );
     for (const key of commandQueryKeys(command.type)) {
       void queryClient.invalidateQueries({ queryKey: [key] });
     }

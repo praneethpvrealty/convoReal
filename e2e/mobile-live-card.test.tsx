@@ -51,12 +51,12 @@ vi.mock('@/lib/copilot', () => ({
   appHrefForWebRoute: () => null,
   transcribeCopilotAudio: vi.fn(),
 }));
-const decideLiveCommand = vi.fn();
+const confirmLiveCommand = vi.fn();
 const invalidateQueries = vi.fn(async () => undefined);
 vi.mock('@/lib/query', () => ({ queryClient: { invalidateQueries } }));
 vi.mock('@/lib/copilot-live-transport', () => ({
   createLiveInvoice: vi.fn(),
-  decideLiveCommand: (...args: unknown[]) => decideLiveCommand(...args),
+  confirmLiveCommand: (...args: unknown[]) => confirmLiveCommand(...args),
   fetchLiveShareLinks: vi.fn(),
   recordLiveShare: vi.fn(),
   runCopilotLiveTurn: vi.fn(),
@@ -172,7 +172,7 @@ describe('[CPL-038] the mobile Helper Live bar', () => {
 
 describe('[CPL-058] a drafted change on the mobile Helper Live card', () => {
   it('saves it from the card and refreshes the calendar', async () => {
-    decideLiveCommand.mockResolvedValue({ navigateTo: '/calendar' });
+    confirmLiveCommand.mockResolvedValue({ navigateTo: '/calendar' });
     const edits: Array<(kept: unknown, index: number) => unknown> = [];
     await openLive([meetingCard], (edit) => edits.push(edit as never));
     fireEvent.click(screen.getByLabelText('Show earlier results'));
@@ -182,11 +182,10 @@ describe('[CPL-058] a drafted change on the mobile Helper Live card', () => {
 
     fireEvent.click(screen.getByText('Add to calendar'));
     await vi.waitFor(() => expect(edits).toHaveLength(1));
-    expect(decideLiveCommand).toHaveBeenCalledWith(
-      meetingCard.result.command,
-      'confirm'
-    );
-    const saved = edits[0](meetingCard.result, 0) as {
+    expect(confirmLiveCommand).toHaveBeenCalledWith(meetingCard.result.command);
+    const other = { title: '3 buyers', groups: [], notes: [] };
+    expect(edits[0](other, 0)).toBe(other);
+    const saved = edits[0](meetingCard.result, 1) as {
       summary: string;
       command?: unknown;
       notes: string[];
@@ -200,7 +199,7 @@ describe('[CPL-058] a drafted change on the mobile Helper Live card', () => {
   });
 
   it('keeps the card and says why when saving fails', async () => {
-    decideLiveCommand.mockResolvedValue({
+    confirmLiveCommand.mockResolvedValue({
       error: 'This card expired. Ask again to redo it.',
     });
     const edits: unknown[] = [];

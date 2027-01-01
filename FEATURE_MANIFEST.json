@@ -9353,7 +9353,7 @@
         },
         {
           "id": "CPL-058",
-          "rule": "A spoken or typed instruction in Helper Live that drafts one calendar event, to-do, new listing, new contact or change to one record is shown as a card on the Live bar, on web and mobile, and Live stays open. The card lists what the Helper understood, says nothing is saved until the member confirms, and its button saves through the Helper's own confirm endpoint (CPL-009), so the stored draft, the member check and the monthly allowance apply unchanged. Saying a correction while an event, to-do or new record waits (\"make it 11 am\", \"no, it is with Mr Reddy\") redrafts the card from everything said so far and cancels the draft it replaces; the oldest corrections are dropped before the request itself when there are very many. When the Helper still needs a detail to add a contact or listing (\"Add lead name Prajwal Kumar\" with no phone number), the card asks for it and the next words are joined to the request, instead of asking for all of it again. Saying \"confirm\" or \"cancel\" never saves or removes anything: the member is told to use the button. A saved card loses its button and offers the record. An app that does not say it can show the card, several cards at once and a question of which record are handed to the Helper panel as before, and a change to one existing record takes no spoken corrections.",
+          "rule": "A spoken or typed instruction in Helper Live that drafts one calendar event, to-do, new listing, new contact or change to one record is shown as a card on the Live bar, on web and mobile, and Live stays open. The card lists what the Helper understood, says nothing is saved until the member confirms, and its button saves through the Helper's own confirm endpoint (CPL-009), so the stored draft, the member check and the monthly allowance apply unchanged. Saying a correction while an event, to-do or new record waits (\"make it 11 am\", \"no, it is with Mr Reddy\") redrafts the card from everything said so far, with the record it was about still named. The server cancels the draft it replaces and gives that draft's command back, so a chain of corrections costs one command and can still be made with the last command of the month; when the correction produces no new draft the waiting one stays as it was. The oldest corrections are dropped before the request itself when there are very many. When the Helper still needs a detail to add a contact or listing (\"Add lead name Prajwal Kumar\" with no phone number), the card asks for it and the next words are joined to the request, instead of asking for all of it again. Saying \"confirm\" or \"cancel\" never saves or removes anything: the member is told to use the button. A saved card loses its button and offers the record. An app that does not say it can show the card, several cards at once and a question of which record are handed to the Helper panel as before, and a change to one existing record takes no spoken corrections.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -9372,6 +9372,10 @@
               "case": "[CPL-058]"
             },
             {
+              "file": "src/lib/copilot/command-store.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
               "file": "src/components/copilot/copilot-live.test.tsx",
               "case": "[CPL-058]"
             },
@@ -9387,6 +9391,7 @@
           "guards": [
             "src/lib/copilot/live/agent.ts",
             "src/lib/copilot/live/command-card.ts",
+            "src/lib/copilot/command-store.ts",
             "src/lib/copilot/live/client.ts",
             "src/app/api/copilot/live/route.ts",
             "src/components/copilot/copilot-live.tsx",

@@ -43,14 +43,13 @@ export function liveCommandProposal(answer: {
 export function liveCommandCard(
   proposal: CommandProposal,
   reply: string,
-  options: { note?: string; revises?: boolean; said?: string } = {}
+  options: { note?: string; said?: string } = {}
 ): LiveResult {
-  const { note, revises, said } = options;
+  const { note, said } = options;
   const command: LiveCommand = {
     id: proposal.id,
     type: proposal.type,
     confirmLabel: proposal.confirmLabel,
-    ...(revises ? { revises: true } : {}),
     ...(said ? { said } : {}),
   };
   return {
@@ -165,10 +164,15 @@ export function readLiveCommandReply(
   };
 }
 
-export function liveCommandDecision(
+/** The confirm the Helper's own endpoint reads. */
+export function liveCommandConfirm(
   command: LiveCommand,
-  platform: 'web' | 'mobile',
-  decision: 'confirm' | 'cancel'
-): { actionId: string; type: string; platform: string; decision: string } {
-  return { actionId: command.id, type: command.type, platform, decision };
+  platform: 'web' | 'mobile'
+): { actionId: string; type: string; platform: string; decision: 'confirm' } {
+  return {
+    actionId: command.id,
+    type: command.type,
+    platform,
+    decision: 'confirm',
+  };
 }

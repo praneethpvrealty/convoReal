@@ -146,6 +146,8 @@ export interface LiveAgentInput {
   picked?: LivePicked;
   /** The app can show a drafted change as a card and confirm it there. */
   commandCard?: boolean;
+  /** The draft waiting on the last card, as the app holds it. */
+  draft?: string;
   /** The listing or contact whose own screen the member is on. */
   open?: LivePicked;
   /** The result card open when the member asked, re-read by id. */
@@ -162,6 +164,8 @@ export interface LiveAgentInput {
 export interface LiveHelperSubject {
   message: string;
   entities: EntityReference[];
+  /** The waiting draft this instruction corrects. */
+  replaces?: string;
 }
 
 interface Handle {
@@ -435,7 +439,7 @@ export function buildLiveSystemPrompt(input: {
     '- When exactly one record matches and the task is to change it or act on it, reply {"helper": true, "about": ["r1.1"]}. Sharing a listing is "share", above.',
     '',
     'A DRAFT WAITING TO BE CONFIRMED',
-    `- When the last Helper card in EARLIER IN THIS CONVERSATION has an "Asked:" line and ends "${LIVE_COMMAND_NOTE}", a calendar event, to-do or new record is waiting on that card, or the Helper asked there for a detail it still needs. When the member now corrects it, adds to it or gives that detail ("make it 11 am", "schedule on Jan 4th", "no, it is with Mr Reddy", "Lochan is joining too", "add that it is a joint venture discussion", "his number is 98450 12345"), reply at once, without tools, {"helper": true, "revise": true}. The app redrafts the card from everything they said.`,
+    `- When the last Helper card in EARLIER IN THIS CONVERSATION has an "Asked:" line and ends "${LIVE_COMMAND_NOTE}", a calendar event, to-do or new record is waiting on that card, or the Helper asked there for a detail it still needs. When the member now corrects it, adds to it or gives that detail ("make it 11 am", "schedule on Jan 4th", "no, it is with Mr Reddy", "Lochan is joining too", "add that it is a joint venture discussion", "his number is 98450 12345"), reply at once, without tools, {"helper": true, "revise": true}. The app redrafts the card from everything they said and drops the draft it replaces.`,
     '- When they only agree or ask to save it ("yes", "confirm", "save it", "go ahead"), in any language, reply {"helper": true, "confirm": true}. Only the button on the card saves. When they only ask to drop it ("cancel that", "never mind"), reply {"helper": true, "cancel": true}.',
     '- When they ask for something else instead, a new event for another person included, handle that as usual and leave those out.',
     '- When several records could be meant, or none matches the name and you found near matches, reply {"task": "...", "choose": {"from": "r1", "pick"?: [row numbers], "ask": "Which listing did you mean?", "carry": "the whole task as one instruction, naming everything already settled, e.g. Share a Vijaya Bank Layout listing with Chetan Kumar (agent)"}}. The member taps one and the task in "carry" runs again about that row.',
@@ -1683,8 +1687,13 @@ async function delegate(
             const kind = entity ? REFERENCE_KIND[entity] : undefined;
             return kind ? [{ kind, id: row.id, label: row.title }] : [];
           }),
+          ...(revised && input.draft ? { replaces: input.draft } : {}),
         }
       : undefined;
+  const asked =
+    subject?.message ??
+    completeScheduleTime(input.message, input.history) ??
+    message;
   const answer = await input.helper(subject);
   const proposal =
     input.commandCard && !answer.choices?.length
@@ -1692,18 +1701,15 @@ async function delegate(
       : null;
   if (proposal) {
     const meter = answer.commandMeter;
-    const said =
-      revised ?? completeScheduleTime(input.message, input.history) ?? message;
     input.emit({
       type: 'result',
       result: liveCommandCard(proposal, answer.reply, {
         ...(meter && meter.remaining <= COMMAND_ALLOWANCE_LOW
           ? { note: meterNote(meter) }
           : {}),
-        ...(revised ? { revises: true } : {}),
         ...(isUpdateCommandType(proposal.type)
           ? {}
-          : { said: liveCommandAsked(said) }),
+          : { said: liveCommandAsked(asked) }),
       }),
     });
   } else if (isPlainAnswer(answer)) {
@@ -1720,7 +1726,7 @@ async function delegate(
             text: `${needed} ${LIVE_COMMAND_MORE}`,
             groups: [],
             notes: [],
-            pending: liveCommandAsked(revised ?? message),
+            pending: liveCommandAsked(asked),
           }
         : (choice ?? answerResult(input, answer)),
     });

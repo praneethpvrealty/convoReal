@@ -99,4 +99,16 @@ describe('/api/copilot/live', () => {
       false,
     ]);
   });
+
+  it('[CPL-058] passes on the waiting draft only when it is an id', async () => {
+    const id = '33333333-3333-4333-8333-333333333333';
+    await (await ask({ draft: id })).text();
+    await (await ask({ draft: 'a1; drop' })).text();
+    await (await ask({ draft: { id } })).text();
+    expect(state.turn.mock.calls.map(([input]) => input.draft)).toEqual([
+      id,
+      undefined,
+      undefined,
+    ]);
+  });
 });

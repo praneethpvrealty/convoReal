@@ -23,7 +23,10 @@ import {
   COPILOT_COMMANDS_ENABLED,
   COPILOT_LIVE_ENABLED,
 } from '@/lib/copilot/config';
-import { runCopilotCommand } from '@/lib/copilot/command-store';
+import {
+  runCopilotCommand,
+  runCopilotCommandReplacing,
+} from '@/lib/copilot/command-store';
 import {
   isLiveDelegated,
   runLiveTurn,
@@ -51,6 +54,9 @@ import { saveLiveResult } from '@/lib/copilot/live/saved-results';
 import { encodeLiveEvent, type LiveEvent } from '@/lib/copilot/live/protocol';
 
 export const maxDuration = 60;
+
+const DRAFT_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(req: NextRequest) {
   try {
@@ -94,6 +100,9 @@ export async function POST(req: NextRequest) {
     const cards = (body as { cards?: unknown } | null)?.cards;
     const showsCommandCard =
       Array.isArray(cards) && cards.includes(LIVE_COMMAND_CARD);
+    const draft = (body as { draft?: unknown } | null)?.draft;
+    const waitingDraft =
+      typeof draft === 'string' && DRAFT_ID.test(draft) ? draft : null;
     const canExecuteActions =
       !ctx.isReadOnly && hasMinOrgRole(ctx.orgRole, 'org_agent');
     const helper = (about?: LiveHelperSubject) =>
@@ -109,14 +118,18 @@ export async function POST(req: NextRequest) {
         propertyInterest: (query) => findCopilotPropertyInterest(ctx, query),
         commandExecutor:
           COPILOT_COMMANDS_ENABLED && parsed.commands
-            ? (kind, message, commandEntities) =>
-                runCopilotCommand(ctx, {
+            ? (kind, message, commandEntities) => {
+                const input = {
                   kind,
                   message,
                   platform: parsed.platform,
                   viaVoice: parsed.viaVoice,
                   entities: commandEntities,
-                })
+                };
+                return about?.replaces
+                  ? runCopilotCommandReplacing(ctx, input, about.replaces)
+                  : runCopilotCommand(ctx, input);
+              }
             : undefined,
       });
     const agentReady =
@@ -173,6 +186,7 @@ export async function POST(req: NextRequest) {
               ...(picked ? { picked } : {}),
               ...(onScreen ? { open: onScreen } : {}),
               commandCard: showsCommandCard,
+              ...(waitingDraft ? { draft: waitingDraft } : {}),
               chats: (contactIds) => findLiveChats(ctx, contactIds),
               languageName: languageLabel(ctx.activeUiLanguage),
               readOnly: !canExecuteActions,

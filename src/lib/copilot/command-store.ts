@@ -652,6 +652,49 @@ export async function cancelCopilotCommand(
   };
 }
 
+/** Runs an instruction that corrects a draft still waiting. The replaced
+ *  draft gives its command back before the new one is counted and is
+ *  cancelled once the new draft exists, so a chain of corrections costs one
+ *  command. When no new draft comes out, the old one stays as it was. */
+export async function runCopilotCommandReplacing(
+  ctx: AccountContext,
+  input: CommandInput,
+  replacedId: string,
+  now: Date = new Date()
+): Promise<CommandOutcome> {
+  const replaced = () =>
+    supabaseAdmin()
+      .from('copilot_commands')
+      .update({ metered: false })
+      .eq('id', replacedId)
+      .eq('account_id', ctx.accountId)
+      .eq('user_id', ctx.userId)
+      .eq('status', 'proposed');
+  const { data, error } = await replaced().eq('metered', true).select('id');
+  if (error) throw new Error(error.message);
+  const held = (data ?? []).length > 0;
+  let outcome: CommandOutcome | null = null;
+  try {
+    outcome = await runCopilotCommand(ctx, input, now);
+    return outcome;
+  } finally {
+    if (held) {
+      const { error: settleError } = await supabaseAdmin()
+        .from('copilot_commands')
+        .update(
+          outcome?.actions.length ? { status: 'cancelled' } : { metered: true }
+        )
+        .eq('id', replacedId)
+        .eq('account_id', ctx.accountId)
+        .eq('user_id', ctx.userId)
+        .eq('status', 'proposed');
+      if (settleError) {
+        console.warn('[copilot/commands] replace failed:', settleError.message);
+      }
+    }
+  }
+}
+
 async function claimCommand(
   ctx: AccountContext,
   row: CommandRow

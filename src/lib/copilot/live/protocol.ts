@@ -92,8 +92,6 @@ export interface LiveCommand {
   id: string;
   type: string;
   confirmLabel: string;
-  /** It replaces the draft on the card before it, which is cancelled. */
-  revises?: boolean;
   /** Everything the member said that the draft was made from, so the next
    *  correction redrafts all of it. Left out, the draft takes no corrections. */
   said?: string;

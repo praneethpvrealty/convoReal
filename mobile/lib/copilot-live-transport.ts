@@ -8,7 +8,7 @@ import {
 } from '@shared/lib/copilot/live/follow-up';
 import {
   LIVE_COMMAND_FAILED,
-  liveCommandDecision,
+  liveCommandConfirm,
   readLiveCommandReply,
 } from '@shared/lib/copilot/live/command-card';
 import {
@@ -45,6 +45,7 @@ export async function runCopilotLiveTurn(
     screen?: LiveScreenGroup[];
     picked?: LivePicked;
     open?: LivePicked;
+    draft?: string;
   },
   onEvent: (event: LiveEvent) => void,
   signal: AbortSignal
@@ -164,11 +165,10 @@ export async function createLiveInvoice(
   }
 }
 
-/** Saves or drops the change drafted on a Live card, through the Helper's
- *  own endpoint. */
-export async function decideLiveCommand(
-  command: LiveCommand,
-  decision: 'confirm' | 'cancel'
+/** Saves the change drafted on a Live card, through the Helper's own
+ *  endpoint. */
+export async function confirmLiveCommand(
+  command: LiveCommand
 ): Promise<{ navigateTo: string } | { error: string }> {
   try {
     return readLiveCommandReply(
@@ -176,7 +176,7 @@ export async function decideLiveCommand(
       await apiFetch<unknown>('/api/copilot/actions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(liveCommandDecision(command, 'mobile', decision)),
+        body: JSON.stringify(liveCommandConfirm(command, 'mobile')),
       })
     );
   } catch (err) {
