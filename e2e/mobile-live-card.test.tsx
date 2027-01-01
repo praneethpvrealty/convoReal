@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import type { ComponentType, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -58,8 +64,12 @@ const confirmLiveCommand = vi.fn();
 const saveLiveNote = vi.fn();
 const readLiveCallNumber = vi.fn();
 const startCall = vi.fn();
+const callLog: { onNavigate?: () => void } = {};
 vi.mock('@/lib/use-call-log', () => ({
-  useCallLog: () => ({ startCall, callLogProps: { visible: false } }),
+  useCallLog: (hooks: { onNavigate?: () => void } = {}) => {
+    callLog.onNavigate = hooks.onNavigate;
+    return { startCall, callLogProps: { visible: false } };
+  },
 }));
 const invalidateQueries = vi.fn(async () => undefined);
 vi.mock('@/lib/query', () => ({ queryClient: { invalidateQueries } }));
@@ -333,6 +343,9 @@ describe('[CPL-061] calling from a row on the mobile Helper Live card', () => {
       })
     );
     expect(readLiveCallNumber).toHaveBeenCalledWith('c1');
+
+    act(() => callLog.onNavigate?.());
+    expect(screen.queryByLabelText('Call Anand Rao')).toBeNull();
   });
 
   it('says so when the contact has no number, and dials nothing', async () => {

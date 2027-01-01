@@ -213,7 +213,9 @@ export function CopilotLive({
   const [invoicing, setInvoicing] = useState(false);
   const [saving, setSaving] = useState(false);
   const draftRef = useRef<string | null>(null);
-  const { startCall, callLogProps } = useCallLog();
+  const { startCall, callLogProps } = useCallLog({
+    onNavigate: () => setShown(null),
+  });
   const [calling, setCalling] = useState<string | null>(null);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
