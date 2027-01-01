@@ -15,6 +15,7 @@ import type {
 } from '@/lib/billing/analytics';
 import type { Plan } from '@/lib/billing/types';
 import { formatInrPlain } from '@/lib/format/currency';
+import { InvoicesCard } from './invoices-card';
 import { RefundsCard } from './refunds-card';
 
 interface BillingAnalyticsResponse {
@@ -247,6 +248,8 @@ export default function BillingTab() {
       </div>
 
       <RefundsCard refunds={refunds} />
+
+      <InvoicesCard />
 
       <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/40">
         <div className="border-b border-slate-800 p-4">

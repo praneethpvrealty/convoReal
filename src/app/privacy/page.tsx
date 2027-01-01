@@ -88,7 +88,8 @@ export default function PrivacyPage() {
                 <li>
                   If you own a workspace, we store the billing details you enter
                   for paying us: a billing name, address, State or country, and
-                  a GSTIN if you give one. They are deleted with the workspace.
+                  a GSTIN if you give one. Each GST invoice we issue you keeps a
+                  copy of them. All of this is deleted with the workspace.
                 </li>
               </ul>
             </section>

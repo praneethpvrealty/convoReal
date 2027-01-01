@@ -89,6 +89,7 @@ describe('[BIL-001] billing tab after a checkout', () => {
     renderTab();
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       '/api/billing/details',
+      '/api/billing/gst-invoices',
     ]);
   });
 

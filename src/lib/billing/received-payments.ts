@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PaymentGateway } from '@/lib/credits/types';
 import { notifyPlatformAdmins } from '@/lib/notifications/platform-admins';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
+import { issueInvoice } from './invoices';
 import type { RefundKind } from './types';
 
 export interface PaymentFacts {
@@ -92,7 +93,10 @@ export async function savePayment(
   if (error) throw new Error(`[billing-payments] ${error.message}`);
 
   const conflicts = (data ?? []) as string[];
-  if (!conflicts.length) return true;
+  if (!conflicts.length) {
+    await issueInvoice(admin, payment);
+    return true;
+  }
   const gateway = GATEWAY_NAME[payment.gateway];
   const different = conflicts.join(', ');
   console.error(

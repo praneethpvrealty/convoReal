@@ -11236,6 +11236,58 @@
             "src/app/api/marketplace/items/[id]/checkout/route.ts",
             "src/app/(dashboard)/flows/flows-content.tsx"
           ]
+        },
+        {
+          "id": "BIL-015",
+          "rule": "A credit top-up or a paid flow charged with GST gets one GST invoice from us, made when its payment is saved, and nothing is issued until a platform admin has entered the seller's name, address, GSTIN, SAC and number prefix in Admin → Billing and switched invoices on; none of these is filled in or guessed. The database decides and writes each invoice in one step from the saved payment, its order and the customer's billing details: CGST and SGST when the customer's State is the one in our GSTIN, IGST otherwise. Numbers run without a gap within each April to March year, are at most 16 characters, and are never used again, even after a workspace and its invoices are deleted. An issued invoice never changes. A payment whose amount is not its order's, that was refunded first, whose customer has no billing details or is outside India, or that came while invoices were off uses no number and is listed in Admin → Billing with the reason; the ready ones are issued from there. A failure to issue never holds back the payment or what was bought. Plan payments, and credit notes for refunds, are not covered, and the admin screen says so. Only the owner can list and download the workspace's invoices, on web and mobile.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/billing-invoices.test.ts",
+              "case": "[BIL-015]"
+            },
+            {
+              "file": "src/lib/billing/invoices.test.ts",
+              "case": "[BIL-015]"
+            },
+            {
+              "file": "src/lib/billing/invoice-pdf.test.ts",
+              "case": "[BIL-015]"
+            },
+            {
+              "file": "src/lib/billing/invoice-seller.test.ts",
+              "case": "[BIL-015]"
+            },
+            {
+              "file": "src/app/api/billing/gst-invoices/route.test.ts",
+              "case": "[BIL-015]"
+            },
+            {
+              "file": "src/app/api/admin/billing-invoices/route.test.ts",
+              "case": "[BIL-015]"
+            },
+            {
+              "file": "src/components/settings/gst-invoices-card.test.tsx",
+              "case": "[BIL-015]"
+            },
+            {
+              "file": "src/app/(dashboard)/admin/invoices-card.test.tsx",
+              "case": "[BIL-015]"
+            },
+            {
+              "file": "mobile/lib/billing-details-api.test.ts",
+              "case": "[BIL-015]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20270101173000_billing_invoices.sql",
+            "src/lib/billing/invoices.ts",
+            "src/lib/billing/invoice-pdf.ts",
+            "src/app/api/billing/gst-invoices/route.ts",
+            "src/app/api/billing/gst-invoices/[id]/pdf/route.ts",
+            "src/app/api/admin/billing-invoices/route.ts",
+            "src/components/settings/gst-invoices-card.tsx",
+            "mobile/app/(app)/billing-details.tsx"
+          ]
         }
       ]
     },

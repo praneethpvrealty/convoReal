@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **GST invoices for credits and paid flows.** Once a platform admin enters the
+  seller's details in Admin → Billing and switches invoices on, each purchase
+  charged with GST gets a numbered invoice. The owner downloads it from
+  Settings → Billing, or from Billing details in the app. Admin → Billing also
+  lists the payments that have none, and why. Plan payments and credit notes for
+  refunds are not covered yet. **Migration required:**
+  `20270101173000_billing_invoices.sql`, after `20270101140501_order_gst.sql`.
 - **Credit packs and paid flows in rupees now add 18% GST.** Buy Credits and
   the flow marketplace show the total to pay with the price and the GST under
   it, and charge that total: a ₹499 pack or flow comes to ₹588.82. Each new

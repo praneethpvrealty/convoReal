@@ -267,6 +267,7 @@ export function memorySupabase(
   const builtIn: Record<string, RpcHandler> = {
     save_billing_payment: (args) =>
       saveBillingPayment((tables.billing_payments ??= []), args),
+    issue_billing_invoice: () => 'off',
   };
   const rpc = async (name: string, args: Record<string, unknown> = {}) => {
     const handler = { ...builtIn, ...rpcs }[name];

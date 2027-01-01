@@ -13,7 +13,12 @@ vi.mock('./supabase', () => ({
 vi.mock('./auth-store', () => ({ signOut: async () => {} }));
 vi.mock('./env', () => ({ ENV: { apiBaseUrl: 'https://api.test' } }));
 
-import { fetchBillingDetails, saveBillingDetails } from './billing-details-api';
+import {
+  fetchBillingDetails,
+  fetchGstInvoices,
+  gstInvoicePdfUrl,
+  saveBillingDetails,
+} from './billing-details-api';
 
 describe('[BIL-013] billing details from the phone', () => {
   const fetchMock = vi.fn();
@@ -66,6 +71,18 @@ describe('[BIL-013] billing details from the phone', () => {
     );
     await expect(saveBillingDetails(read.details)).rejects.toThrow(
       'Choose your State.'
+    );
+  });
+
+  it('[BIL-015] lists the GST invoices and says where each PDF is', async () => {
+    const invoices = [{ id: 'inv-1', invoice_number: 'CR/26-27/00001' }];
+    fetchMock.mockResolvedValue(Response.json({ data: invoices }));
+    await expect(fetchGstInvoices()).resolves.toEqual(invoices);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      'https://api.test/api/billing/gst-invoices'
+    );
+    expect(gstInvoicePdfUrl('inv-1')).toBe(
+      'https://api.test/api/billing/gst-invoices/inv-1/pdf?download=1'
     );
   });
 });

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { BillingDetailsCard } from '@/components/settings/billing-details-card';
 import { BillingDetailsForm } from '@/components/settings/billing-details-form';
+import { GstInvoicesCard } from '@/components/settings/gst-invoices-card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -535,6 +536,7 @@ export function BillingTab() {
       </Card>
 
       {isOwner && <BillingDetailsCard />}
+      {isOwner && <GstInvoicesCard />}
 
       {/* Billing cycle toggle */}
       <div className="bg-muted flex w-fit items-center gap-1 rounded-lg p-1">

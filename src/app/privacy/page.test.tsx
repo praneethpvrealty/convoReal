@@ -165,7 +165,7 @@ describe('[BIL-012] what the privacy page says about payments to us', () => {
 describe('[BIL-013] what the privacy page says about billing details', () => {
   it('names every detail a workspace is billed under, and when it goes', () => {
     expect(html).toContain(
-      'we store the billing details you enter for paying us: a billing name, address, State or country, and a GSTIN if you give one. They are deleted with the workspace.'
+      'we store the billing details you enter for paying us: a billing name, address, State or country, and a GSTIN if you give one. Each GST invoice we issue you keeps a copy of them. All of this is deleted with the workspace.'
     );
     const sql = read('supabase/migrations/20270101103807_billing_details.sql');
     const table = sql.slice(

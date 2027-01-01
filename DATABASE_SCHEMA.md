@@ -713,6 +713,20 @@ are written only by the service role.
   change it with this table. RLS on, no policies: the server reads and writes it
   for `/api/billing/details`, which is for the owner only.
 
+### Group R: Our GST invoices (migration 20270101173000)
+
+- `billing_invoice_seller`: who issues them, a single row typed in at Admin →
+  Billing. Nothing is issued until it exists and `issuing` is true. Not
+  workspace data, so it has no `account_id`.
+- `billing_invoice_series`: the last number used for each prefix and financial
+  year, apart from the invoices because those are deleted with their workspace
+  and a number is never used again.
+- `billing_invoices`: one per `billing_payment_id`, holding the seller, the
+  customer and the amounts as they were. A trigger refuses any change.
+  `issue_billing_invoice(gateway, payment_id)` is the only way to make one and
+  returns `issued` or the reason it did not. `billing_payments_without_invoice()`
+  lists what is waiting. RLS on, no policies: server only.
+
 ---
 
 ## 3. Database Indexes Strategy
