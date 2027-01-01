@@ -2640,6 +2640,31 @@ describe('Named locality', () => {
     expect(match?.details.location).toBe('match');
   });
 
+  it('[INB-004] does not read Vijayanagar into Vijaya Bank Layout', () => {
+    const vijayanagarBuyer = plotSeeker({ pref_areas: ['Vijayanagar'] });
+    const inTheLayout = createTestProperty({
+      type: 'Residential Plot',
+      listing_type: 'Sale',
+      location: 'Vijaya Bank Layout, Bannerghatta Road',
+      sublocality: 'Vijaya Bank Layout',
+      land_area: 2400,
+      land_area_unit: 'Sq.Ft.',
+    });
+    const inVijayanagar = createTestProperty({
+      type: 'Residential Plot',
+      listing_type: 'Sale',
+      location: 'Vijaya Nagar 2nd Stage, Bengaluru',
+      sublocality: 'Vijaya Nagar',
+      land_area: 2400,
+      land_area_unit: 'Sq.Ft.',
+    });
+    expect(getMatchingContacts(inTheLayout, [vijayanagarBuyer])).toHaveLength(
+      0
+    );
+    const [match] = getMatchingContacts(inVijayanagar, [vijayanagarBuyer]);
+    expect(match?.details.named_area).toBe('match');
+  });
+
   it('[INB-004] does not treat the city as a named locality', () => {
     const elsewhere = plotSeeker({ pref_areas: ['Whitefield', 'Bangalore'] });
     expect(getMatchingContacts(layoutPlot, [elsewhere])).toHaveLength(0);
