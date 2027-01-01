@@ -13224,8 +13224,68 @@
         },
         {
           "id": "SAF-005",
-          "rule": "ConvoReal staff review reports in Admin, Reports. Hiding a listing unpublishes it, places a hold, closes its live private links and its approved document and location links, and moves its photos, videos and documents from public storage to a private bucket, where they stay until the hold is lifted. A file that could not be moved is counted in the report and can be closed again. A workspace that imported the listing gets its own copy first and keeps showing it, because it has its own hold. An approved document link opens each file through an address that is checked again on every open. When the link has a password, that address carries a key signed with the server's ENCRYPTION_KEY. The key is made from the link and not from the password, so it says nothing about the password, and it opens only the link it was given for. While the hold is on, nobody can publish the listing or open a new private link to it, and only the service role can change the hold. Lifting it does not publish the listing again. No listing status update or offer reply about a hidden listing goes out on WhatsApp: the hold is checked right before each send, including one that waited for the sending hours, and a listing that cannot be read counts as hidden. The owner's answer to the offer is still recorded. A report closes only with a note.",
+          "rule": "ConvoReal staff review reports in Admin, Reports. Hiding a listing unpublishes it, places a hold, closes its live private links and its approved document and location links, and moves its photos, videos and documents from public storage to a private bucket, where they stay until the hold is lifted. A file that could not be moved is counted in the report and can be closed again. A workspace that imported the listing gets its own copy first and keeps showing it, because it has its own hold. An approved document link opens each file through an address that is checked again on every open. When the link has a password, that address carries a key signed with the server's ENCRYPTION_KEY. The key is made from the link and not from the password, so it says nothing about the password, and it opens only the link it was given for. While the hold is on, nobody can publish the listing or open a new private link to it, and only the service role can change the hold. Lifting it does not publish the listing again. No listing status update or offer reply about a hidden listing goes out on WhatsApp: the hold is checked right before each send, including one that waited for the sending hours, and a listing that cannot be read counts as hidden. The owner's answer to the offer is still recorded. The same holds for the other messages about a listing. Messages the app sends on its own about a hidden listing, such as the showcase check-in, the question about a shared listing and the deal status notice, are skipped, and a deal progress update says 'your property'. A buyer who taps a button or asks about one hears that it is not actively listed, without its title, price, photos or video. A member who tries to send one, or to approve a document or location request on it, is told that ConvoReal has hidden it, and nothing goes out. Visit reminders still go out, and messages to the owner and to the team still name the listing. A report closes only with a note.",
           "tests": [
+            {
+              "file": "src/app/api/contacts/[id]/inquiries/[propertyId]/route.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/lib/moderation/hidden-listing-messages.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/lib/moderation/listing-hold.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/lib/auth/account.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/lib/deals/status-notices.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/app/api/deals/[id]/updates/hidden-listing.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/lib/showcase/view-nudges.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/lib/whatsapp/share-feedback.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/lib/flows/next-budget-hidden.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/lib/ai/buyer-qualification.process.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/app/api/whatsapp/broadcast/route.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/app/api/whatsapp/share-property/route.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/document-requests/route.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/lib/inventory/document-requests.decide.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/lib/inventory/location-requests.flow.test.ts",
+              "case": "[SAF-005]"
+            },
             {
               "file": "src/lib/documents/file-links.test.ts",
               "case": "[SAF-005]"
@@ -13268,6 +13328,7 @@
             }
           ],
           "guards": [
+            "src/lib/moderation/listing-hold.ts",
             "src/lib/moderation/held-files.ts",
             "src/app/api/public/documents/[token]/[index]/route.ts",
             "supabase/migrations/20261229150100_content_safety_guards.sql",

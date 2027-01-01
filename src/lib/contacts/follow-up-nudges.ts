@@ -27,6 +27,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { addDays } from 'date-fns';
 
 import type { Property } from '@/types';
+import { isListingHidden } from '@/lib/moderation/listing-hold';
 import type { InteractiveButton } from '@/lib/whatsapp/meta-api';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
@@ -777,7 +778,7 @@ export async function handleFollowUpReply(
         await admin
           .from('properties')
           .select(
-            'id, title, property_code, bedrooms, sublocality, city, location, status'
+            'id, title, property_code, bedrooms, sublocality, city, location, status, moderation_hold_at'
           )
           .eq('id', cardedPropertyId)
           .eq('account_id', accountId)
@@ -873,6 +874,7 @@ export const FOLLOWUP_AGENT_RECENT_HOURS = FOLLOWUP_SILENCE_HOURS;
 
 export type CheckinHold =
   | { reason: 'listing_unavailable'; title: string; status: string }
+  | { reason: 'listing_hidden'; title: string }
   | { reason: 'agent_spoke'; hoursAgo: number }
   | { reason: 'unverified' };
 
@@ -932,10 +934,20 @@ export async function readCheckinHold(
   db: SupabaseClient,
   args: {
     conversationId: string;
-    property: { title?: string | null; status?: string | null } | null;
+    property: {
+      title?: string | null;
+      status?: string | null;
+      moderation_hold_at?: string | null;
+    } | null;
     now?: Date;
   }
 ): Promise<CheckinHold | null> {
+  if (isListingHidden(args.property)) {
+    return {
+      reason: 'listing_hidden',
+      title: args.property?.title || 'this listing',
+    };
+  }
   const status = args.property?.status ?? 'Available';
   if (args.property && status !== 'Available') {
     return {
@@ -967,6 +979,9 @@ export function buildCheckinHoldMessage(
 ): string {
   if (hold.reason === 'listing_unavailable') {
     return `🛑 Nothing was sent — *${hold.title}* is marked ${hold.status}, so a check-in would tell ${who} their enquiry on it is still open. Tap Mark cold to close it instead.`;
+  }
+  if (hold.reason === 'listing_hidden') {
+    return `🛑 Nothing was sent — ConvoReal has hidden *${hold.title}* after a report, so ${who} cannot be messaged about it. Contact support to ask for a review.`;
   }
   if (hold.reason === 'unverified') {
     return `🛑 Nothing was sent — the thread with ${who} could not be read to confirm your team has been quiet. Try again shortly, or reply in their thread.`;

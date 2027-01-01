@@ -1,4 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  isListingHidden,
+  listingForBuyer,
+} from '@/lib/moderation/listing-hold';
 import { findConversation } from '@/lib/conversations/resolve';
 import {
   listingAvailabilityNotice,
@@ -52,7 +56,8 @@ export async function tellApprovedLeadListingUnavailable(args: {
   contactName: string | null;
   property: Property;
 }): Promise<ApproveUnavailableOutcome | null> {
-  const { db, accountId, userId, contactId, contactName, property } = args;
+  const { db, accountId, userId, contactId, contactName } = args;
+  const property = listingForBuyer(args.property);
   if (!unavailableListingReply(contactName, property.title, property.status))
     return null;
 
@@ -74,8 +79,10 @@ export async function tellApprovedLeadListingUnavailable(args: {
   );
   const [withBrief, handoff] = toldVariants;
   const status = (property.status ?? '').trim();
-  const label =
-    listingAvailabilityNotice(status, property.listing_type)?.label ?? status;
+  const label = isListingHidden(property)
+    ? 'Hidden after a report'
+    : (listingAvailabilityNotice(status, property.listing_type)?.label ??
+      status);
 
   let toldByTemplate = false;
   if (conversation) {

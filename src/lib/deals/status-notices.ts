@@ -27,6 +27,7 @@ import {
   isSessionOpenResult,
   sendDenNotificationResult,
 } from '@/lib/den/notify';
+import { isListingHidden } from '@/lib/moderation/listing-hold';
 import { buyerAlertHold, runClock } from '@/lib/notifications/quiet-hours';
 import { accountBrandName } from '@/lib/showcase/account-showcase-url';
 import {
@@ -492,6 +493,11 @@ export async function drainDealStatusNotices(
       listing.owner_contact_id === recipient.id
     ) {
       await skipNotice(db, row, 'Recipient owns the property');
+      summary.skipped++;
+      continue;
+    }
+    if (isListingHidden(listing)) {
+      await skipNotice(db, row, 'The listing is hidden');
       summary.skipped++;
       continue;
     }

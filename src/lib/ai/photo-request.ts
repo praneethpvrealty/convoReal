@@ -17,6 +17,7 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { listingForBuyer } from '@/lib/moderation/listing-hold';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { accountPropertyShowcaseUrl } from '@/lib/showcase/account-showcase-url';
 import { unavailableListingReply } from '@/lib/inventory/listing-status';
@@ -170,14 +171,15 @@ export async function sendSubjectPhotos(
   const { data } = await db
     .from('properties')
     .select(
-      'id, title, status, listing_type, images, property_code, video_url, video_status'
+      'id, title, status, listing_type, images, property_code, video_url, video_status, moderation_hold_at'
     )
     .eq('account_id', accountId)
     .in('id', propertyIds);
 
   const rows = propertyIds
     .map((id) => ((data ?? []) as PhotoSubjectRow[]).find((r) => r.id === id))
-    .filter((r): r is PhotoSubjectRow => !!r);
+    .filter((r): r is PhotoSubjectRow => !!r)
+    .map(listingForBuyer);
   if (rows.length === 0) return false;
 
   const wantsVideo = VIDEO_ASK.test(args.requestText);

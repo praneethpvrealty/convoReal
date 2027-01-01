@@ -14,6 +14,11 @@
 // of the two interactive shapes WhatsApp actually has.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  isListingHidden,
+  listingForBuyer,
+} from '@/lib/moderation/listing-hold';
+import { replyListingUnavailableOnce } from '@/lib/whatsapp/inbound/unavailable-listing-reply';
 import { truncate } from '@/lib/format/text';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import type { InteractiveListSection } from '@/lib/whatsapp/meta-api';
@@ -221,11 +226,22 @@ export async function handleListingFeedbackReply(args: {
       // outside this account records nothing.
       const { data: property } = await db
         .from('properties')
-        .select('id, title, user_id')
+        .select('id, title, user_id, status, moderation_hold_at')
         .eq('id', propertyId)
         .eq('account_id', accountId)
         .maybeSingle();
       if (!property) return false;
+      if (isListingHidden(property)) {
+        const told = await replyListingUnavailableOnce({
+          db,
+          accountId,
+          userId: configOwnerUserId,
+          contactId: contact.id,
+          conversationId,
+          property: listingForBuyer(property),
+        });
+        return told !== 'failed';
+      }
 
       const { error: feedbackError } = await db.from('listing_feedback').upsert(
         {

@@ -17,6 +17,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Property } from '@/types';
+import { isListingHidden } from '@/lib/moderation/listing-hold';
 import type { InteractiveListSection } from '@/lib/whatsapp/meta-api';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import {
@@ -276,7 +277,7 @@ export async function handlePreferenceNextStepReply(args: {
       ? ((
           await db
             .from('properties')
-            .select('id, title, type, user_id')
+            .select('id, title, type, user_id, moderation_hold_at')
             .eq('id', parsed.propertyId)
             .eq('account_id', accountId)
             .maybeSingle()
@@ -356,7 +357,7 @@ export async function handlePreferenceNextStepReply(args: {
       buildCallbackAck({
         firstName: leadFirstName(contact.name),
         agentName: agent?.name?.split(/\s+/)[0] || null,
-        propertyTitle,
+        propertyTitle: isListingHidden(property) ? null : propertyTitle,
       })
     );
 

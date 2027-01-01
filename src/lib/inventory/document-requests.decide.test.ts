@@ -10,6 +10,7 @@ vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
   }),
 }));
 
+import { ListingHiddenError } from '@/lib/moderation/listing-hold';
 import { decideDocumentRequest } from './document-requests';
 
 type Row = Record<string, unknown>;
@@ -113,5 +114,40 @@ describe('[DOC-003] a decision records when it was made and what went out', () =
     expect(updates.some((u) => 'share_sent_at' in u.patch)).toBe(false);
     expect(sent[0].text).toContain('still being prepared');
     expect(sent[0].text).not.toContain('/docs/');
+  });
+});
+
+describe('[SAF-005] a document request on a hidden listing', () => {
+  const hidden = {
+    id: 'prop-1',
+    title: 'Plot',
+    property_code: 'PROP-1',
+    documents: ['https://x/a.pdf'],
+    moderation_hold_at: '2026-12-30T05:00:00.000Z',
+  };
+
+  it('cannot be approved, stays pending and tells the requester nothing', async () => {
+    const { admin, updates } = fakeAdmin(hidden);
+    await expect(
+      decideDocumentRequest({
+        admin,
+        request,
+        decision: 'approve',
+        actorUserId: 'user-1',
+      })
+    ).rejects.toBeInstanceOf(ListingHiddenError);
+    expect(updates).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it('can still be turned down', async () => {
+    const { admin, updates } = fakeAdmin(hidden);
+    await decideDocumentRequest({
+      admin,
+      request,
+      decision: 'reject',
+      actorUserId: 'user-1',
+    });
+    expect(updates[0].patch.status).toBe('rejected');
   });
 });

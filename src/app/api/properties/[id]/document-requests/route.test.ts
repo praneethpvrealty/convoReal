@@ -6,7 +6,14 @@ const state: {
   roles: string[];
   refused: boolean;
   requests: Record<string, unknown>[];
-} = { accountId: 'account-1', roles: [], refused: false, requests: [] };
+  hiddenAt: string | null;
+} = {
+  accountId: 'account-1',
+  roles: [],
+  refused: false,
+  requests: [],
+  hiddenAt: null,
+};
 
 vi.mock('@/lib/auth/account', () => ({
   requireRole: async (role: string) => {
@@ -48,7 +55,12 @@ vi.mock('@/lib/supabase/admin', () => ({
         maybeSingle: async () => ({
           data:
             filters.id === 'prop-1' && filters.account_id === 'account-1'
-              ? { id: 'prop-1', title: 'Quiet Villa', documents: [] }
+              ? {
+                  id: 'prop-1',
+                  title: 'Quiet Villa',
+                  documents: [],
+                  moderation_hold_at: state.hiddenAt,
+                }
               : null,
           error: null,
         }),
@@ -79,6 +91,7 @@ beforeEach(() => {
   state.roles = [];
   state.refused = false;
   state.requests = [];
+  state.hiddenAt = null;
 });
 
 describe('[DOC-005] POST /api/properties/[id]/document-requests', () => {
@@ -114,6 +127,15 @@ describe('[DOC-005] POST /api/properties/[id]/document-requests', () => {
     state.accountId = 'account-2';
     const res = await send();
     expect(res.status).toBe(404);
+    expect(state.requests).toEqual([]);
+  });
+
+  it('[SAF-005] makes no link for a listing ConvoReal has hidden', async () => {
+    state.hiddenAt = '2026-12-30T05:00:00.000Z';
+    const res = await send();
+    expect((await res.json()).error).toContain(
+      'ConvoReal has hidden this listing'
+    );
     expect(state.requests).toEqual([]);
   });
 

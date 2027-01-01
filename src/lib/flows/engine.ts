@@ -1088,8 +1088,30 @@ async function fetchAndFormatPropertyListings(
 async function sendNextBudgetListings(
   db: AdminClient,
   run: FlowRunRow,
-  properties: ListingRow[]
+  found: ListingRow[]
 ): Promise<void> {
+  const { data: hidden, error: hiddenError } = await db
+    .from('properties')
+    .select('id')
+    .eq('account_id', run.account_id)
+    .in(
+      'id',
+      found.map((listing) => listing.id)
+    )
+    .not('moderation_hold_at', 'is', null);
+  if (hiddenError) throw new Error(hiddenError.message);
+  const hiddenIds = new Set((hidden ?? []).map((row) => row.id));
+  const properties = found.filter((listing) => !hiddenIds.has(listing.id));
+  if (properties.length === 0) {
+    await engineSendText({
+      accountId: run.account_id,
+      userId: run.user_id,
+      conversationId: run.conversation_id!,
+      contactId: run.contact_id!,
+      text: 'We have no options to show you in the next budget range right now.',
+    });
+    return;
+  }
   const shown: ShownListing[] = [];
   const lines = [
     `Here ${properties.length === 1 ? 'is' : 'are'} ${properties.length} ${properties.length === 1 ? 'option' : 'options'} in the next budget range:`,

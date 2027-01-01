@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { isListingHidden } from '@/lib/moderation/listing-hold';
 import { createNotification } from '@/lib/notifications/create';
 import { isWithinCustomerWindow } from '@/lib/whatsapp/customer-window';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
@@ -20,6 +21,7 @@ import { dealShareUrl, mintDealShareToken, ttlMsForKey } from './share-links';
 import type { DealStakeholder } from './stakeholders';
 import {
   engineDeliveryMode,
+  HIDDEN_DEAL_SUBJECT,
   renderUpdateNotice,
   updateNoticeUrl,
   type DealUpdateSnapshot,
@@ -281,7 +283,7 @@ export async function loadUpdateSources(
       db
         .from('deals')
         .select(
-          'property:properties(title, unit_no), stage:pipeline_stages(name)'
+          'property:properties(title, unit_no, moderation_hold_at), stage:pipeline_stages(name)'
         )
         .eq('id', dealId)
         .eq('account_id', accountId)
@@ -313,9 +315,12 @@ export async function loadUpdateSources(
   } | null;
   const property = one(row?.property ?? null);
   return {
-    property_label: property?.unit_no
-      ? `Property No. ${property.unit_no}`
-      : (property?.title ?? null),
+    property_label: isListingHidden(property)
+      ? HIDDEN_DEAL_SUBJECT
+      : property?.unit_no
+        ? `Property No. ${property.unit_no}`
+        : (property?.title ?? null),
+    listing_hidden: isListingHidden(property),
     stage: one(row?.stage ?? null)?.name ?? null,
     milestones: (
       (milestones ?? []) as SnapshotSources['milestones'][number][]
@@ -412,14 +417,17 @@ export async function handleUpdateNoticeReply(args: {
   const [{ data: deal }, { data: account }] = await Promise.all([
     db
       .from('deals')
-      .select('title, contact_id')
+      .select('title, contact_id, property:properties(moderation_hold_at)')
       .eq('id', row.deal_id)
       .eq('account_id', accountId)
       .maybeSingle(),
     db.from('accounts').select('name').eq('id', accountId).maybeSingle(),
   ]);
-  const dealTitle =
-    (deal as { title?: string } | null)?.title ?? 'your transaction';
+  const quotedDeal = deal as {
+    title?: string;
+    property?: object | object[] | null;
+  } | null;
+  const dealTitle = quotedDeal?.title ?? 'your transaction';
   const brandName =
     (account as { name?: string | null } | null)?.name || 'your agent';
 
@@ -446,7 +454,9 @@ export async function handleUpdateNoticeReply(args: {
   const text = renderUpdateNotice({
     recipientName: stakeholder.name,
     brandName,
-    dealTitle,
+    dealTitle: isListingHidden(one(quotedDeal?.property))
+      ? HIDDEN_DEAL_SUBJECT
+      : dealTitle,
     headline: update.headline,
     body: update.body,
     snapshot: update.snapshot,

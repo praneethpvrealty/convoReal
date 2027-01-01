@@ -22,6 +22,7 @@ import {
 } from '@/lib/deals/update-delivery';
 import {
   buildUpdateSnapshot,
+  HIDDEN_DEAL_SUBJECT,
   isEligibleRecipient,
   parseUpdateInput,
   personalWhatsAppUrl,
@@ -260,7 +261,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       const text = renderUpdateNotice({
         recipientName: stakeholder.name,
         brandName,
-        dealTitle: deal.title,
+        dealTitle: sources.listing_hidden ? HIDDEN_DEAL_SUBJECT : deal.title,
         headline: input.headline,
         body: input.body,
         snapshot: snapshot.value,
@@ -297,7 +298,9 @@ export async function POST(request: Request, { params }: RouteParams) {
             headline: input.headline,
             brandName,
             propertyLabel: snapshot.value.property_label,
-            dealTitle: deal.title,
+            dealTitle: sources.listing_hidden
+              ? HIDDEN_DEAL_SUBJECT
+              : deal.title,
           });
           row.status = sent.success ? 'sent' : 'failed';
           row.sent_at = sent.success ? new Date().toISOString() : null;

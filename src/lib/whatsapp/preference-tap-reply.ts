@@ -30,6 +30,7 @@ import {
   rankPropertiesForContact,
   generateMatchEventForContact,
 } from '@/lib/radar/engine';
+import { isListingHidden } from '@/lib/moderation/listing-hold';
 import { logListingsSent } from '@/lib/whatsapp/share-property-send';
 import {
   MAX_MATCHES_SENT,
@@ -201,13 +202,14 @@ export async function sendPreferenceTapReply(args: {
       return { matchCount: 0, replySent: false, formOffered: false };
 
     let row = contact as Contact;
-    const property = await resolveTappedListing({
+    const tapped = await resolveTappedListing({
       db,
       accountId,
       contact: row,
       conversationId,
       contextMessageId: args.contextMessageId ?? null,
     });
+    const property = isListingHidden(tapped) ? null : tapped;
     if (property) {
       const seed = await seedRequirementFromListing({
         db,
@@ -301,7 +303,7 @@ export async function sendPreferenceTapReply(args: {
 
     const text = buildPreferenceTapReply({
       contactName,
-      enquiry: enquired ?? notes[0] ?? null,
+      enquiry: isListingHidden(tapped) ? null : (enquired ?? notes[0] ?? null),
       listings: buildListingLines(contactName, matches, baseUrl, contactId),
       reEngaged: isReEngagedLead(row.created_at),
       nearMiss,

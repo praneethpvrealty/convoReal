@@ -242,3 +242,17 @@ describe('toErrorResponse — AccountArchivedError mapping', () => {
     expect(body.error).toMatch(/archived/i);
   });
 });
+
+describe('toErrorResponse, a hidden listing', () => {
+  it('[SAF-005] answers 409 with the reason and a code', async () => {
+    const { ListingHiddenError } =
+      await import('@/lib/moderation/listing-hold');
+    const res = toErrorResponse(new ListingHiddenError());
+    expect(res.status).toBe(409);
+    await expect(res.json()).resolves.toEqual({
+      error:
+        'ConvoReal has hidden this listing after a report, so it cannot be sent. Contact support to ask for a review.',
+      code: 'LISTING_HIDDEN',
+    });
+  });
+});

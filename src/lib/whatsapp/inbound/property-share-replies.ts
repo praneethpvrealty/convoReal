@@ -1,3 +1,7 @@
+import {
+  isListingHidden,
+  listingForBuyer,
+} from '@/lib/moderation/listing-hold';
 import { sendListingFeedbackPrompt } from '@/lib/whatsapp/listing-feedback';
 import { accountPropertyShowcaseUrl } from '@/lib/showcase/account-showcase-url';
 import { isLocationGuarded } from '@/lib/inventory/location-guard';
@@ -52,7 +56,9 @@ export async function handlePropertyShareYesReply(
       .eq('account_id', accountId)
       .maybeSingle();
 
-    const typedProperty = property as PropertyRow | null;
+    const typedProperty = property
+      ? listingForBuyer(property as PropertyRow)
+      : null;
 
     if (error || !typedProperty) {
       console.error(
@@ -402,7 +408,7 @@ export async function handleSoldPriceReply(
   try {
     const { data: property } = await supabaseAdmin()
       .from('properties')
-      .select('title, sold_price, listing_type')
+      .select('title, status, sold_price, listing_type, moderation_hold_at')
       .eq('id', propertyId)
       .eq('account_id', accountId)
       .maybeSingle();
@@ -412,6 +418,19 @@ export async function handleSoldPriceReply(
         '[webhook] Property not found for sold price reply:',
         propertyId
       );
+      return;
+    }
+
+    if (isListingHidden(property)) {
+      await replyListingUnavailableOnce({
+        db: supabaseAdmin(),
+        accountId,
+        userId: configOwnerUserId,
+        contactId,
+        conversationId,
+        toPhone,
+        property: listingForBuyer(property),
+      });
       return;
     }
 
@@ -666,13 +685,14 @@ export async function handleShortlistPropertyReply(
   if (!UUID_RE.test(propertyId)) return false;
   try {
     const db = supabaseAdmin();
-    const { data: property } = await db
+    const { data } = await db
       .from('properties')
-      .select('id, title, status, listing_type')
+      .select('id, title, status, listing_type, moderation_hold_at')
       .eq('id', propertyId)
       .eq('account_id', accountId)
       .maybeSingle();
-    if (!property) return false;
+    if (!data) return false;
+    const property = listingForBuyer(data);
 
     const unavailable = await replyListingUnavailableOnce({
       db,

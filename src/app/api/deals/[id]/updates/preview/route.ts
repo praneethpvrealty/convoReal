@@ -9,6 +9,7 @@ import {
 } from '@/lib/deals/update-delivery';
 import {
   buildUpdateSnapshot,
+  HIDDEN_DEAL_SUBJECT,
   isEligibleRecipient,
   parseUpdateInput,
   renderUpdateNotice,
@@ -97,7 +98,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         text: renderUpdateNotice({
           recipientName: stakeholder.name,
           brandName,
-          dealTitle: deal.title,
+          dealTitle: sources.listing_hidden ? HIDDEN_DEAL_SUBJECT : deal.title,
           headline: input.headline,
           body: input.body,
           snapshot: snapshot.value,

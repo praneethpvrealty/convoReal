@@ -1585,3 +1585,35 @@ describe('[INB-070] "Any commercials available" from a lead whose brief says so 
     expect(sendTextMessage).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('processBuyerQualificationMessage, a hidden listing', () => {
+  const enquired = {
+    id: 'p-enquired',
+    title: 'Lotus Court Villa',
+    location: 'Indiranagar',
+    price: 90_000_000,
+    status: 'Available',
+  };
+
+  async function replies(holdAt: string | null) {
+    sendTextMessage.mockClear();
+    queues = {
+      whatsapp_config: [{ auto_qualify_leads: true }],
+      contacts: [contactRow({ last_inquired_property_id: enquired.id })],
+      messages: [[{ sender_type: 'bot' }]],
+      properties: [{ ...enquired, moderation_hold_at: holdAt }],
+    };
+    await run('owner-1');
+    return JSON.stringify([
+      sendTextMessage.mock.calls,
+      sendRequirementReview.mock.calls,
+    ]);
+  }
+
+  it('[SAF-005] is left out of the budget reply to the buyer who enquired about it', async () => {
+    expect(await replies(null)).toContain('Indiranagar');
+    const hidden = await replies('2026-12-30T05:00:00.000Z');
+    expect(hidden).not.toContain('Indiranagar');
+    expect(hidden).not.toContain('Lotus Court');
+  });
+});

@@ -428,7 +428,9 @@ describe('the webhook wires the card up', () => {
       replyHandler.indexOf('async function handleEnquiryCardReply(')
     );
     const guard = handler.indexOf('if (unavailable) {');
-    expect(handler).toContain(".select('title, status, listing_type')");
+    expect(handler).toContain(
+      ".select('title, status, listing_type, moderation_hold_at')"
+    );
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(handler.indexOf('sendSubjectPhotos('));
     expect(guard).toBeLessThan(handler.indexOf('handlePropertyShareYesReply('));
@@ -462,7 +464,7 @@ describe('the webhook wires the card up', () => {
     // nothing, ever. The reject branch must message the buyer's thread,
     // not just flag the agent's.
     expect(replyHandler).toContain(
-      'buildEnquiryRejectText(lead.name, propertyRow?.title, teamPhone)'
+      'buildEnquiryRejectText(lead.name, offered?.title, teamPhone)'
     );
     expect(replyHandler).toContain('resolveEnquiryTeamPhone(');
   });

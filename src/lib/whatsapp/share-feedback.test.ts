@@ -576,6 +576,50 @@ describe('processShareFeedbackFollowups', () => {
       ]);
     });
 
+    it('[SAF-005] leaves out a listing ConvoReal has hidden and still asks about the rest', async () => {
+      const db = makeDb({
+        lastCustomerMessageAt: openWindow(),
+        moreShares: [{ id: 'share-2', property_id: SECOND }],
+        propertiesById: {
+          [PROPERTY_ID]: {
+            id: PROPERTY_ID,
+            title: 'Corner Plot',
+            moderation_hold_at: '2026-12-15T05:00:00.000Z',
+          },
+          [SECOND]: { id: SECOND, title: 'Office Floor' },
+        },
+      });
+
+      expect(await processShareFeedbackFollowups(db as never)).toBe(1);
+
+      expect(h.send).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(h.send.mock.calls[0][0])).toContain('Office Floor');
+      expect(JSON.stringify(h.send.mock.calls[0][0])).not.toContain(
+        'Corner Plot'
+      );
+      expect(db.state.shares.map((share) => share.feedback_status)).toEqual([
+        'skipped',
+        'sent',
+      ]);
+    });
+
+    it('[SAF-005] asks nothing when every shared listing is hidden', async () => {
+      const db = makeDb({
+        lastCustomerMessageAt: openWindow(),
+        propertiesById: {
+          [PROPERTY_ID]: {
+            id: PROPERTY_ID,
+            title: 'Corner Plot',
+            moderation_hold_at: '2026-12-15T05:00:00.000Z',
+          },
+        },
+      });
+
+      expect(await processShareFeedbackFollowups(db as never)).toBe(0);
+      expect(h.send).not.toHaveBeenCalled();
+      expect(db.state.shares[0].feedback_status).toBe('skipped');
+    });
+
     it('releases every share when the one send is refused', async () => {
       h.send.mockResolvedValue({ success: false, error: 'rate limited' });
       const db = makeDb({ lastCustomerMessageAt: openWindow(), ...shortlist });

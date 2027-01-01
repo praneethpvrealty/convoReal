@@ -15,6 +15,7 @@
  * Inbox for a human, not break the webhook.
  */
 
+import { isListingHidden } from '@/lib/moderation/listing-hold';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
 import {
@@ -2152,7 +2153,9 @@ export async function processBuyerQualificationMessage(
         .eq('id', contact.last_inquired_property_id)
         .eq('account_id', accountId)
         .maybeSingle();
-      enquiredProperty = data as Property | null;
+      enquiredProperty = isListingHidden(data)
+        ? null
+        : (data as Property | null);
     }
 
     const enquiredContext = enquiredProperty

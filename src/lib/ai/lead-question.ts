@@ -28,6 +28,10 @@ import {
   isLocationGuarded,
   localityLabel,
 } from '@/lib/inventory/location-guard';
+import {
+  isListingHidden,
+  listingForBuyer,
+} from '@/lib/moderation/listing-hold';
 import { PORTALS } from '@/lib/portals/post-kit';
 import {
   asksDetailsOfDescribedListing,
@@ -736,7 +740,8 @@ async function loadSubjects(
   // as 1 then 2.
   return ids
     .map((id) => rows.find((row) => row.id === id))
-    .filter((row): row is SubjectProperty => !!row);
+    .filter((row): row is SubjectProperty => !!row)
+    .map(listingForBuyer);
 }
 
 /** Shares read back when a buyer describes one of them. A buyer points
@@ -981,6 +986,15 @@ export async function answerLeadQuestion(args: {
     };
   }
   if (!property) return { text: HANDOVER_TEXT, source: 'handover' };
+  if (isListingHidden(property)) {
+    return {
+      text: availabilityAnswer(listingForBuyer(property), {
+        briefOnFile: args.briefOnFile,
+      }),
+      source: 'listing',
+      intent: 'availability',
+    };
+  }
   // Before every rung and before any credit is spent: no field and no
   // model can say which house in the photo is the listing.
   if (asksToIdentifyInPhoto(question)) {

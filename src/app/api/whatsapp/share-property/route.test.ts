@@ -692,3 +692,24 @@ describe('share-property — recent duplicate guard', () => {
     expect(dispatcherCalls.length).toBeGreaterThan(0);
   });
 });
+
+describe('[SAF-005] sharing a hidden listing', () => {
+  it('is refused with the reason before a resend is offered, and nothing is sent', async () => {
+    primeLookups({ windowOpen: true });
+    ctxQueues.properties = [
+      {
+        data: { ...PROPERTY, moderation_hold_at: '2026-12-30T05:00:00.000Z' },
+        error: null,
+      },
+    ];
+    ctxQueues.property_shares = [
+      { data: { created_at: new Date().toISOString() }, error: null },
+    ];
+    const res = await POST(request(shareBody()));
+    expect((await res.json()).error).toContain(
+      'ConvoReal has hidden this listing'
+    );
+    expect(dispatcherCalls).toEqual([]);
+    expect(journeyCaptures).toEqual([]);
+  });
+});

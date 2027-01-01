@@ -1,4 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  HIDDEN_LISTING_SEND_MESSAGE,
+  isListingHidden,
+} from '@/lib/moderation/listing-hold';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import {
@@ -300,6 +304,13 @@ export async function sendPropertyToContact(opts: {
   headerImage?: string | null;
 }): Promise<SharePropertyOutcome> {
   const { accountId, userId, contactId, contactName, property, message } = opts;
+  if (isListingHidden(property)) {
+    return {
+      sent: false,
+      conversationId: null,
+      error: HIDDEN_LISTING_SEND_MESSAGE,
+    };
+  }
   const chosenHeader = opts.headerImage
     ? storagePublicUrl(opts.headerImage)
     : null;

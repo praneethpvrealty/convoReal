@@ -51,6 +51,7 @@ vi.mock('@/lib/notifications/preferences', () => ({
 
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { CUSTOMER_WINDOW_EXPIRED_MESSAGE } from '@/lib/whatsapp/customer-window';
+import { ListingHiddenError } from '@/lib/moderation/listing-hold';
 import {
   requestConsentFromContact,
   notifyOwnerQueue,
@@ -1284,5 +1285,49 @@ describe('[INB-050] fileChatLocationRequest', () => {
       'filed'
     );
     expect(tables.property_location_requests).toHaveLength(2);
+  });
+});
+
+describe('[SAF-005] a location request on a hidden listing', () => {
+  function hiddenTables() {
+    const tables = freshTables();
+    tables.properties[0].moderation_hold_at = '2026-12-30T05:00:00.000Z';
+    return tables;
+  }
+
+  it('cannot be approved or sent again, and nothing is written or sent', async () => {
+    const tables = hiddenTables();
+    const admin = fakeAdmin(tables);
+    const request = seedRequest(tables);
+    const before = structuredClone(tables.property_location_requests[0]);
+
+    await expect(
+      approveRequestAndSendReveal(admin, request, OWNER_USER)
+    ).rejects.toBeInstanceOf(ListingHiddenError);
+    await expect(
+      resendReveal(
+        admin,
+        {
+          ...request,
+          status: 'approved',
+          share_token: 'live-token',
+          share_token_expires_at: new Date(Date.now() + 60_000).toISOString(),
+        } as LocationRequestRow,
+        OWNER_USER
+      )
+    ).rejects.toBeInstanceOf(ListingHiddenError);
+
+    expect(tables.property_location_requests[0]).toEqual(before);
+    expect(sent).toEqual([]);
+  });
+
+  it('turns the seeker away without naming the listing', async () => {
+    const tables = hiddenTables();
+    const admin = fakeAdmin(tables);
+    const request = seedRequest(tables);
+    await closeRequestWithRedirect(admin, request, 'rejected');
+    expect(sent.length).toBeGreaterThan(0);
+    expect(JSON.stringify(sent)).toContain('the property');
+    expect(JSON.stringify(sent)).not.toContain('E2E Guarded House');
   });
 });

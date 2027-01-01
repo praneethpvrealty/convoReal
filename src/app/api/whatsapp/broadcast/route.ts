@@ -1,4 +1,9 @@
 import { NextResponse } from 'next/server';
+import {
+  HIDDEN_LISTING_SEND_MESSAGE,
+  isListingHidden,
+  LISTING_HIDDEN_CODE,
+} from '@/lib/moderation/listing-hold';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import {
   truncateParametersToBudget,
@@ -254,7 +259,9 @@ export async function POST(request: Request) {
     if (property_id) {
       const { data: prop, error: propErr } = await supabase
         .from('properties')
-        .select('id, title, property_code, status, listing_type')
+        .select(
+          'id, title, property_code, status, listing_type, moderation_hold_at'
+        )
         .eq('id', property_id)
         .eq('account_id', accountId)
         .maybeSingle();
@@ -262,6 +269,12 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { error: 'Property not found or access denied' },
           { status: 400 }
+        );
+      }
+      if (isListingHidden(prop)) {
+        return NextResponse.json(
+          { error: HIDDEN_LISTING_SEND_MESSAGE, code: LISTING_HIDDEN_CODE },
+          { status: 409 }
         );
       }
       propertyRow = prop;

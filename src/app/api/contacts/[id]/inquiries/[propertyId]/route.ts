@@ -1,4 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  isListingHidden,
+  ListingHiddenError,
+} from '@/lib/moderation/listing-hold';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import {
   checkRateLimit,
@@ -84,6 +88,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
         { status: 404 }
       );
     }
+    if (isListingHidden(target.property)) throw new ListingHiddenError();
     const message = await buildPropertyInterestFollowUpMessage({
       db: ctx.supabase,
       accountId: ctx.accountId,

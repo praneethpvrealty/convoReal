@@ -40,6 +40,7 @@ import {
   type OrgRole,
 } from './roles';
 import { contentPolicyMessage } from '@/lib/moderation/content-policy';
+import { ListingHiddenError } from '@/lib/moderation/listing-hold';
 
 // ------------------------------------------------------------
 // Errors
@@ -122,6 +123,13 @@ export function toErrorResponse(err: unknown): NextResponse {
     err instanceof AccountArchivedError
   ) {
     return NextResponse.json({ error: err.message }, { status: err.status });
+  }
+
+  if (err instanceof ListingHiddenError) {
+    return NextResponse.json(
+      { error: err.message, code: err.code },
+      { status: err.status }
+    );
   }
 
   const refused = contentPolicyMessage(err);

@@ -37,6 +37,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { addDays } from 'date-fns';
 
 import { CLOSING_STAGE_KINDS } from '@/components/journey/shared';
+import { isListingHidden } from '@/lib/moderation/listing-hold';
 import { leadFirstName } from '@/lib/contacts/lead-placeholder';
 import {
   collapseToParties,
@@ -555,12 +556,13 @@ export async function handleClosingReply(
 
   const { data: property } = await admin
     .from('properties')
-    .select('id, title')
+    .select('id, title, moderation_hold_at')
     .eq('id', item.property_id)
     .eq('account_id', accountId)
     .maybeSingle();
-  const propertyTitle =
-    (property as { title?: string | null } | null)?.title ?? null;
+  const propertyTitle = isListingHidden(property)
+    ? null
+    : ((property as { title?: string | null } | null)?.title ?? null);
 
   // Outside the window this needs purchase_progress_notice, and NOT
   // any of the enquiry templates: those assert an open enquiry awaiting

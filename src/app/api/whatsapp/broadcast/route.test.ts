@@ -202,3 +202,24 @@ describe('[PRP-048] availability note on a property broadcast', () => {
     expect(dispatcherCalls.map((c) => c.kind)).toEqual(['template']);
   });
 });
+
+describe('[SAF-005] a broadcast naming a hidden listing', () => {
+  it('is refused with the reason, and reaches nobody', async () => {
+    queue({ status: 'Available', windowOpen: true });
+    queues.properties = [
+      {
+        data: {
+          ...property('Available'),
+          moderation_hold_at: '2026-12-30T05:00:00.000Z',
+        },
+      },
+    ];
+    const { status, body } = await broadcast(false);
+    expect(status).toBe(409);
+    expect(body).toMatchObject({
+      code: 'LISTING_HIDDEN',
+      error: expect.stringContaining('ConvoReal has hidden this listing'),
+    });
+    expect(dispatcherCalls).toEqual([]);
+  });
+});
