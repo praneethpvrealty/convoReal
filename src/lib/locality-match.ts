@@ -158,6 +158,47 @@ const LONGER_NAMES = [...new Set(Object.values(BENGALURU_ZONES).flat())]
     }))
   );
 
+/** What is named after a person or a goddess as readily as a nagar is,
+ *  and stands elsewhere: Vijaya College is in Jayanagar. */
+const LANDMARK_WORDS = new Set([
+  'college',
+  'school',
+  'university',
+  'institute',
+  'hospital',
+  'clinic',
+  'temple',
+  'church',
+  'mosque',
+  'theatre',
+  'theater',
+  'cinema',
+  'hotel',
+  'canteen',
+  'mall',
+  'bank',
+  'bazaar',
+  'bazar',
+  'park',
+  'pillar',
+  'statue',
+  'stadium',
+  'bhavan',
+]);
+
+/** The stem a label makes a place of with "nagar": "vijaya" of
+ *  "Vijayanagar", "jp" of "JP Nagar 4th Phase". */
+function nagarStem(label: string): string | null {
+  const tokens = label.toLowerCase().split(/[^a-z0-9]+/);
+  for (const [index, token] of tokens.entries()) {
+    if (fusedRemainder(token) !== null) return tokenStem(token);
+    if (index > 0 && FUSED_SUFFIXES.includes(token)) {
+      return tokenStem(tokens[index - 1]);
+    }
+  }
+  return null;
+}
+
 type StemsAgree = (wanted: string, found: string) => boolean;
 
 /**
@@ -166,9 +207,14 @@ type StemsAgree = (wanted: string, found: string) => boolean;
  * for: "Vijayanagar" and "Vijaya Bank Layout" both reduce to "vijaya",
  * and the layout is in the south, not in Vijayanagar. The longer name
  * is known under a slip as well ("Vijay Bank layout").
+ *
+ * Nor does a landmark name the nagar that shares its name: "Vijaya
+ * College" is not Vijayanagar. "HSR Club" is still HSR Layout, which
+ * goes by "HSR" alone.
  */
 function namesEveryStem(
   named: NamedStem[],
+  label: string,
   wanted: string[],
   agree: StemsAgree
 ): boolean {
@@ -177,20 +223,31 @@ function namesEveryStem(
       start.length === wanted.length &&
       start.every((stem, index) => stemsAgree(wanted[index], stem))
   );
+  const nagar = nagarStem(label);
   return wanted.every((stem) =>
     named.some(
       ({ stem: found, next }) =>
         agree(stem, found) &&
-        !(next && longer.some((name) => stemsAgree(name.next, next)))
+        !(
+          next &&
+          ((stem === nagar && LANDMARK_WORDS.has(next)) ||
+            longer.some((name) => stemsAgree(name.next, next)))
+        )
     )
   );
 }
 
-/** The stem tier of textContainsLocality, for stems already taken. */
-export function textNamesLocalityStems(text: string, stems: string[]): boolean {
+/** The stem tier of textContainsLocality. */
+export function textNamesLocalityStems(text: string, label: string): boolean {
+  const stems = localityStems(label);
   return (
     stems.length > 0 &&
-    namesEveryStem(namedStems(text), stems, (wanted, found) => wanted === found)
+    namesEveryStem(
+      namedStems(text),
+      label,
+      stems,
+      (wanted, found) => wanted === found
+    )
   );
 }
 
@@ -241,7 +298,7 @@ export function textContainsLocality(field: string, label: string): boolean {
   if (!needle) return false;
   if (textSpellsName(field.toLowerCase(), needle)) return true;
 
-  return textNamesLocalityStems(field, localityStems(label));
+  return textNamesLocalityStems(field, label);
 }
 
 /** Shortest stem a one-character slip is still trusted on. Below it
@@ -310,7 +367,7 @@ export function textNamesLocality(field: string, label: string): boolean {
   const requested = localityStems(label);
   if (requested.length === 0) return false;
   const named = namedStems(field);
-  if (namesEveryStem(named, requested, stemsAgree)) return true;
+  if (namesEveryStem(named, label, requested, stemsAgree)) return true;
 
   const candidates = named.map(({ stem }) => stem);
   const fused = requested.join('');

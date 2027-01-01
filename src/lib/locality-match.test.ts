@@ -337,6 +337,33 @@ describe('rowMatchesBengaluruZone', () => {
     ).toBe(true);
   });
 
+  it('[INB-003] does not read a nagar into a landmark that shares its name', () => {
+    const address = 'R V Road, Adjacent to Vijaya College, Jayanagar 2nd Block';
+    expect(textContainsLocality(address, 'Vijayanagar')).toBe(false);
+    expect(textContainsLocality(address, 'Vijaya Nagar')).toBe(false);
+    expect(textNamesLocality(address, 'Vijayanagar')).toBe(false);
+    expect(textNamesLocality('near Vijay College', 'Vijayanagar')).toBe(false);
+    expect(textNamesLocality('Ashoka Pillar', 'Ashok Nagar')).toBe(false);
+    expect(textContainsLocality(address, 'Jayanagar')).toBe(true);
+    expect(
+      rowMatchesBengaluruZone({ location: address }, 'West Bengaluru')
+    ).toBe(false);
+    expect(
+      rowMatchesBengaluruZone({ location: address }, 'South Bengaluru')
+    ).toBe(true);
+
+    for (const inside of [
+      'Vijaya College Road, Vijaya Nagar',
+      'Vijayanagar Hospital',
+      'Vijaya Nagar College',
+      'Vijaya, College Road',
+    ]) {
+      expect(textContainsLocality(inside, 'Vijayanagar')).toBe(true);
+    }
+    expect(textContainsLocality('HSR Club Road', 'HSR Layout')).toBe(true);
+    expect(textContainsLocality('Koramangala Park', 'Koramangala')).toBe(true);
+  });
+
   it('[INB-003] keeps Vijaya Bank Layout out of the zone Vijayanagar is in', () => {
     expect(
       rowMatchesBengaluruZone(

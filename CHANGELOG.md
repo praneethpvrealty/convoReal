@@ -28,7 +28,10 @@ than a written entry. Newest first.
   listing whose text carries a locality's first word on into a longer known
   locality belongs to the longer one, also when either is spelt with a slip
   ("Vijay Nagar", "Vijay Bank layout"). Other names that share a first word
-  are untouched: HSR Teachers Colony is still HSR Layout. This applies to
+  are untouched: HSR Teachers Colony is still HSR Layout. A landmark is no
+  longer read as the "-nagar" that shares its name either: a listing beside
+  Vijaya College in Jayanagar is not in Vijayanagar, nor one at Ashoka Pillar
+  in Ashok Nagar. This applies to
   property matching and Match Radar, inventory search near a place, the
   showcase's nearby search, the "other listings in your area" reply to a lead
   and Helper Live's part-of-city search.

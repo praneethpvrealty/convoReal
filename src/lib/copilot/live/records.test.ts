@@ -367,7 +367,7 @@ describe('Helper Live records', () => {
     );
   });
 
-  it('[CPL-060] does not read Vijayanagar into Vijaya Bank Layout', () => {
+  it('[CPL-060] does not read Vijayanagar into Vijaya Bank Layout or Vijaya College', () => {
     const zoned = (text: string) => liveSearchZones('properties', text)!;
     const west = zoned('west bangalore');
     const south = zoned('south bangalore');
@@ -376,6 +376,9 @@ describe('Helper Live records', () => {
       liveZoneRowMatches(west, [
         '#330, 2400 sqft Vacant Plot in Vijaya Bank Layout, Bannerghatta Road',
       ])
+    ).toBe(false);
+    expect(
+      liveZoneRowMatches(west, ['Adjacent to Vijaya College, Jayanagar'])
     ).toBe(false);
     expect(liveZoneRowMatches(west, ['Vijaya Nagar 2nd Stage'])).toBe(true);
     expect(liveZoneRowMatches(west, ['Vijayanagar'])).toBe(true);
