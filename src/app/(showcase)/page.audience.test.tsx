@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement, ReactNode } from 'react';
 
 const state = vi.hoisted(() => ({
@@ -153,6 +153,7 @@ async function render(params: Record<string, string>) {
       initialAgentMode?: boolean;
       agentAudience?: boolean;
       initialIds?: string[];
+      accountId: string;
       beforeFooter?: ReactElement<{ accountId: string }>;
     },
   };
@@ -178,6 +179,26 @@ describe('advisory block', () => {
             'AuthorityLinks'
       )
     ).toBe(false);
+  });
+});
+
+describe('workspace named by the link', () => {
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_DEFAULT_ACCOUNT_ID;
+  });
+
+  it('[PRP-105] opens the workspace a link names even where a default workspace is configured', async () => {
+    process.env.NEXT_PUBLIC_DEFAULT_ACCOUNT_ID = 'default-acct';
+    const { props } = await render({ ref: 'acct-1' });
+    expect(props.accountId).toBe('acct-1');
+    expect(props.beforeFooter?.props.accountId).toBe('acct-1');
+  });
+
+  it('[PRP-105] keeps the listing’s own workspace when a link names another', async () => {
+    process.env.NEXT_PUBLIC_DEFAULT_ACCOUNT_ID = 'default-acct';
+    state.targetProperty = { ...buyersOnly, account_id: 'listing-acct' };
+    const { props } = await render({ ref: 'acct-1', property_id: 'x' });
+    expect(props.accountId).toBe('listing-acct');
   });
 });
 

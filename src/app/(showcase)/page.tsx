@@ -424,7 +424,7 @@ export default async function RootPage({ searchParams }: PageProps) {
   if (!isAgentMode && !sellerPage && ref) {
     const resolved = await cachedResolveShowcaseRef(ref);
     if (resolved) {
-      if (!accountId) accountId = resolved.accountId;
+      if (!subdomainAccount && !targetProperty) accountId = resolved.accountId;
       if (accountId === resolved.accountId) {
         filterContactId = resolved.filterContactId;
         filterUserId = resolved.filterUserId;
