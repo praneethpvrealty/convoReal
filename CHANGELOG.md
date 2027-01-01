@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **The app pins a listing saved with a directions link at its destination.**
+  Where an older listing still holds a Google Maps directions link, the mobile
+  property screen could put the marker, and the map link it shares, at the
+  start or the middle of the route. It now uses the destination, as the web
+  already did.
 - **A Helper Live result now sits on the mic bar.** The result card opens as
   the top of the Live bar on web and mobile instead of as a separate panel at
   the top of the screen, so the answer and the microphone are one surface. With

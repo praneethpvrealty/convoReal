@@ -62,11 +62,50 @@ const COORD_QUERY_PARAMS = [
   'mlat',
 ];
 
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment.replace(/\+/g, ' ')).trim();
+  } catch {
+    return segment.replace(/\+/g, ' ').trim();
+  }
+}
+
+/**
+ * The last waypoint of a `/maps/dir/<from>/<to>/...` route — the only
+ * part of a directions link that says anything about the property. The
+ * origin is wherever the sharer was standing, and the `@lat,lng`
+ * viewport is the midpoint of the drive between the two.
+ */
+function directionsDestination(url: string): string | null {
+  const match = url.match(/\/maps\/dir\/([^?#]*)/);
+  if (match) {
+    const waypoints = match[1]
+      .split('/')
+      .filter((s) => s && !s.startsWith('@') && !s.startsWith('data='));
+    const last = waypoints[waypoints.length - 1];
+    if (last) return decodeSegment(last);
+  }
+  try {
+    const params = new URL(url).searchParams;
+    const named = params.get('daddr') || params.get('destination');
+    return named ? named.replace(/\+/g, ' ').trim() || null : null;
+  } catch {
+    return null;
+  }
+}
+
+function isDirectionsUrl(url: string): boolean {
+  return /\/maps\/dir\//.test(url) || /[?&](?:daddr|destination)=/.test(url);
+}
+
 /**
  * Pulls coordinates out of a canonical Maps URL. Handles the pin-share
  * query forms (`?api=1&query=lat,lng`, `?q=`, `?ll=`), the place-detail
  * form (`!3dlat!4dlng`), the viewport form (`@lat,lng,17z`), and a bare
- * `/maps/search/lat,+lng` path segment.
+ * `/maps/search/lat,+lng` path segment. A directions URL yields only
+ * its destination: a coordinate destination, the last `!3d!4d` place
+ * or the last `!1d{lng}!2d{lat}` waypoint, never the origin or the
+ * route's midpoint viewport.
  */
 export function extractCoordinatesFromMapUrl(url: string): Coordinates | null {
   let parsed: URL | null = null;
@@ -74,6 +113,24 @@ export function extractCoordinatesFromMapUrl(url: string): Coordinates | null {
     parsed = new URL(url);
   } catch {
     parsed = null;
+  }
+
+  if (isDirectionsUrl(url)) {
+    const destination = directionsDestination(url);
+    const destinationCoords = parseCoordinatePair(destination);
+    if (destinationCoords) return destinationCoords;
+    const placeData = [
+      ...url.matchAll(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/g),
+    ];
+    const lastPlace = placeData[placeData.length - 1];
+    if (lastPlace) return toCoordinates(lastPlace[1], lastPlace[2]);
+    const waypointData = [
+      ...url.matchAll(/!1d(-?\d+(?:\.\d+)?)!2d(-?\d+(?:\.\d+)?)/g),
+    ];
+    const lastWaypoint = waypointData[waypointData.length - 1];
+    return lastWaypoint
+      ? toCoordinates(lastWaypoint[2], lastWaypoint[1])
+      : null;
   }
 
   if (parsed) {

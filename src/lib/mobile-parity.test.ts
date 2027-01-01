@@ -2196,6 +2196,25 @@ describe('mobile/lib/map-links.ts mirrors the pin resolver', () => {
     expect(source).toContain('decodedPath = decodeURIComponent(');
     expect(source).toContain('decodedPath = null;');
   });
+
+  it('[PRP-042] reads coordinates out of a link with the same code', () => {
+    const functionText = (text: string, name: string) =>
+      text.match(
+        new RegExp(`^(?:export )?function ${name}\\([\\s\\S]*?^}`, 'm')
+      )?.[0];
+    for (const name of [
+      'toCoordinates',
+      'parseCoordinatePair',
+      'decodeSegment',
+      'directionsDestination',
+      'isDirectionsUrl',
+      'extractCoordinatesFromMapUrl',
+    ]) {
+      const expected = functionText(web, name);
+      expect(expected).toBeDefined();
+      expect(functionText(source, name)).toBe(expected);
+    }
+  });
 });
 
 describe('mobile/lib/use-photo-source.ts resolves guarded photos', () => {

@@ -67,3 +67,54 @@ describe('propertyMapPin', () => {
     expect(propertyMapPin({})).toBeNull();
   });
 });
+
+describe('propertyMapPin on a stored directions link', () => {
+  const origin = '12.9001,77.5001';
+  const destination = { latitude: 13.1002, longitude: 77.7002 };
+  const destinationPair = '13.1002,77.7002';
+  const midpoint = '@12.9501,77.6001,11z';
+  const routes = {
+    'two coordinate waypoints': `https://www.google.com/maps/dir/${origin}/${destinationPair}`,
+    'two coordinate waypoints and a viewport': `https://www.google.com/maps/dir/${origin}/${destinationPair}/${midpoint}`,
+    'a named destination with place data': `https://www.google.com/maps/dir/${origin}/Synthetic+Layout/${midpoint}/data=!4m10!4m9!1m1!4e1!1m5!1m4!1s0x1:0x2!8m2!3d13.1002!4d77.7002!3e0`,
+    'two named waypoints': `https://www.google.com/maps/dir/Synthetic+Start/Synthetic+Layout/${midpoint}/data=!4m14!4m13!1m5!1m1!1s0x1!2m2!1d77.5001!2d12.9001!1m5!1m1!1s0x2!2m2!1d77.7002!2d13.1002!3e0`,
+    'a saddr and daddr query': `https://maps.google.com/maps?saddr=${origin}&daddr=${destinationPair}`,
+  };
+
+  for (const [name, google_map_link] of Object.entries(routes)) {
+    it(`[PRP-042] pins the destination of ${name}`, () => {
+      const pin = propertyMapPin({ google_map_link });
+      expect(pin?.coordinates).toEqual(destination);
+      expect(pin?.mapUrl).toBe(
+        `https://www.google.com/maps/search/?api=1&query=${destinationPair}`
+      );
+    });
+  }
+
+  it('[PRP-042] uses the listing columns when the route names no point', () => {
+    const pin = propertyMapPin({
+      google_map_link: `https://www.google.com/maps/dir/${origin}/Synthetic+Layout/${midpoint}`,
+      ...destination,
+    });
+    expect(pin?.coordinates).toEqual(destination);
+  });
+});
+
+describe('propertyMapPin coordinate handling', () => {
+  it('reads numeric text columns as numbers', () => {
+    expect(
+      propertyMapPin({ latitude: '12.9001', longitude: '77.5001' })?.coordinates
+    ).toEqual({ latitude: 12.9001, longitude: 77.5001 });
+  });
+
+  it('gives no pin for a missing, zero, unreadable or out-of-range pair', () => {
+    for (const pair of [
+      { latitude: 12.9001, longitude: null },
+      { latitude: 0, longitude: 0 },
+      { latitude: 'north', longitude: '77.5001' },
+      { latitude: 95, longitude: 200 },
+    ]) {
+      expect(propertyMapPin(pair)).toBeNull();
+    }
+  });
+});
