@@ -2,8 +2,9 @@
 // @vitest-environment-options { "settings": { "disableIframePageLoading": true, "disableJavaScriptFileLoading": true, "disableCSSFileLoading": true } }
 
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  act,
   render,
   cleanup,
   fireEvent,
@@ -134,6 +135,18 @@ function mount(client: QueryClient, onConversationsLoaded: () => void) {
         onConversationsLoaded={onConversationsLoaded}
       />
     </QueryClientProvider>
+  );
+}
+
+function Inbox() {
+  const [rows, setRows] = useState<Conversation[]>([]);
+  return (
+    <ConversationList
+      activeConversationId={null}
+      onSelect={() => {}}
+      conversations={rows}
+      onConversationsLoaded={setRows}
+    />
   );
 }
 
@@ -392,18 +405,6 @@ describe('ConversationList', () => {
   });
 
   describe('[INB-076] while a search is running', () => {
-    function Inbox() {
-      const [rows, setRows] = useState<Conversation[]>([]);
-      return (
-        <ConversationList
-          activeConversationId={null}
-          onSelect={() => {}}
-          conversations={rows}
-          onConversationsLoaded={setRows}
-        />
-      );
-    }
-
     async function openInbox() {
       render(
         <QueryClientProvider
@@ -473,6 +474,169 @@ describe('ConversationList', () => {
       type('');
       await screen.findByText('Adithi');
       expect(seen).toEqual(['Adithi+Naveen']);
+    });
+  });
+
+  describe('[INB-076] when a search answers late or fails', () => {
+    const DEBOUNCE_MS = 250;
+    const EMPTY = 'No conversations found';
+
+    const pass = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+
+    const isLookup = ({ calls }: (typeof fetches.resolvers)[number]) =>
+      calls.some(
+        ([method, args]) =>
+          method === 'select' && args[0] === 'id, contacts!inner(id)'
+      );
+
+    const request = (kind: 'lookup' | 'rows', term: string) => {
+      const match = fetches.resolvers.findLast(
+        (entry) =>
+          isLookup(entry) === (kind === 'lookup') &&
+          entry.calls.some(
+            ([method, args]) =>
+              method === 'or' && String(args[0]).includes(term)
+          )
+      );
+      if (!match) throw new Error(`no ${kind} request for ${term}`);
+      return match;
+    };
+
+    const answer = async (
+      kind: 'lookup' | 'rows',
+      term: string,
+      rows: unknown[]
+    ) => {
+      request(kind, term).resolve(rows);
+      await pass(1);
+    };
+
+    const fail = async (kind: 'lookup' | 'rows', term: string) => {
+      request(kind, term).reject(new Error('offline'));
+      await pass(1);
+    };
+
+    const shown = () =>
+      [
+        ...['Adithi', 'Naveen', EMPTY].filter((text) =>
+          screen.queryByText(text)
+        ),
+        ...(loadingList() ? ['loading'] : []),
+        ...(screen.queryByRole('alert') ? ['error'] : []),
+      ].join('+');
+
+    const type = (value: string) =>
+      fireEvent.change(screen.getByPlaceholderText('Search conversations...'), {
+        target: { value },
+      });
+
+    async function openInbox() {
+      render(
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <Inbox />
+        </QueryClientProvider>
+      );
+      await pass(1);
+      fetches.resolvers[0].resolve([
+        { ...conversation('c1', 'Adithi'), assigned_agent_id: 'u1' },
+        { ...conversation('c2', 'Naveen'), assigned_agent_id: 'u1' },
+      ]);
+      await pass(1);
+      expect(shown()).toBe('Adithi+Naveen');
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      cleanup();
+      vi.useRealTimers();
+    });
+
+    it.each([
+      ['answers', 'while the new one runs'],
+      ['fails', 'while the new one runs'],
+      ['answers', 'after the new one is done'],
+      ['fails', 'after the new one is done'],
+    ] as const)(
+      'ignores a replaced search that %s %s',
+      async (outcome, when) => {
+        const late = async (expected: string) => {
+          if (outcome === 'answers')
+            await answer('lookup', 'navee', [{ id: 'c2' }]);
+          else await fail('lookup', 'navee');
+          expect(shown()).toBe(expected);
+        };
+        await openInbox();
+        type('navee');
+        await pass(DEBOUNCE_MS);
+        type('zzskydivecheck');
+        await pass(DEBOUNCE_MS);
+        expect(shown()).toBe('loading');
+        if (when === 'while the new one runs') await late('loading');
+        await answer('lookup', 'zzskydivecheck', []);
+        expect(shown()).toBe('loading');
+        await answer('rows', 'zzskydivecheck', []);
+        expect(shown()).toBe(EMPTY);
+        if (when === 'after the new one is done') await late(EMPTY);
+      }
+    );
+
+    it.each(['answers', 'fails'] as const)(
+      'keeps the inbox when a search %s just after the box is cleared',
+      async (outcome) => {
+        await openInbox();
+        type('zzskydivecheck');
+        await pass(DEBOUNCE_MS);
+        await answer('lookup', 'zzskydivecheck', []);
+        type('');
+        expect(shown()).toBe('Adithi+Naveen');
+
+        if (outcome === 'answers') await answer('rows', 'zzskydivecheck', []);
+        else await fail('rows', 'zzskydivecheck');
+        expect(shown()).toBe('Adithi+Naveen');
+        await pass(DEBOUNCE_MS);
+        expect(shown()).toBe('Adithi+Naveen');
+      }
+    );
+
+    it.each(['lookup', 'rows'] as const)(
+      'goes from loading to an error when the %s request fails, and Retry finishes the search',
+      async (kind) => {
+        await openInbox();
+        type('zzskydivecheck');
+        expect(shown()).toBe('loading');
+        await pass(DEBOUNCE_MS);
+        expect(shown()).toBe('loading');
+        if (kind === 'rows') await answer('lookup', 'zzskydivecheck', []);
+        expect(shown()).toBe('loading');
+        await fail(kind, 'zzskydivecheck');
+        expect(shown()).toBe('error');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+        await pass(1);
+        await answer(kind, 'zzskydivecheck', []);
+        if (kind === 'lookup') await answer('rows', 'zzskydivecheck', []);
+        expect(shown()).toBe(EMPTY);
+      }
+    );
+
+    it('returns to the inbox at once when a failed search is cleared', async () => {
+      await openInbox();
+      type('zzskydivecheck');
+      await pass(DEBOUNCE_MS);
+      await fail('lookup', 'zzskydivecheck');
+      expect(shown()).toBe('error');
+      type('');
+      expect(shown()).toBe('Adithi+Naveen');
     });
   });
 

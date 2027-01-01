@@ -138,7 +138,9 @@ npm run test:e2e:pulse-archive
 `mobile-pulse-archive.test.tsx` renders the real mobile Pulse screen through
 react-native-web with its requests, dialogs, icons and animations stubbed, and
 `mobile-live-card.test.tsx` does the same for the Helper Live bar and the
-result card it holds. They build no app and are not a substitute for a phone. They need both `npm ci` and
+result card it holds. `mobile-inbox-search.test.tsx` does it for the inbox,
+answering each search request by hand on a fake clock to cover late answers,
+failures and Retry. They build no app and are not a substitute for a phone. They need both `npm ci` and
 `npm ci --prefix mobile`, which no CI job installs together, so they run on
 demand.
 
