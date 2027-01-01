@@ -298,6 +298,7 @@ export function DirectOwnerCard({
   const cost = matchUnlockCost(bestScore);
 
   const canAct = useCan('make-changes');
+  const isReadOnly = useCan('view-only');
   const [unlocking, setUnlocking] = useState(false);
   const [unlocked, setUnlocked] = useState<UnlockedPayload | null>(null);
 
@@ -450,7 +451,7 @@ export function DirectOwnerCard({
                   ? 'Unlocking…'
                   : `Unlock owner details — ${cost} credits`}
               </Button>
-              {!canAct && (
+              {isReadOnly && (
                 <p className="text-[11px] font-medium text-slate-400">
                   Your access is read-only, so you cannot unlock this owner.
                 </p>

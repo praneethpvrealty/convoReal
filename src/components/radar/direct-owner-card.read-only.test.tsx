@@ -11,10 +11,11 @@ import {
 } from '@testing-library/react';
 import type { MatchEvent } from '@/types';
 
-const auth = vi.hoisted(() => ({ isReadOnly: true }));
+const auth = vi.hoisted(() => ({ isReadOnly: true, loading: false }));
 vi.mock('@/hooks/useCan', () => ({
   useCan: (action: string) =>
-    action === 'make-changes' ? !auth.isReadOnly : true,
+    !auth.loading &&
+    (action === 'make-changes' ? !auth.isReadOnly : auth.isReadOnly),
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -79,6 +80,7 @@ const posts = () =>
 
 beforeEach(() => {
   auth.isReadOnly = true;
+  auth.loading = false;
   unlocked = true;
   bids = [];
   escrow = null;
@@ -169,6 +171,15 @@ describe('[ACC-048] the direct owner card for an ordinary agent', () => {
     await loaded('/api/match-unlocks?property_id=p-1');
     fireEvent.click(button(/Unlock owner details/)!);
     await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(screen.queryByText(READ_ONLY_NOTE)).toBeNull();
+  });
+
+  it('is not told their access is read-only while their profile loads', async () => {
+    auth.loading = true;
+    unlocked = false;
+    show();
+    await loaded('/api/match-unlocks?property_id=p-1');
+    expect(button(/Unlock owner details/)?.disabled).toBe(true);
     expect(screen.queryByText(READ_ONLY_NOTE)).toBeNull();
   });
 
