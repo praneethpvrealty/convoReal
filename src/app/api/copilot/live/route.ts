@@ -44,6 +44,7 @@ import {
   readLivePicked,
   readLiveScreen,
 } from '@/lib/copilot/live/screen';
+import { LIVE_COMMAND_CARD } from '@/lib/copilot/live/command-card';
 import { LIVE_INVOICE_READ_ONLY } from '@/lib/copilot/live/invoice';
 import { planLiveInvoice } from '@/lib/copilot/live/invoice-draft';
 import { saveLiveResult } from '@/lib/copilot/live/saved-results';
@@ -90,6 +91,9 @@ export async function POST(req: NextRequest) {
       (body as { picked?: unknown } | null)?.picked
     );
     const onScreen = readLivePicked((body as { open?: unknown } | null)?.open);
+    const cards = (body as { cards?: unknown } | null)?.cards;
+    const showsCommandCard =
+      Array.isArray(cards) && cards.includes(LIVE_COMMAND_CARD);
     const canExecuteActions =
       !ctx.isReadOnly && hasMinOrgRole(ctx.orgRole, 'org_agent');
     const helper = (about?: LiveHelperSubject) =>
@@ -168,6 +172,7 @@ export async function POST(req: NextRequest) {
               screen,
               ...(picked ? { picked } : {}),
               ...(onScreen ? { open: onScreen } : {}),
+              commandCard: showsCommandCard,
               chats: (contactIds) => findLiveChats(ctx, contactIds),
               languageName: languageLabel(ctx.activeUiLanguage),
               readOnly: !canExecuteActions,

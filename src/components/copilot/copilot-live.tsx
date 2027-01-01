@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Check,
   FileText,
   History,
   Keyboard,
@@ -62,6 +63,15 @@ import {
   type LiveShareLinks,
 } from '@/lib/copilot/live/share-text';
 import { shareOrCopyText } from '@/lib/inventory/share-or-copy';
+import { COPILOT_COMMAND_SAVED_EVENT } from '@/lib/copilot/actions';
+import {
+  LIVE_COMMAND_FAILED,
+  LIVE_COMMAND_SAVING,
+  liveCommandDecision,
+  liveCommandSaved,
+  liveHistoryText,
+  readLiveCommandReply,
+} from '@/lib/copilot/live/command-card';
 import {
   LIVE_IDLE_LABEL,
   LIVE_NEXT_LABEL,
@@ -69,6 +79,7 @@ import {
   liveResultToText,
   liveShareScreen,
   LIVE_MAX_MESSAGE_CHARS,
+  type LiveCommand,
   type LiveEvent,
   type LivePicked,
   type LiveResult,
@@ -111,6 +122,13 @@ const SPOKEN_MAX_CHARS = 400;
 const POINTER_TRAVEL_MS = 650;
 const POINTER_PRESS_MS = 350;
 const PAGE_SETTLE_MS = 700;
+
+const decideCommand = (command: LiveCommand, decision: 'confirm' | 'cancel') =>
+  fetch('/api/copilot/actions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(liveCommandDecision(command, 'web', decision)),
+  });
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => window.setTimeout(resolve, ms));
@@ -183,6 +201,8 @@ export function CopilotLive() {
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [invoicing, setInvoicing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const draftRef = useRef<LiveCommand | null>(null);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
   const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
@@ -317,12 +337,14 @@ export function CopilotLive() {
         } else {
           setShown(0);
         }
+        const drafted = event.result.command ?? null;
+        if (drafted?.revises && draftRef.current) {
+          decideCommand(draftRef.current, 'cancel').catch(() => {});
+        }
+        draftRef.current = drafted;
         historyRef.current.push({
           role: 'assistant',
-          text: (event.result.text ?? liveResultToText(event.result)).slice(
-            0,
-            LIVE_MAX_MESSAGE_CHARS
-          ),
+          text: liveHistoryText(event.result),
         });
       } else if (event.type === 'answer') {
         handAnswer({ message, answer: event.answer as AnswerResult });
@@ -760,6 +782,38 @@ export function CopilotLive() {
     setShown(null);
     router.push('/broadcasts/new');
   };
+  const confirmCommand = async () => {
+    const command = result?.command;
+    if (!result || !command || saving) return;
+    stopListening();
+    setError(null);
+    setSaving(true);
+    try {
+      const response = await decideCommand(command, 'confirm');
+      const made = readLiveCommandReply(
+        response.ok,
+        await response.json().catch(() => null)
+      );
+      if ('error' in made) {
+        setError(made.error);
+        return;
+      }
+      const saved = liveCommandSaved(result, made.navigateTo);
+      const waiting = liveHistoryText(result);
+      historyRef.current = historyRef.current.map((turn) =>
+        turn.role === 'assistant' && turn.text === waiting
+          ? { ...turn, text: liveHistoryText(saved) }
+          : turn
+      );
+      if (draftRef.current?.id === command.id) draftRef.current = null;
+      editShown(() => saved);
+      window.dispatchEvent(new CustomEvent(COPILOT_COMMAND_SAVED_EVENT));
+    } catch {
+      setError(LIVE_COMMAND_FAILED);
+    } finally {
+      setSaving(false);
+    }
+  };
   const createInvoice = async () => {
     if (!result?.invoice || invoicing) return;
     stopListening();
@@ -1171,6 +1225,19 @@ export function CopilotLive() {
                     >
                       <FileText className="h-3.5 w-3.5" />
                       {invoicing ? LIVE_INVOICE_CREATING : LIVE_INVOICE_CREATE}
+                    </button>
+                  )}
+                  {result.command && (
+                    <button
+                      type="button"
+                      onClick={() => void confirmCommand()}
+                      disabled={saving}
+                      className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-60"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      {saving
+                        ? LIVE_COMMAND_SAVING
+                        : result.command.confirmLabel}
                     </button>
                   )}
                   {result.broadcast && (

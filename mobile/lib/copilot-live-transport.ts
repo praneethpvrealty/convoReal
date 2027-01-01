@@ -7,11 +7,17 @@ import {
   type LiveFollowUpChat,
 } from '@shared/lib/copilot/live/follow-up';
 import {
+  LIVE_COMMAND_FAILED,
+  liveCommandDecision,
+  readLiveCommandReply,
+} from '@shared/lib/copilot/live/command-card';
+import {
   LIVE_INVOICE_FAILED,
   LIVE_INVOICE_PATH,
   readLiveInvoiceReply,
 } from '@shared/lib/copilot/live/invoice';
 import type {
+  LiveCommand,
   LiveEvent,
   LiveFollowUp,
   LiveInvoice,
@@ -154,6 +160,28 @@ export async function createLiveInvoice(
   } catch (err) {
     return {
       error: err instanceof ApiError ? err.message : LIVE_INVOICE_FAILED,
+    };
+  }
+}
+
+/** Saves or drops the change drafted on a Live card, through the Helper's
+ *  own endpoint. */
+export async function decideLiveCommand(
+  command: LiveCommand,
+  decision: 'confirm' | 'cancel'
+): Promise<{ navigateTo: string } | { error: string }> {
+  try {
+    return readLiveCommandReply(
+      true,
+      await apiFetch<unknown>('/api/copilot/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(liveCommandDecision(command, 'mobile', decision)),
+      })
+    );
+  } catch (err) {
+    return {
+      error: err instanceof ApiError ? err.message : LIVE_COMMAND_FAILED,
     };
   }
 }

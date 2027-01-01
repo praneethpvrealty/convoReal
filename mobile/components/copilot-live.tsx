@@ -49,8 +49,10 @@ import {
   liveTuckedBottom,
   meteringLevel,
 } from '@/lib/copilot-live';
+import { commandQueryKeys } from '@/lib/copilot-command-queries';
 import {
   createLiveInvoice,
+  decideLiveCommand,
   fetchLiveShareLinks,
   recordLiveShare,
   runCopilotLiveTurn,
@@ -63,6 +65,7 @@ import {
 } from '@/lib/copilot-speech';
 import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
+import { queryClient } from '@/lib/query';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import { liveOpenRecord } from '@shared/lib/copilot/live/client';
 import {
@@ -90,12 +93,18 @@ import {
   liveShareReady,
 } from '@shared/lib/copilot/live/share-text';
 import {
+  LIVE_COMMAND_SAVING,
+  liveCommandSaved,
+  liveHistoryText,
+} from '@shared/lib/copilot/live/command-card';
+import {
   LIVE_IDLE_LABEL,
   LIVE_NEXT_LABEL,
   liveNextHint,
   liveResultToText,
   liveShareScreen,
   LIVE_MAX_MESSAGE_CHARS,
+  type LiveCommand,
   type LiveEvent,
   type LivePicked,
   type LiveResult,
@@ -191,6 +200,8 @@ export function CopilotLive({
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [invoicing, setInvoicing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const draftRef = useRef<LiveCommand | null>(null);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
   const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
@@ -354,12 +365,14 @@ export function CopilotLive({
         } else {
           setShown(0);
         }
+        const drafted = event.result.command ?? null;
+        if (drafted?.revises && draftRef.current) {
+          void decideLiveCommand(draftRef.current, 'cancel');
+        }
+        draftRef.current = drafted;
         historyRef.current.push({
           role: 'assistant',
-          text: (event.result.text ?? liveResultToText(event.result)).slice(
-            0,
-            LIVE_MAX_MESSAGE_CHARS
-          ),
+          text: liveHistoryText(event.result),
         });
       } else if (event.type === 'answer') {
         onAnswer(message, event.answer as CopilotAnswer);
@@ -691,6 +704,34 @@ export function CopilotLive({
     haptic.tap();
     setShown(null);
     router.push('/(app)/broadcast-new');
+  };
+  const confirmCommand = async () => {
+    const command = result?.command;
+    if (!result || !command || saving) return;
+    haptic.tap();
+    stopListening();
+    setError(null);
+    setSaving(true);
+    const made = await decideLiveCommand(command, 'confirm');
+    setSaving(false);
+    if ('error' in made) {
+      haptic.warn();
+      setError(made.error);
+      return;
+    }
+    const saved = liveCommandSaved(result, made.navigateTo);
+    const waiting = liveHistoryText(result);
+    historyRef.current = historyRef.current.map((turn) =>
+      turn.role === 'assistant' && turn.text === waiting
+        ? { ...turn, text: liveHistoryText(saved) }
+        : turn
+    );
+    if (draftRef.current?.id === command.id) draftRef.current = null;
+    editShown(() => saved);
+    for (const key of commandQueryKeys(command.type)) {
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    }
+    haptic.success();
   };
   const createInvoice = async () => {
     if (!result?.invoice || invoicing) return;
@@ -1316,6 +1357,39 @@ export function CopilotLive({
                         {invoicing
                           ? LIVE_INVOICE_CREATING
                           : LIVE_INVOICE_CREATE}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  {result.command ? (
+                    <Pressable
+                      onPress={() => void confirmCommand()}
+                      disabled={saving}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: saving, busy: saving }}
+                      style={[
+                        styles.action,
+                        {
+                          borderColor: colors.primary,
+                          backgroundColor: colors.primary,
+                          opacity: saving ? 0.6 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="checkmark"
+                        size={14}
+                        color={colors.onPrimary}
+                      />
+                      <Text
+                        style={{
+                          color: colors.onPrimary,
+                          fontFamily: f.bold,
+                          fontSize: 12.5,
+                        }}
+                      >
+                        {saving
+                          ? LIVE_COMMAND_SAVING
+                          : result.command.confirmLabel}
                       </Text>
                     </Pressable>
                   ) : null}

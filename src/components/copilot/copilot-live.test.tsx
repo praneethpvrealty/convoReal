@@ -531,6 +531,93 @@ describe('CopilotLive', () => {
     expect(screen.getByText('Type a task')).toBeTruthy();
   });
 
+  it('[CPL-058] saves a drafted change from the card, and cancels the draft a correction replaces', async () => {
+    const card = (id: string, when: string, revises?: true) => ({
+      type: 'result' as const,
+      result: {
+        title: 'Meeting with Anand Rao',
+        summary: 'Check the details and confirm.',
+        groups: [{ items: [{ label: 'When', subtitle: when }] }],
+        notes: ['Nothing is saved until you confirm.'],
+        command: {
+          id,
+          type: 'create_event',
+          confirmLabel: 'Add to calendar',
+          ...(revises ? { revises } : {}),
+        },
+      },
+    });
+    let turn = 0;
+    const turns: LiveEvent[][] = [
+      [card('a1', 'Mon 4 Jan, 10:00 am'), { type: 'done' }],
+      [card('a2', 'Mon 4 Jan, 11:00 am', true), { type: 'done' }],
+    ];
+    const fetchMock = vi.fn(async (...[input]: [unknown, RequestInit?]) =>
+      String(input).endsWith('/api/copilot/actions')
+        ? {
+            ok: true,
+            json: async () => ({
+              data: { navigateTo: '/calendar?event=e1', undoable: false },
+            }),
+          }
+        : {
+            ok: true,
+            status: 200,
+            body: null,
+            text: async () => turns[turn++].map(encodeLiveEvent).join(''),
+          }
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const saved = vi.fn();
+    window.addEventListener('copilot:command-saved', saved);
+    const decisions = () =>
+      fetchMock.mock.calls
+        .filter(([url]) => String(url).endsWith('/api/copilot/actions'))
+        .map(([, init]) => JSON.parse(String(init?.body)));
+    const asked = () =>
+      fetchMock.mock.calls
+        .filter(([url]) => !String(url).endsWith('/api/copilot/actions'))
+        .map(([, init]) => JSON.parse(String(init?.body)));
+
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('Schedule a meeting with Anand Rao on 4 January');
+    await screen.findByRole('button', { name: 'Add to calendar' });
+    expect(handAnswer).not.toHaveBeenCalled();
+    expect(screen.getByText(/Say a change, like “make it 11 am”/)).toBeTruthy();
+    expect(decisions()).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Type a task/ }));
+    typeTask('Make it 11 am');
+    await screen.findByText(/11:00 am/);
+    expect(asked()[1].history.at(-1).text).toContain(
+      'Nothing is saved until you confirm.'
+    );
+    expect(decisions()).toEqual([
+      {
+        actionId: 'a1',
+        type: 'create_event',
+        platform: 'web',
+        decision: 'cancel',
+      },
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add to calendar' }));
+    await screen.findByText('Saved.');
+    expect(decisions()[1]).toEqual({
+      actionId: 'a2',
+      type: 'create_event',
+      platform: 'web',
+      decision: 'confirm',
+    });
+    expect(
+      screen.queryByRole('button', { name: 'Add to calendar' })
+    ).toBeNull();
+    expect(screen.getByText('Open it')).toBeTruthy();
+    expect(saved).toHaveBeenCalledTimes(1);
+    window.removeEventListener('copilot:command-saved', saved);
+  });
+
   it('[CPL-048] warns before a client list is shared and keeps the card while the next task runs', async () => {
     const share = vi.fn(async () => {});
     Object.defineProperty(window.navigator, 'share', {

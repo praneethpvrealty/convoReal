@@ -8371,7 +8371,7 @@
         },
         {
           "id": "CPL-021",
-          "rule": "Helper Live never changes a record itself. An instruction to schedule, create, update or complete, and any question about how to do something, is handed to the existing Helper with its answer already computed. Sharing a listing opens the app's Share screen instead (CPL-034), and goes to the Helper's share card only when the model cannot answer. When that answer is a confirm card, a guide, a tour, a metered command or a mobile coverage notice, Live closes and the Helper opens showing exactly what the chat would have shown, so every write still needs the member's tap and the monthly command meter applies unchanged. A reply the model gives that cannot be read is handed over the same way.",
+          "rule": "Helper Live never changes a record itself. An instruction to schedule, create, update or complete, and any question about how to do something, is handed to the existing Helper with its answer already computed. Sharing a listing opens the app's Share screen instead (CPL-034), and goes to the Helper's share card only when the model cannot answer. One confirm card is shown in the Live card itself (CPL-058). When that answer is several confirm cards, a question of which record, a guide, a tour or a mobile coverage notice, Live closes and the Helper opens showing exactly what the chat would have shown. Either way every write still needs the member's tap and the monthly command meter applies unchanged. A reply the model gives that cannot be read is handed over the same way.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -9349,6 +9349,45 @@
             "src/app/(dashboard)/broadcasts/greetings-content.tsx",
             "mobile/app/(app)/greetings.tsx",
             "mobile/lib/copilot.ts"
+          ]
+        },
+        {
+          "id": "CPL-058",
+          "rule": "A spoken or typed instruction in Helper Live that drafts one calendar event, to-do, new listing, new contact or change to one record is shown as a card on the Live bar, on web and mobile, and Live stays open. The card lists what the Helper understood, says nothing is saved until the member confirms, and its button saves through the Helper's own confirm endpoint (CPL-009), so the stored draft, the member check and the monthly allowance apply unchanged. Saying a correction while an event, to-do or new record waits (\"make it 11 am\", \"no, it is with Mr Reddy\") redrafts the card from everything said so far and cancels the draft it replaces; the oldest corrections are dropped before the request itself when there are very many. Saying \"confirm\" or \"cancel\" never saves or removes anything: the member is told to use the button. A saved card loses its button and offers the record. An app that does not say it can show the card, several cards at once and a question of which record are handed to the Helper panel as before, and a change to one existing record takes no spoken corrections.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/lib/copilot/live/command-card.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/app/api/copilot/live/route.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CPL-058]"
+            },
+            {
+              "file": "mobile/lib/copilot-command-queries.test.ts",
+              "case": "[CPL-058]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/live/command-card.ts",
+            "src/lib/copilot/live/client.ts",
+            "src/app/api/copilot/live/route.ts",
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-live.tsx",
+            "mobile/lib/copilot-live-transport.ts"
           ]
         }
       ]

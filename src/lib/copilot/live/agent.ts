@@ -5,6 +5,8 @@ import {
 import { CHUNKS } from '../chunks';
 import {
   completeScheduleTime,
+  isUpdateCommandType,
+  meterNote,
   needsScheduleTime,
   recognizeCommand,
 } from '../commands';
@@ -59,6 +61,16 @@ import {
   LIVE_NOBODY_TITLE,
   nobodyUnreachedText,
 } from './unreached';
+import {
+  LIVE_COMMAND_DROP,
+  LIVE_COMMAND_NOTE,
+  LIVE_COMMAND_TAP,
+  liveCommandCard,
+  liveCommandAsked,
+  liveCommandProposal,
+  liveCommandRevised,
+  liveCommandSaid,
+} from './command-card';
 import {
   buildInvoiceResult,
   isLiveInvoice,
@@ -130,6 +142,8 @@ export interface LiveAgentInput {
   ) => Promise<LiveListingOffer | null>;
   /** The row the member tapped when the last result asked which one. */
   picked?: LivePicked;
+  /** The app can show a drafted change as a card and confirm it there. */
+  commandCard?: boolean;
   /** The listing or contact whose own screen the member is on. */
   open?: LivePicked;
   /** The result card open when the member asked, re-read by id. */
@@ -417,6 +431,11 @@ export function buildLiveSystemPrompt(input: {
     'NAMES YOU HAVE TO FIND',
     '- When the task names a listing, project or person, look it up with tools. Never ask the member to select it with #, @ or &, and never reply "helper" only because nothing is selected.',
     '- When exactly one record matches and the task is to change it or act on it, reply {"helper": true, "about": ["r1.1"]}. Sharing a listing is "share", above.',
+    '',
+    'A DRAFT WAITING TO BE CONFIRMED',
+    `- When the last Helper card in EARLIER IN THIS CONVERSATION has an "Asked:" line and ends "${LIVE_COMMAND_NOTE}", a calendar event, to-do or new record is waiting on that card. When the member now corrects it or adds to it ("make it 11 am", "schedule on Jan 4th", "no, it is with Mr Reddy", "Lochan is joining too", "add that it is a joint venture discussion"), reply at once, without tools, {"helper": true, "revise": true}. The app redrafts the card from everything they said.`,
+    '- When they only agree or ask to save it ("yes", "confirm", "save it", "go ahead"), in any language, reply {"helper": true, "confirm": true}. Only the button on the card saves. When they only ask to drop it ("cancel that", "never mind"), reply {"helper": true, "cancel": true}.',
+    '- When they ask for something else instead, a new event for another person included, handle that as usual and leave those out.',
     '- When several records could be meant, or none matches the name and you found near matches, reply {"task": "...", "choose": {"from": "r1", "pick"?: [row numbers], "ask": "Which listing did you mean?", "carry": "the whole task as one instruction, naming everything already settled, e.g. Share a Vijaya Bank Layout listing with Chetan Kumar (agent)"}}. The member taps one and the task in "carry" runs again about that row.',
     "- Ask only about what is really unclear. A person's full name that matches one contact, or one contact once the role filter is applied, is settled: do not ask. When both the listing and the person are unclear, ask about the listing first.",
     '- When the member answers your question by saying a name instead of tapping, EARLIER IN THIS CONVERSATION holds the task they are still on: carry on with that task, and keep everything they already settled.',
@@ -439,7 +458,7 @@ export function buildLiveSystemPrompt(input: {
     '{"task": "...", "followUp": {"broadcast": "r1.1", "listing"?: "r2.1", "text"?: "..."}}',
     '{"task": "...", "greeting": {"occasion"?: "new_year", "create"?: true}}',
     '{"task": "...", "choose": {"from": "r1", "pick"?: [1, 2], "ask": "...", "carry"?: "..."}}',
-    '{"helper": true, "about"?: ["s1.1"]}',
+    '{"helper": true, "about"?: ["s1.1"], "revise"?: true, "confirm"?: true, "cancel"?: true}',
     '',
     'RULES FOR final',
     '- groups point at tool results by handle (r1, r2...). Omit "pick" to list them all. Use "pick" only to drop rows that do not answer the question.',
@@ -1633,22 +1652,59 @@ export function buildLiveResult(
   };
 }
 
+const COMMAND_ALLOWANCE_LOW = 5;
+
+/** What the member said for the draft still waiting on the last card. Words
+ *  that got no card since do not hide it. */
+export function pendingCommandSaid(
+  history: LiveAgentInput['history']
+): string | null {
+  const last = history.filter(({ role }) => role === 'assistant').at(-1);
+  if (!last || history.indexOf(last) < 1) return null;
+  return liveCommandSaid(last.text);
+}
+
 async function delegate(
   input: LiveAgentInput,
-  about: Array<{ row: LiveRecord; entity?: string }> = []
+  about: Array<{ row: LiveRecord; entity?: string }> = [],
+  revised?: string
 ): Promise<void> {
   const names = about.map(({ row }) => row.title).join(', ');
-  const subject = names
-    ? {
-        message: `${input.message.replace(/[.\s]+$/, '')} (${names})`,
-        entities: about.flatMap(({ row, entity }) => {
-          const kind = entity ? REFERENCE_KIND[entity] : undefined;
-          return kind ? [{ kind, id: row.id, label: row.title }] : [];
-        }),
-      }
-    : undefined;
+  const message = revised ?? input.message;
+  const subject =
+    names || revised
+      ? {
+          message: names
+            ? `${message.replace(/[.\s]+$/, '')} (${names})`
+            : message,
+          entities: about.flatMap(({ row, entity }) => {
+            const kind = entity ? REFERENCE_KIND[entity] : undefined;
+            return kind ? [{ kind, id: row.id, label: row.title }] : [];
+          }),
+        }
+      : undefined;
   const answer = await input.helper(subject);
-  if (isPlainAnswer(answer)) {
+  const proposal =
+    input.commandCard && !answer.choices?.length
+      ? liveCommandProposal(answer)
+      : null;
+  if (proposal) {
+    const meter = answer.commandMeter;
+    const said =
+      revised ?? completeScheduleTime(input.message, input.history) ?? message;
+    input.emit({
+      type: 'result',
+      result: liveCommandCard(proposal, answer.reply, {
+        ...(meter && meter.remaining <= COMMAND_ALLOWANCE_LOW
+          ? { note: meterNote(meter) }
+          : {}),
+        ...(revised ? { revises: true } : {}),
+        ...(isUpdateCommandType(proposal.type)
+          ? {}
+          : { said: liveCommandAsked(said) }),
+      }),
+    });
+  } else if (isPlainAnswer(answer)) {
     const choice = input.picked
       ? null
       : await chooseInstead(input, answer.reply);
@@ -1760,6 +1816,10 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
           ''
       ));
   const correctsInvoice = carriesInvoice && command === 'update';
+  const pending =
+    chosen || followUp || broadcast || share || invoice
+      ? null
+      : pendingCommandSaid(input.history);
   const kind = REFERENCE_KIND[chosen?.entity ?? ''];
   if (chosen && kind && !broadcast && !share && !followUp && !invoice) {
     const row = chosen.rows[0];
@@ -1782,6 +1842,7 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     !followUp &&
     !invoice &&
     !correctsInvoice &&
+    !pending &&
     (isLiveDelegated(input.message, input.entities) ||
       completeScheduleTime(input.message, input.history) != null)
   ) {
@@ -1874,6 +1935,19 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
       const unread = !parsed && (invoice || handles.length > screenCount);
       if (followUp || unread) {
         break;
+      }
+      if (pending && (parsed?.confirm === true || parsed?.cancel === true)) {
+        input.emit({
+          type: 'error',
+          message:
+            parsed.confirm === true ? LIVE_COMMAND_TAP : LIVE_COMMAND_DROP,
+        });
+        input.emit({ type: 'done' });
+        return;
+      }
+      if (pending && parsed?.revise === true) {
+        await delegate(input, [], liveCommandRevised(pending, input.message));
+        return;
       }
       const about = resolveRefs(handles, parsed?.about, MAX_ABOUT);
       const subject = chosen ?? (share ? opened : null);
