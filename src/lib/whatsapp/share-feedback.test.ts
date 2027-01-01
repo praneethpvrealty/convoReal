@@ -967,7 +967,6 @@ describe('findFeedbackSharePropertyId', () => {
 
 describe('[RDR-005] the fit question waits for the sending hours', () => {
   const ist = (value: string) => new Date(`${value}+05:30`);
-  const OFF = { client_quiet_hours_enabled: false };
   const runAt = (db: unknown, value: string) => {
     vi.setSystemTime(ist(value));
     return processShareFeedbackFollowups(db as never);
@@ -977,7 +976,7 @@ describe('[RDR-005] the fit question waits for the sending hours', () => {
   });
 
   beforeEach(() => {
-    h.quietAccounts = { [ACCOUNT_ID]: OFF };
+    h.quietAccounts = { [ACCOUNT_ID]: {} };
   });
 
   it('asks the next morning, once, about a listing shared late in the evening', async () => {
@@ -1059,7 +1058,7 @@ describe('[RDR-005] the fit question waits for the sending hours', () => {
     ['2026-12-16T07:30:00', '2026-12-16T09:30:00'],
   ])('a share at %s is asked about until %s', (created, expires) => {
     const hold = (at: Date) =>
-      buyerAlertStatus(at, { enabled: false, start: '', end: '' });
+      buyerAlertStatus(at, { enabled: true, start: '21:00', end: '07:30' });
     expect(shareFeedbackExpiresAt(ist(created), hold)).toEqual(ist(expires));
   });
 });

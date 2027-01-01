@@ -21,6 +21,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Contact, Property } from '@/types';
+import { isAgentContact } from '@/lib/inventory/showcase-audience';
 import { buyerAlertHold, runClock } from '@/lib/notifications/quiet-hours';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { collapseToParties, loadContactParties } from '@/lib/contacts/parties';
@@ -297,13 +298,13 @@ async function runAccount(
 
   const holdAt = await buyerAlertHold(accountId);
 
-  for (const [index, buyer] of buyers.entries()) {
+  for (const buyer of buyers) {
     if (summary.sent + summary.consentRequested >= MAX_SENDS_PER_ACCOUNT) break;
     // Nothing is claimed or stamped for a held buyer, so the next run
     // inside the sending hours picks them up.
-    if (holdAt(clock()).isQuiet) {
-      summary.heldQuietHours = buyers.length - index;
-      break;
+    if (!isAgentContact(buyer) && holdAt(clock()).isQuiet) {
+      summary.heldQuietHours++;
+      continue;
     }
 
     const consent =

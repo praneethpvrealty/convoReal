@@ -91,7 +91,7 @@ describe('enqueueRealtimeBuyerAlerts', () => {
 
   it('queues only consented reachable buyers and uses the quiet-hours due time', async () => {
     h.workspace = {};
-    const deliverAt = new Date('2026-09-15T02:30:00.000Z');
+    const deliverAt = new Date('2026-09-15T02:00:00.000Z');
     const shares = chain({ data: [], error: null });
     const deliveries = chain({ data: [{ id: 'delivery-1' }], error: null });
     const from = vi.fn((table: string) =>
@@ -192,8 +192,9 @@ describe('realtimeAlertRetryAt', () => {
 });
 
 describe('[RDR-005] queued buyer alerts are held at delivery', () => {
-  const OFF = { client_quiet_hours_enabled: false };
   type Row = Record<string, unknown>;
+
+  const classification: Record<string, string> = { 'agent-1': 'Agent' };
 
   function queue(...contactIds: string[]) {
     const rows: Row[] = contactIds.map((id) => ({
@@ -251,6 +252,7 @@ describe('[RDR-005] queued buyer alerts are held at delivery', () => {
               data: {
                 id,
                 name: 'Asha',
+                classification: classification[id] ?? 'Buyer',
                 phone: '+919999999999',
                 status: 'active',
                 requirement_active: true,
@@ -274,7 +276,7 @@ describe('[RDR-005] queued buyer alerts are held at delivery', () => {
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    h.workspace = OFF;
+    h.workspace = {};
     h.beforeSend = null;
     h.send.mockReset().mockResolvedValue(true);
   });
@@ -315,6 +317,21 @@ describe('[RDR-005] queued buyer alerts are held at delivery', () => {
     const { db, rows } = queue('contact-1');
     expect((await runAt(db, '2026-09-14T14:30:00.000Z')).deferred).toBe(1);
     expect(rows[0].due_at).toBe('2026-09-15T03:30:00.000Z');
+  });
+
+  it('holds nothing where client quiet hours are switched off', async () => {
+    h.workspace = { client_quiet_hours_enabled: false };
+    const { db } = queue('contact-1');
+    expect((await runAt(db, '2026-09-14T17:00:00.000Z')).delivered).toBe(1);
+  });
+
+  it('does not hold a fellow agent, only the buyers beside them', async () => {
+    const { db, rows } = queue('contact-1', 'agent-1');
+    expect(await runAt(db, '2026-09-14T17:00:00.000Z')).toMatchObject({
+      delivered: 1,
+      deferred: 1,
+    });
+    expect(rows.map((row) => row.status)).toEqual(['pending', 'delivered']);
   });
 
   it('stops when 9 PM passes during a run that started before it', async () => {

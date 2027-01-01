@@ -6,6 +6,7 @@ import {
 } from '@/lib/whatsapp/message-sender';
 import { getMatchingContacts, type MatchingResult } from '@/lib/matching';
 import { attachInquiredListingTypes } from '@/lib/contacts/inquired-intent';
+import { isAgentContact } from '@/lib/inventory/showcase-audience';
 import { buyerAlertHold, runClock } from '@/lib/notifications/quiet-hours';
 import { sendDenNotification } from '@/lib/den/notify';
 import {
@@ -98,14 +99,20 @@ export async function enqueueRealtimeBuyerAlerts(
   const sharedIds = new Set(
     ((shared ?? []) as { contact_id: string }[]).map((row) => row.contact_id)
   );
-  const dueAt = holdAt(now).deliverAt ?? now;
+  const agentIds = new Set(
+    matches
+      .map((match) => match.contact)
+      .filter(isAgentContact)
+      .map((c) => c.id)
+  );
+  const heldUntil = holdAt(now).deliverAt ?? now;
   const rows = contactIds
     .filter((contactId) => !sharedIds.has(contactId))
     .map((contactId) => ({
       account_id: accountId,
       property_id: property.id,
       contact_id: contactId,
-      due_at: dueAt.toISOString(),
+      due_at: (agentIds.has(contactId) ? now : heldUntil).toISOString(),
     }));
   if (rows.length === 0) return 0;
 
@@ -303,7 +310,7 @@ export async function deliverRealtimeBuyerAlerts(
     });
     holdAt ??= await buyerAlertHold(accountId);
     const { deliverAt } = holdAt(clock());
-    if (deliverAt) {
+    if (deliverAt && !isAgentContact(buyer)) {
       await updateDelivery(db, row, {
         status: 'pending',
         claimed_at: null,

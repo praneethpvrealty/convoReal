@@ -14,12 +14,13 @@ export interface QuietPeriodStatus {
 }
 
 export const DEFAULT_QUIET_PERIODS: Record<QuietAudience, QuietPeriod> = {
-  client: { enabled: true, start: '21:00', end: '08:00' },
+  client: { enabled: true, start: '21:00', end: '07:30' },
   agent: { enabled: true, start: '22:00', end: '07:00' },
 };
 
-/** Draft owner policy for alerts and notifications we start to buyers:
- *  first at 7:30 AM, none from 9:00 PM. Replies to a buyer who wrote to
+/** Owner policy for alerts and notifications we start to buyers: first at
+ *  7:30 AM, none from 9:00 PM, unless the workspace has switched client
+ *  quiet hours off. Replies to a buyer who wrote to
  *  us are not alerts and never consult it. Like every period here it is
  *  read on the Indian clock: no workspace or contact stores a zone. */
 export const BUYER_ALERT_HOLD: QuietPeriod = {
@@ -71,11 +72,13 @@ export function quietPeriodStatus(
 }
 
 /** Held while either the buyer alert hold or the workspace's own client
- *  quiet hours run, so a stricter workspace setting always wins. */
+ *  quiet hours run, so a stricter workspace setting wins. A workspace that
+ *  switched client quiet hours off holds nothing. */
 export function buyerAlertStatus(
   now: Date,
   workspace: QuietPeriod
 ): QuietPeriodStatus {
+  if (!workspace.enabled) return { isQuiet: false, deliverAt: null };
   let deliverAt: Date | null = null;
   for (let pass = 0; pass < 4; pass++) {
     const at: Date = deliverAt ?? now;

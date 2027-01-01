@@ -60,8 +60,6 @@ vi.mock('@/lib/whatsapp/share-property-send', () => ({
 
 import { sendBuyerMatchDigests } from './digest-sender';
 
-const OFF = { client_quiet_hours_enabled: false };
-
 function fakeDb(contacts: Record<string, unknown>[]) {
   const claims = new Set<string>();
   const stamped: unknown[] = [];
@@ -108,7 +106,7 @@ const buyer = (id: string, classification = 'Buyer', consent = 'granted') => ({
 describe('[RDR-005] the buyer digest keeps to the sending hours', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    h.workspace = OFF;
+    h.workspace = {};
     h.notify.mockReset().mockResolvedValue(true);
     h.ask.mockReset().mockResolvedValue({ success: true });
   });
@@ -152,14 +150,26 @@ describe('[RDR-005] the buyer digest keeps to the sending hours', () => {
     expect(h.notify).toHaveBeenCalledTimes(1);
   });
 
-  it('holds everyone on the digest alike, whatever they are filed as', async () => {
+  it('holds buyers but not a fellow agent on the same digest', async () => {
     const { db } = fakeDb([
       buyer('b-1'),
-      buyer('b-2', 'Owner & Buyer'),
-      buyer('b-3', 'Agent'),
+      buyer('b-2', 'Agent'),
+      buyer('b-3', 'Owner & Buyer'),
     ]);
-    expect((await runAt(db, '2026-12-15T22:00:00')).heldQuietHours).toBe(3);
-    expect((await runAt(db, '2026-12-16T11:15:00')).sent).toBe(3);
+    expect(await runAt(db, '2026-12-15T22:00:00')).toMatchObject({
+      heldQuietHours: 2,
+      sent: 1,
+    });
+    expect(await runAt(db, '2026-12-16T11:15:00')).toMatchObject({
+      heldQuietHours: 0,
+      sent: 3,
+    });
+  });
+
+  it('holds nothing where client quiet hours are switched off', async () => {
+    h.workspace = { client_quiet_hours_enabled: false };
+    const { db } = fakeDb([buyer('b-1')]);
+    expect((await runAt(db, '2026-12-15T22:00:00')).sent).toBe(1);
   });
 
   it('stops part-way when 9 PM passes and leaves the rest unclaimed', async () => {
@@ -176,7 +186,10 @@ describe('[RDR-005] the buyer digest keeps to the sending hours', () => {
   });
 
   it('keeps a stricter workspace setting', async () => {
-    h.workspace = {};
+    h.workspace = {
+      client_quiet_hours_start: '21:00',
+      client_quiet_hours_end: '08:00',
+    };
     const { db } = fakeDb([buyer('b-1')]);
     expect((await runAt(db, '2026-12-16T07:45:00')).heldQuietHours).toBe(1);
     expect((await runAt(db, '2026-12-16T08:00:00')).sent).toBe(1);

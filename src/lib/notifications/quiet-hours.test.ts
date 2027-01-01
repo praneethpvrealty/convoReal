@@ -7,14 +7,14 @@ import {
 } from '@/lib/notifications/quiet-hours';
 
 describe('quietPeriodStatus', () => {
-  it('holds client reminders overnight and releases them at 8 AM IST', () => {
+  it('holds client reminders overnight and releases them at 7:30 AM IST', () => {
     const result = quietPeriodStatus(
       new Date('2026-08-18T17:00:00.000Z'),
       DEFAULT_QUIET_PERIODS.client
     );
 
     expect(result.isQuiet).toBe(true);
-    expect(result.deliverAt?.toISOString()).toBe('2026-08-19T02:30:00.000Z');
+    expect(result.deliverAt?.toISOString()).toBe('2026-08-19T02:00:00.000Z');
   });
 
   it('holds agent reminders before 7 AM IST', () => {
@@ -55,7 +55,7 @@ describe('quietPeriodStatus', () => {
 });
 
 describe('[RDR-005] the buyer alert hold', () => {
-  const OFF = { enabled: false, start: '21:00', end: '08:00' };
+  const STOCK = DEFAULT_QUIET_PERIODS.client;
   const at = (ist: string) => new Date(`${ist}+05:30`);
 
   it.each([
@@ -68,14 +68,14 @@ describe('[RDR-005] the buyer alert hold', () => {
     ['2027-01-01T12:00:00.000', null],
   ])('at %s IST next sends at %s', (now, deliverAt) => {
     const expected = deliverAt ? at(deliverAt) : null;
-    expect(buyerAlertStatus(at(now), OFF)).toEqual({
+    expect(buyerAlertStatus(at(now), STOCK)).toEqual({
       isQuiet: expected !== null,
       deliverAt: expected,
     });
   });
 
   it('never relaxes a stricter workspace setting', () => {
-    const stock = DEFAULT_QUIET_PERIODS.client;
+    const stock = { enabled: true, start: '21:00', end: '08:00' };
     expect(
       buyerAlertStatus(at('2027-01-01T07:30:00'), stock).deliverAt
     ).toEqual(at('2027-01-01T08:00:00'));
@@ -95,6 +95,14 @@ describe('[RDR-005] the buyer alert hold', () => {
     ).toEqual(at('2027-01-01T07:30:00'));
   });
 
+  it('holds nothing once the workspace switches client quiet hours off', () => {
+    const off = { enabled: false, start: '21:00', end: '07:30' };
+    expect(buyerAlertStatus(at('2026-12-31T23:00:00'), off)).toEqual({
+      isQuiet: false,
+      deliverAt: null,
+    });
+  });
+
   it('stays held, without looping, when the two together never open', () => {
     const allDay = { enabled: true, start: '07:30', end: '21:00' };
     expect(buyerAlertStatus(at('2027-01-01T12:00:00'), allDay).isQuiet).toBe(
@@ -109,7 +117,7 @@ describe('[RDR-005] the buyer alert hold', () => {
       '2027-01-01T06:00:00+04:00',
     ];
     for (const instant of instants) {
-      expect(buyerAlertStatus(new Date(instant), OFF).isQuiet).toBe(false);
+      expect(buyerAlertStatus(new Date(instant), STOCK).isQuiet).toBe(false);
     }
   });
 

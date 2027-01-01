@@ -106,7 +106,7 @@ function fakeAdmin() {
             };
           }
           if (table === 'accounts') {
-            return { data: { client_quiet_hours_enabled: false }, error: null };
+            return { data: {}, error: null };
           }
           if (table === 'profiles') {
             return { data: { user_id: 'owner-1' }, error: null };
