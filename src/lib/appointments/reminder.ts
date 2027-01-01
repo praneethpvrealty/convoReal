@@ -23,6 +23,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   DEFAULT_QUIET_PERIODS,
   quietPeriodStatus,
+  runClock,
 } from '@/lib/notifications/quiet-hours';
 
 // ============================================================
@@ -1069,9 +1070,10 @@ export async function checkAndSendAppointmentReminders(
     }
   }
 
+  const clock = runClock(now);
   for (const appt of rows) {
     const defaults = DEFAULT_QUIET_PERIODS.client;
-    const quiet = quietPeriodStatus(now, {
+    const quiet = quietPeriodStatus(clock(), {
       enabled: appt.account?.client_quiet_hours_enabled ?? defaults.enabled,
       start: appt.account?.client_quiet_hours_start ?? defaults.start,
       end: appt.account?.client_quiet_hours_end ?? defaults.end,

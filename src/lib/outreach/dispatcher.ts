@@ -18,6 +18,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { buyerAlertHold, runClock } from '@/lib/notifications/quiet-hours';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { lookupConversation } from '@/lib/conversations/resolve';
 import { withContactConversationLease } from '@/lib/conversations/outbound-lease';
@@ -737,10 +738,20 @@ export async function sweepDueOutreachFollowups(
     .order('scheduled_for', { ascending: true })
     .limit(100);
 
+  const clock = runClock(now);
   const owners = new Map<string, string | null>();
   for (const row of rows ?? []) {
     summary.due += 1;
     const accountId = row.account_id as string;
+    // A check-in is ours to start, so it waits unclaimed for the sending
+    // hours. The other actions answer a call the lead has just had.
+    if (
+      row.action === 'checkin' &&
+      (await buyerAlertHold(accountId))(clock()).isQuiet
+    ) {
+      summary.deferred += 1;
+      continue;
+    }
     if (!owners.has(accountId)) {
       owners.set(accountId, await accountOwnerUserId(admin, accountId));
     }

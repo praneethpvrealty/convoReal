@@ -6,7 +6,7 @@ import {
   isSessionOpenResult,
   sendDenNotificationResult,
 } from '@/lib/den/notify';
-import { resolveQuietPeriod } from '@/lib/notifications/quiet-hours';
+import { buyerAlertHold } from '@/lib/notifications/quiet-hours';
 import { accountBrandName } from '@/lib/showcase/account-showcase-url';
 import {
   DEAL_STATUS_NOTICE_TEMPLATE_NAMES,
@@ -25,8 +25,9 @@ vi.mock('@/lib/den/notify', () => ({
   isSessionOpenResult: vi.fn(),
   sendDenNotificationResult: vi.fn(),
 }));
-vi.mock('@/lib/notifications/quiet-hours', () => ({
-  resolveQuietPeriod: vi.fn(),
+vi.mock('@/lib/notifications/quiet-hours', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/notifications/quiet-hours')>()),
+  buyerAlertHold: vi.fn(),
 }));
 vi.mock('@/lib/showcase/account-showcase-url', () => ({
   accountBrandName: vi.fn(),
@@ -158,10 +159,10 @@ beforeEach(() => {
     open: false,
     error: null,
   });
-  vi.mocked(resolveQuietPeriod).mockResolvedValue({
+  vi.mocked(buyerAlertHold).mockResolvedValue(() => ({
     isQuiet: false,
     deliverAt: null,
-  } as never);
+  }));
   vi.mocked(accountBrandName).mockResolvedValue('Aryavarta Ventures');
 });
 
@@ -568,10 +569,10 @@ describe('[DSN-003] who is never messaged, and when a row waits', () => {
   });
 
   it('holds a row through client quiet hours without spending an attempt', async () => {
-    vi.mocked(resolveQuietPeriod).mockResolvedValue({
+    vi.mocked(buyerAlertHold).mockResolvedValue(() => ({
       isQuiet: true,
       deliverAt: new Date('2026-10-15T03:30:00.000Z'),
-    } as never);
+    }));
     const { db, calls } = fakeDb({
       deal_status_notifications: [
         { data: [buyerRow], error: null },

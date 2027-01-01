@@ -18,6 +18,16 @@ export const DEFAULT_QUIET_PERIODS: Record<QuietAudience, QuietPeriod> = {
   agent: { enabled: true, start: '22:00', end: '07:00' },
 };
 
+/** Draft owner policy for alerts and notifications we start to buyers:
+ *  first at 7:30 AM, none from 9:00 PM. Replies to a buyer who wrote to
+ *  us are not alerts and never consult it. Like every period here it is
+ *  read on the Indian clock: no workspace or contact stores a zone. */
+export const BUYER_ALERT_HOLD: QuietPeriod = {
+  enabled: true,
+  start: '21:00',
+  end: '07:30',
+};
+
 const IST_OFFSET_MINUTES = 330;
 
 function minutesOfDay(value: string): number {
@@ -60,6 +70,24 @@ export function quietPeriodStatus(
   return { isQuiet: true, deliverAt };
 }
 
+/** Held while either the buyer alert hold or the workspace's own client
+ *  quiet hours run, so a stricter workspace setting always wins. */
+export function buyerAlertStatus(
+  now: Date,
+  workspace: QuietPeriod
+): QuietPeriodStatus {
+  let deliverAt: Date | null = null;
+  for (let pass = 0; pass < 4; pass++) {
+    const at: Date = deliverAt ?? now;
+    const next: Date | null =
+      quietPeriodStatus(at, BUYER_ALERT_HOLD).deliverAt ??
+      quietPeriodStatus(at, workspace).deliverAt;
+    if (!next) break;
+    deliverAt = next;
+  }
+  return { isQuiet: deliverAt !== null, deliverAt };
+}
+
 export interface AccountQuietHoursRow {
   client_quiet_hours_enabled?: boolean | null;
   client_quiet_hours_start?: string | null;
@@ -90,13 +118,10 @@ export function quietPeriodFromAccount(
       };
 }
 
-export async function resolveQuietPeriod(
+async function loadQuietPeriod(
   accountId: string,
-  audience: QuietAudience,
-  now: Date = new Date()
-): Promise<QuietPeriodStatus> {
-  const defaults = DEFAULT_QUIET_PERIODS[audience];
-
+  audience: QuietAudience
+): Promise<QuietPeriod> {
   try {
     const { data, error } = await supabaseAdmin()
       .from('accounts')
@@ -105,12 +130,35 @@ export async function resolveQuietPeriod(
       .maybeSingle();
     if (error) throw error;
 
-    return quietPeriodStatus(now, quietPeriodFromAccount(data, audience));
+    return quietPeriodFromAccount(data, audience);
   } catch (error) {
     console.error(
       '[quiet-hours] settings lookup failed, using defaults:',
       error
     );
-    return quietPeriodStatus(now, defaults);
+    return DEFAULT_QUIET_PERIODS[audience];
   }
+}
+
+export async function resolveQuietPeriod(
+  accountId: string,
+  audience: QuietAudience,
+  now: Date = new Date()
+): Promise<QuietPeriodStatus> {
+  return quietPeriodStatus(now, await loadQuietPeriod(accountId, audience));
+}
+
+/** Loads a workspace's setting once and answers for any instant, so a long
+ *  run can ask again right before each send. */
+export async function buyerAlertHold(
+  accountId: string
+): Promise<(at: Date) => QuietPeriodStatus> {
+  const workspace = await loadQuietPeriod(accountId, 'client');
+  return (at) => buyerAlertStatus(at, workspace);
+}
+
+/** The time now for a run that was started at `startedAt`. */
+export function runClock(startedAt: Date): () => Date {
+  const began = Date.now();
+  return () => new Date(startedAt.getTime() + Date.now() - began);
 }

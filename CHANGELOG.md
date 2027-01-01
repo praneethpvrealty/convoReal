@@ -17,6 +17,15 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 1 January 2027
+
+- **Buyer alerts keep to 7:30 AM – 9 PM (IST).** New-listing alerts, the daily
+  match digest, the "did it match" question, showcase check-ins, deal status
+  notices and scheduled post-call check-ins wait for those hours instead of going
+  out at night, and go once. A stricter client quiet period in Settings →
+  Notifications still applies. Replies to someone who messages you are not
+  affected, and neither are your own notifications.
+
 #### 31 December 2026
 
 - **The message box in a mobile chat uses the full width.** The box shared one row

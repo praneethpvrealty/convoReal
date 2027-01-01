@@ -6,7 +6,7 @@ import {
 } from '@/lib/whatsapp/message-sender';
 import { getMatchingContacts, type MatchingResult } from '@/lib/matching';
 import { attachInquiredListingTypes } from '@/lib/contacts/inquired-intent';
-import { resolveQuietPeriod } from '@/lib/notifications/quiet-hours';
+import { buyerAlertHold, runClock } from '@/lib/notifications/quiet-hours';
 import { sendDenNotification } from '@/lib/den/notify';
 import {
   PROPERTY_SHARE_TEMPLATE_NAMES,
@@ -86,19 +86,19 @@ export async function enqueueRealtimeBuyerAlerts(
   ].slice(0, MAX_ALERTS_PER_PROPERTY);
   if (contactIds.length === 0) return 0;
 
-  const [{ data: shared }, quiet] = await Promise.all([
+  const [{ data: shared }, holdAt] = await Promise.all([
     db
       .from('property_shares')
       .select('contact_id')
       .eq('account_id', accountId)
       .eq('property_id', property.id)
       .in('contact_id', contactIds),
-    resolveQuietPeriod(accountId, 'client', now),
+    buyerAlertHold(accountId),
   ]);
   const sharedIds = new Set(
     ((shared ?? []) as { contact_id: string }[]).map((row) => row.contact_id)
   );
-  const dueAt = quiet.isQuiet && quiet.deliverAt ? quiet.deliverAt : now;
+  const dueAt = holdAt(now).deliverAt ?? now;
   const rows = contactIds
     .filter((contactId) => !sharedIds.has(contactId))
     .map((contactId) => ({
@@ -190,6 +190,8 @@ export async function deliverRealtimeBuyerAlerts(
   }
   summary.queued = rows?.length ?? 0;
 
+  const clock = runClock(now);
+  let holdAt: Awaited<ReturnType<typeof buyerAlertHold>> | undefined;
   let brandName: string | null | undefined;
   let brandImage: string | null | undefined;
 
@@ -264,18 +266,6 @@ export async function deliverRealtimeBuyerAlerts(
       continue;
     }
 
-    const quiet = await resolveQuietPeriod(accountId, 'client', now);
-    if (quiet.isQuiet && quiet.deliverAt) {
-      await updateDelivery(db, row, {
-        status: 'pending',
-        claimed_at: null,
-        due_at: quiet.deliverAt.toISOString(),
-        last_error: null,
-      });
-      summary.deferred++;
-      continue;
-    }
-
     if (brandName === undefined || brandImage === undefined) {
       [brandName, brandImage] = await Promise.all([
         accountBrandName(db, accountId),
@@ -311,6 +301,19 @@ export async function deliverRealtimeBuyerAlerts(
       portalUrl,
       senderLabel: messageSenderLabel(sender, 'en'),
     });
+    holdAt ??= await buyerAlertHold(accountId);
+    const { deliverAt } = holdAt(clock());
+    if (deliverAt) {
+      await updateDelivery(db, row, {
+        status: 'pending',
+        claimed_at: null,
+        due_at: deliverAt.toISOString(),
+        last_error: null,
+      });
+      summary.deferred++;
+      continue;
+    }
+
     const delivered = await sendDenNotification(db, {
       accountId,
       contactId: buyer.id,

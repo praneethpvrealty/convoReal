@@ -21,6 +21,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Contact, Property } from '@/types';
+import { buyerAlertHold, runClock } from '@/lib/notifications/quiet-hours';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { collapseToParties, loadContactParties } from '@/lib/contacts/parties';
 // The session-first / template-fallback ladder is persona-neutral —
@@ -107,6 +108,7 @@ export interface AccountDigestSummary {
   skippedAwaitingConsent: number;
   skippedAlreadySent: number;
   skippedNoChannel: number;
+  heldQuietHours: number;
   failed: number;
 }
 
@@ -217,7 +219,7 @@ async function bulkSessionOpen(
 async function runAccount(
   db: SupabaseClient,
   accountId: string,
-  now: Date
+  clock: () => Date
 ): Promise<AccountDigestSummary> {
   const summary: AccountDigestSummary = {
     accountId,
@@ -229,6 +231,7 @@ async function runAccount(
     skippedAwaitingConsent: 0,
     skippedAlreadySent: 0,
     skippedNoChannel: 0,
+    heldQuietHours: 0,
     failed: 0,
   };
 
@@ -271,6 +274,7 @@ async function runAccount(
     .limit(POOL_PER_ACCOUNT);
   const pool = (poolRows || []) as Property[];
 
+  const now = clock();
   const digestDate = istDateString(now);
   const { data: accountRow } = await db
     .from('accounts')
@@ -291,8 +295,16 @@ async function runAccount(
     bulkSessionOpen(db, accountId, consideredIds),
   ]);
 
-  for (const buyer of buyers) {
+  const holdAt = await buyerAlertHold(accountId);
+
+  for (const [index, buyer] of buyers.entries()) {
     if (summary.sent + summary.consentRequested >= MAX_SENDS_PER_ACCOUNT) break;
+    // Nothing is claimed or stamped for a held buyer, so the next run
+    // inside the sending hours picks them up.
+    if (holdAt(clock()).isQuiet) {
+      summary.heldQuietHours = buyers.length - index;
+      break;
+    }
 
     const consent =
       (buyer.buyer_alerts_consent as string | undefined) ?? 'pending';
@@ -463,7 +475,7 @@ export async function sendBuyerMatchDigests(options?: {
   accountId?: string;
 }): Promise<{ accounts: AccountDigestSummary[] }> {
   const db = options?.db || supabaseAdmin();
-  const now = options?.now || new Date();
+  const clock = runClock(options?.now || new Date());
 
   let accountIds: string[];
   if (options?.accountId) {
@@ -481,7 +493,7 @@ export async function sendBuyerMatchDigests(options?: {
   const accounts: AccountDigestSummary[] = [];
   for (const accountId of accountIds) {
     try {
-      accounts.push(await runAccount(db, accountId, now));
+      accounts.push(await runAccount(db, accountId, clock));
     } catch (err) {
       console.error('[buyer-match-digest] account failed:', accountId, err);
     }
