@@ -100,6 +100,17 @@ describe('/api/copilot/live', () => {
     ]);
   });
 
+  it('[CPL-059] drafts a note card only for an app that says it can show one', async () => {
+    await (await ask()).text();
+    await (await ask({ cards: ['command', 'note'] })).text();
+    await (await ask({ cards: 'note' })).text();
+    expect(state.turn.mock.calls.map(([input]) => input.noteCard)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
   it('[CPL-058] passes on the waiting draft only when it is an id', async () => {
     const id = '33333333-3333-4333-8333-333333333333';
     await (await ask({ draft: id })).text();

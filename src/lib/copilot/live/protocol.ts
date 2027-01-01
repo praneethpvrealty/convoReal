@@ -97,6 +97,14 @@ export interface LiveCommand {
   said?: string;
 }
 
+/** A note drafted for one contact. It is written only when the member taps
+ *  the button; the id makes a second tap save nothing more. */
+export interface LiveNote {
+  id: string;
+  contactId: string;
+  text: string;
+}
+
 /** The record the member tapped when a result asked which one they meant. */
 export interface LivePicked {
   entity: string;
@@ -116,6 +124,7 @@ export interface LiveResult {
   share?: LiveShare;
   invoice?: LiveInvoice;
   command?: LiveCommand;
+  note?: LiveNote;
   /** An instruction that still needs a detail. The next words are joined to
    *  it, so the member does not say it all again. */
   pending?: string;
@@ -200,6 +209,7 @@ export function liveNextHint(result: LiveResult): string {
   if (result.invoice) return 'Ask for a change, like “add 18% GST”.';
   if (result.command) return 'Say a change, like “make it 11 am”, or confirm.';
   if (result.pending) return 'Say what is missing. It joins what you asked.';
+  if (result.note) return 'Say a change to the note, or save it.';
   if (result.pick) return 'Name the one you mean, or tap it.';
   return 'Ask a follow-up or start the next task.';
 }
