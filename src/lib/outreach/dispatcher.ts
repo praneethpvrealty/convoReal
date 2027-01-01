@@ -18,6 +18,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { buyerAlertHold, runClock } from '@/lib/notifications/quiet-hours';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { lookupConversation } from '@/lib/conversations/resolve';
 import { withContactConversationLease } from '@/lib/conversations/outbound-lease';
@@ -737,10 +738,30 @@ export async function sweepDueOutreachFollowups(
     .order('scheduled_for', { ascending: true })
     .limit(100);
 
+  const clock = runClock(now);
+  const holds = new Map<string, Awaited<ReturnType<typeof buyerAlertHold>>>();
   const owners = new Map<string, string | null>();
   for (const row of rows ?? []) {
     summary.due += 1;
     const accountId = row.account_id as string;
+    // A check-in is ours to start, so it is moved to the next sending hour,
+    // out of the way of the other actions, which answer a call the lead has
+    // just had. Matching the old time leaves a row another run claimed alone.
+    if (row.action === 'checkin') {
+      const holdAt = holds.get(accountId) ?? (await buyerAlertHold(accountId));
+      holds.set(accountId, holdAt);
+      const { deliverAt } = holdAt(clock());
+      if (deliverAt) {
+        await admin
+          .from('outreach_followups')
+          .update({ scheduled_for: deliverAt.toISOString() })
+          .eq('id', row.id)
+          .eq('status', 'pending')
+          .eq('scheduled_for', row.scheduled_for);
+        summary.deferred += 1;
+        continue;
+      }
+    }
     if (!owners.has(accountId)) {
       owners.set(accountId, await accountOwnerUserId(admin, accountId));
     }

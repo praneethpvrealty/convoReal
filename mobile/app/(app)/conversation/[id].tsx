@@ -1925,7 +1925,7 @@ function Composer({
       {/* Floating glass composer — real blur (content scrolls behind). */}
       <View
         style={[
-          styles.composer,
+          styles.composerStack,
           {
             backgroundColor: blurredSurfaceColor(colors.tabBar),
             borderTopColor: colors.glassBorder,
@@ -1941,71 +1941,6 @@ function Composer({
           blurMethod="none"
           style={StyleSheet.absoluteFill}
         />
-        <Pressable
-          style={[styles.templateButton, { backgroundColor: colors.surface }]}
-          onPress={() => {
-            haptic.tap();
-            setAttachOpen(true);
-          }}
-          disabled={sessionExpired || attaching !== null}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Attach a photo, video or document"
-          accessibilityState={{
-            disabled: sessionExpired || attaching !== null,
-          }}
-        >
-          <Ionicons name="attach-outline" size={20} color={colors.primary} />
-        </Pressable>
-        {/* Groups accept approved templates, but sending one needs a
-            group-aware template path that does not exist yet — and the
-            1:1 route would fail on the missing contact. Hidden rather
-            than offered and broken. */}
-        {groupId ? null : (
-          <Pressable
-            style={[styles.templateButton, { backgroundColor: colors.surface }]}
-            onPress={() => setTemplatesOpen(true)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Send a template message"
-          >
-            <Ionicons name="albums-outline" size={19} color={colors.primary} />
-          </Pressable>
-        )}
-        <Pressable
-          style={[styles.templateButton, { backgroundColor: colors.surface }]}
-          onPress={() => {
-            haptic.tap();
-            setPropertiesOpen(true);
-          }}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Share properties into this chat"
-        >
-          <Ionicons name="home-outline" size={19} color={colors.primary} />
-        </Pressable>
-        <Pressable
-          style={[
-            styles.templateButton,
-            { backgroundColor: colors.surface, opacity: suggesting ? 0.6 : 1 },
-          ]}
-          onPress={loadSuggestions}
-          disabled={suggesting}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Suggest replies"
-          accessibilityState={{ disabled: suggesting }}
-        >
-          {suggesting ? (
-            <ActivityIndicator size="small" color={colors.primary} />
-          ) : (
-            <Ionicons
-              name="sparkles-outline"
-              size={18}
-              color={colors.primary}
-            />
-          )}
-        </Pressable>
         <ClearableTextInput
           style={[
             styles.input,
@@ -2026,39 +1961,116 @@ function Composer({
           editable={!sessionExpired}
           multiline
         />
-        {/* Mic until there is something to send, as WhatsApp does — the
-            two actions share the spot because they are the same intent:
-            get this to the contact. */}
-        <Pressable
-          style={[
-            styles.sendButton,
-            {
-              backgroundColor: colors.primary,
-              opacity:
-                sessionExpired || sending || attaching !== null ? 0.5 : 1,
-            },
-          ]}
-          onPress={draft.trim() ? send : startRecording}
-          disabled={sessionExpired || sending || attaching !== null}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={
-            draft.trim() ? 'Send message' : 'Record a voice note'
-          }
-          accessibilityState={{
-            disabled: sessionExpired || sending || attaching !== null,
-          }}
-        >
-          {sending || attaching !== null ? (
-            <ActivityIndicator size="small" color={colors.onPrimary} />
-          ) : (
-            <Ionicons
-              name={draft.trim() ? 'send' : 'mic'}
-              size={18}
-              color={colors.onPrimary}
-            />
+        <View style={styles.composerTools}>
+          <Pressable
+            style={[styles.templateButton, { backgroundColor: colors.surface }]}
+            onPress={() => {
+              haptic.tap();
+              setAttachOpen(true);
+            }}
+            disabled={sessionExpired || attaching !== null}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Attach a photo, video or document"
+            accessibilityState={{
+              disabled: sessionExpired || attaching !== null,
+            }}
+          >
+            <Ionicons name="attach-outline" size={20} color={colors.primary} />
+          </Pressable>
+          {/* Groups accept approved templates, but sending one needs a
+              group-aware template path that does not exist yet — and the
+              1:1 route would fail on the missing contact. Hidden rather
+              than offered and broken. */}
+          {groupId ? null : (
+            <Pressable
+              style={[
+                styles.templateButton,
+                { backgroundColor: colors.surface },
+              ]}
+              onPress={() => setTemplatesOpen(true)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Send a template message"
+            >
+              <Ionicons
+                name="albums-outline"
+                size={19}
+                color={colors.primary}
+              />
+            </Pressable>
           )}
-        </Pressable>
+          <Pressable
+            style={[styles.templateButton, { backgroundColor: colors.surface }]}
+            onPress={() => {
+              haptic.tap();
+              setPropertiesOpen(true);
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Share properties into this chat"
+          >
+            <Ionicons name="home-outline" size={19} color={colors.primary} />
+          </Pressable>
+          <Pressable
+            style={[
+              styles.templateButton,
+              {
+                backgroundColor: colors.surface,
+                opacity: suggesting ? 0.6 : 1,
+              },
+            ]}
+            onPress={loadSuggestions}
+            disabled={suggesting}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Suggest replies"
+            accessibilityState={{ disabled: suggesting }}
+          >
+            {suggesting ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Ionicons
+                name="sparkles-outline"
+                size={18}
+                color={colors.primary}
+              />
+            )}
+          </Pressable>
+          {/* Mic until there is something to send, as WhatsApp does — the
+              two actions share the spot because they are the same intent:
+              get this to the contact. */}
+          <Pressable
+            style={[
+              styles.sendButton,
+              {
+                backgroundColor: colors.primary,
+                opacity:
+                  sessionExpired || sending || attaching !== null ? 0.5 : 1,
+              },
+            ]}
+            onPress={draft.trim() ? send : startRecording}
+            disabled={sessionExpired || sending || attaching !== null}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={
+              draft.trim() ? 'Send message' : 'Record a voice note'
+            }
+            accessibilityState={{
+              disabled: sessionExpired || sending || attaching !== null,
+            }}
+          >
+            {sending || attaching !== null ? (
+              <ActivityIndicator size="small" color={colors.onPrimary} />
+            ) : (
+              <Ionicons
+                name={draft.trim() ? 'send' : 'mic'}
+                size={18}
+                color={colors.onPrimary}
+              />
+            )}
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -2213,8 +2225,17 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  composerStack: {
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  composerTools: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
   input: {
-    flex: 1,
     maxHeight: 110,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.xl,
@@ -2223,6 +2244,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   sendButton: {
+    marginLeft: 'auto',
     width: 42,
     height: 42,
     borderRadius: 21,

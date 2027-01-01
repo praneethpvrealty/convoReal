@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { resolveQuietPeriod } from '@/lib/notifications/quiet-hours';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { burnCredits } from '@/lib/credits/burn';
 import { newBurnKey, refundBurn } from '@/lib/credits/refund-burn';
@@ -196,7 +197,15 @@ async function claimGate(
   }
   try {
     const standing = await claimStands(admin, job);
-    if (standing === 'stands') return 'send';
+    if (standing === 'stands') {
+      if (!(await resolveQuietPeriod(job.accountId, 'client')).isQuiet) {
+        return 'send';
+      }
+      console.log(
+        `[reminder-audio] Handing the ${job.reminderType} reminder for appt ${job.appointmentId} back to the cron: client quiet hours began`
+      );
+      return retainUntilPersisted(admin, job, job.attempts ?? 0, false);
+    }
     if (standing === 'held') {
       console.log(
         `[reminder-audio] Handing the ${job.reminderType} reminder for appt ${job.appointmentId} back to the cron: the client asked to reschedule`

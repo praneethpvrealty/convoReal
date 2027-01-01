@@ -33,7 +33,13 @@ import {
   buildMaskedPropertySnapshot,
   type MaskedPropertySnapshot,
 } from './masking';
-import { sendDenNotification } from './notify';
+import {
+  sendDenNotificationResult,
+  type DenNotificationResult,
+} from './notify';
+import { holdBuyerAlert } from '@/lib/buyer/held-alerts';
+import { isAgentContact } from '@/lib/inventory/showcase-audience';
+import { buyerAlertHold } from '@/lib/notifications/quiet-hours';
 import { contactHandle } from '@/lib/contacts/reachability';
 
 const MIN_SCORE = 60;
@@ -70,6 +76,7 @@ export interface SweepSummary {
   eventsCreated: number;
   eventsRefreshed: number;
   notified: number;
+  held: number;
 }
 
 export async function runDealModeSweep(
@@ -81,6 +88,7 @@ export async function runDealModeSweep(
     eventsCreated: 0,
     eventsRefreshed: 0,
     notified: 0,
+    held: 0,
   };
 
   let poolQuery = db
@@ -181,9 +189,31 @@ export async function runDealModeSweep(
         property.deal_mode === 'aggressive' &&
         notifyBudget > 0
       ) {
+        const holdAt = await buyerAlertHold(buyerAccountId);
         for (const result of results) {
           if (notifyBudget <= 0) break;
-          const sent = await notifyBuyer(
+          if (!result.contact.phone) continue;
+          const { deliverAt } = holdAt(new Date());
+          if (deliverAt && !isAgentContact(result.contact)) {
+            const held = await holdBuyerAlert(
+              db,
+              {
+                accountId: buyerAccountId,
+                contactId: result.contact.id,
+                kind: 'deal_mode',
+                subjectId: property.id,
+                variant: 'match',
+                payload: { score: result.score, snapshot },
+              },
+              deliverAt
+            );
+            if (held) {
+              summary.held++;
+              notifyBudget--;
+            }
+            continue;
+          }
+          const { sent } = await sendDealModeAlert(
             db,
             buyerAccountId,
             result.contact,
@@ -270,18 +300,17 @@ function buildAlertText(
   );
 }
 
-async function notifyBuyer(
+export async function sendDealModeAlert(
   db: SupabaseClient,
   accountId: string,
-  contact: Contact,
+  contact: Pick<Contact, 'id' | 'name'>,
   score: number,
   snapshot: MaskedPropertySnapshot
-): Promise<boolean> {
-  if (!contact.phone) return false;
+): Promise<DenNotificationResult> {
   const what = snapshot.bedrooms
     ? `${snapshot.bedrooms} BHK ${snapshot.type}`
     : snapshot.type;
-  return sendDenNotification(db, {
+  return sendDenNotificationResult(db, {
     accountId,
     contactId: contact.id,
     text: buildAlertText(score, snapshot),

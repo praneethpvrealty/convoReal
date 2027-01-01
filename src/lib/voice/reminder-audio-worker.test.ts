@@ -14,6 +14,11 @@ const state = vi.hoisted(() => ({
   parked: [] as Array<{ attempts?: number }>,
   enqueueFails: false,
   parkFailures: 0,
+  quiet: [] as boolean[],
+}));
+
+vi.mock('@/lib/notifications/quiet-hours', () => ({
+  resolveQuietPeriod: async () => ({ isQuiet: state.quiet.shift() ?? false }),
 }));
 
 const QUEUED_AT = '2026-09-29T10:00:00.000+00:00';
@@ -159,6 +164,7 @@ function reset(lookups: Lookup[]) {
   state.parked = [];
   state.enqueueFails = false;
   state.parkFailures = 0;
+  state.quiet = [];
 }
 
 describe('processReminderAudioJob', () => {
@@ -222,6 +228,23 @@ describe('processReminderAudioJob', () => {
       'appointment_reminder_hand_back',
     ]);
   });
+
+  it.each([
+    ['before it is rendered', [true]],
+    ['while it rendered', [false, true]],
+  ])(
+    '[CAL-027] hands a note back to the cron, unsent, when client quiet hours begin %s',
+    async (_when, quiet) => {
+      reset(['stands']);
+      state.quiet = [...quiet];
+      await processReminderAudioJob(job);
+      expect(state.sends).toBe(0);
+      expect(state.requeued).toEqual([]);
+      expect(state.rpcs.map(([name]) => name)).toEqual([
+        'appointment_reminder_hand_back',
+      ]);
+    }
+  );
 
   it('sends under a standing claim and records the message against that claim', async () => {
     reset(['stands']);
