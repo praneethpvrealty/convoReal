@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **A Helper Live area list no longer links to an empty screen.** After a
+  search such as "listings in North Bangalore", the card's link read "See all
+  in Inventory" and opened Inventory searching for the words "North
+  Bangalore", which no listing holds, so the screen was usually empty. The
+  link now leaves the part of the city out, keeps the filters the screen can
+  read, and says that not every filter carries over. Web and mobile.
 - **Review invoice no longer runs edge to edge in the app.** The invoice
   review sheet's labels and fields touched both sides of the screen while its
   title sat inset. They now line up with the title, and the Buyer, Seller and

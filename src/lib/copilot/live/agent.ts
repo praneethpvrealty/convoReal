@@ -581,12 +581,16 @@ function seeAllLink(
   entity: LiveEntity,
   text: string,
   filters: Record<string, unknown> | undefined,
-  ignored: string[]
+  ignored: string[],
+  zoned = false
 ): Handle['seeAll'] {
   const applied = Object.fromEntries(
     Object.entries(filters ?? {}).filter(([name]) => !ignored.includes(name))
   );
-  const link = liveListLink(entity, { text, filters: applied });
+  const link = liveListLink(entity, {
+    text: zoned ? '' : text,
+    filters: applied,
+  });
   const path = buildLivePagePath(entity.page, link.params);
   if (!path) return undefined;
   const navigateTo = RESETTABLE_LISTS.includes(entity.page)
@@ -595,9 +599,10 @@ function seeAllLink(
   const title = pageTitle(entity.page);
   return {
     navigateTo,
-    label: link.exact
-      ? `See all in ${title}`
-      : `Open ${title} (not every filter carries over)`,
+    label:
+      link.exact && !zoned
+        ? `See all in ${title}`
+        : `Open ${title} (not every filter carries over)`,
   };
 }
 
@@ -721,7 +726,13 @@ async function runCall(
       entity: entity.key,
       seeAll: within
         ? undefined
-        : seeAllLink(entity, text, filters, found.ignored),
+        : seeAllLink(
+            entity,
+            text,
+            filters,
+            found.ignored,
+            !!found.zones?.length
+          ),
     };
   }
   if (call.tool === 'who_was_sent') {
