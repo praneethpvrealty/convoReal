@@ -2552,6 +2552,20 @@
             "src/lib/notifications/create.ts",
             "src/lib/calendar/agent-reminder-actions.ts"
           ]
+        },
+        {
+          "id": "CAL-031",
+          "rule": "When the workspace's client quiet hours leave less than 30 minutes' notice on the day, clients and the liaison get the morning reminder the evening before instead: from 6 PM IST, or three hours before quiet hours when those begin earlier, and never during them. With the default hours that is any appointment starting before 8 AM. It is the same reminder, so it is sent once and again only if the appointment moves, and the one-hour reminder still goes out if quiet hours end before the start. An appointment booked after quiet hours began is not covered.",
+          "tests": [
+            {
+              "file": "src/lib/appointments/reminder.test.ts",
+              "case": "[CAL-031]"
+            }
+          ],
+          "guards": [
+            "src/lib/appointments/reminder.ts",
+            "src/lib/notifications/quiet-hours.ts"
+          ]
         }
       ]
     },

@@ -201,7 +201,8 @@ export function NotificationSettingsPanel() {
             <p className="mt-1 text-xs leading-relaxed text-slate-400">
               WhatsApp and push reminders wait until quiet hours end. In-app
               reminders still appear on time. A meeting reminder still waiting
-              when the meeting starts is not sent.
+              when the meeting starts is not sent. Clients with a meeting too
+              early for a reminder on the day get it the evening before.
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">

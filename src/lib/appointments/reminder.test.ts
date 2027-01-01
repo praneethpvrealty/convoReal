@@ -612,6 +612,95 @@ describe('checkAndSendAppointmentReminders', () => {
     }
   );
 
+  describe('[CAL-031] a visit too early for a reminder on the day', () => {
+    // 18:00 IST on 1 August, three hours before the default quiet hours.
+    const EVENING = '2026-08-01T12:30:00Z';
+    const visit = (start_time: string, account?: Row) => {
+      tables.appointments = [
+        {
+          ...appointment('a-visit', 'site_visit', 'c-visit'),
+          start_time,
+          ...(account && { account: { name: 'Sample Realty', ...account } }),
+        },
+      ];
+    };
+    const runAt = (now: string) =>
+      checkAndSendAppointmentReminders(new Date(now));
+
+    it.each([
+      ['7 AM, before the evening', '2026-08-02T01:30:00Z', '12:15', 0],
+      ['7 AM, as the evening opens', '2026-08-02T01:30:00Z', '12:30', 1],
+      ['7 AM, booked late', '2026-08-02T01:30:00Z', '15:15', 1],
+      ['7 AM, in quiet hours', '2026-08-02T01:30:00Z', '15:30', 0],
+      ['7:59 AM', '2026-08-02T02:29:00Z', '12:30', 1],
+      ['8 AM, reachable on the day', '2026-08-02T02:30:00Z', '12:30', 0],
+      ['12:30 AM', '2026-08-01T19:00:00Z', '12:30', 1],
+      ['10:30 PM the next day', '2026-08-02T17:00:00Z', '12:30', 0],
+      ['7 AM in two days', '2026-08-03T01:30:00Z', '12:30', 0],
+    ])(
+      'starting %s (%s, run at %s UTC) is sent %i times',
+      async (_when, start, time, sent) => {
+        visit(start);
+        await runAt(`2026-08-01T${time}:00Z`);
+        expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(sent);
+      }
+    );
+
+    it.each([
+      ['off', { client_quiet_hours_enabled: false }, EVENING, 0],
+      [
+        'from 5 PM, before they begin',
+        { client_quiet_hours_start: '17:00' },
+        '2026-08-01T08:30:00Z',
+        1,
+      ],
+      [
+        'from 1 AM',
+        { client_quiet_hours_start: '01:00', client_quiet_hours_end: '08:00' },
+        EVENING,
+        1,
+      ],
+      ['until 6 AM', { client_quiet_hours_end: '06:00' }, EVENING, 0],
+    ])(
+      'follows quiet hours the workspace set %s',
+      async (_hours, account, now, sent) => {
+        visit('2026-08-02T01:30:00Z', account);
+        await runAt(now);
+        expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(sent);
+      }
+    );
+
+    it('is reminded once in the evening and not again in the morning', async () => {
+      visit('2026-08-02T01:30:00Z');
+      for (const now of [
+        EVENING,
+        '2026-08-01T12:45:00Z',
+        '2026-08-02T01:15:00Z',
+        '2026-08-02T02:00:00Z',
+      ])
+        await runAt(now);
+      expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(1);
+      expect(tables.appointments[0].reminder_morning_sent).toBe(true);
+      expect(tables.appointment_reminder_log).toMatchObject([
+        { contact_id: 'c-visit', reminder_type: 'morning' },
+      ]);
+    });
+
+    it('still gets the short reminder when quiet hours end before it', async () => {
+      visit('2026-08-02T02:15:00Z');
+      await runAt(EVENING);
+      await runAt('2026-08-02T02:00:00Z');
+      expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(2);
+    });
+
+    it('waits while the client has asked to reschedule', async () => {
+      visit('2026-08-02T01:30:00Z');
+      tables.appointments[0].reschedule_requested_at = '2026-08-01T10:00:00Z';
+      await runAt(EVENING);
+      expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
+    });
+  });
+
   it('[CAL-030] sends nothing for a visit that starts while the run is under way', async () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     try {

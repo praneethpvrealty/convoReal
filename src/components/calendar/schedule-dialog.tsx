@@ -438,8 +438,9 @@ export function ScheduleDialog({
                 placeholder="Search contacts..."
               />
               <p className="text-[10px] font-medium text-slate-500">
-                Reminders go to every linked contact — 7 AM on the day &amp; 1
-                hour before.
+                Reminders go to every linked contact — the morning of the day
+                &amp; 1 hour before, or the evening before if it starts too
+                early.
               </p>
             </div>
 

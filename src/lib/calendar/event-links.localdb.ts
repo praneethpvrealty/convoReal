@@ -375,6 +375,26 @@ describe('appointment reminders', () => {
     }
   );
 
+  it('[CAL-031] an early visit is reminded the evening before, and again once moved', async () => {
+    await addEvent(OWN);
+    const evening = new Date('2031-03-05T12:30:00Z');
+    await sql(`UPDATE appointments SET start_time = '2031-03-06T01:30:00Z'`);
+    await checkAndSendAppointmentReminders(evening);
+    await checkAndSendAppointmentReminders(
+      new Date(evening.getTime() + 15 * MINUTE)
+    );
+    expect(reminded()).toEqual([OWN.contact]);
+    expect(mocks.template).toHaveBeenCalledOnce();
+
+    await sql(`UPDATE appointments SET start_time = '2031-03-06T08:30:00Z'`);
+    await checkAndSendAppointmentReminders(
+      new Date(evening.getTime() + 30 * MINUTE)
+    );
+    expect(reminded()).toHaveLength(1);
+    await checkAndSendAppointmentReminders(new Date('2031-03-06T02:00:00Z'));
+    expect(reminded()).toHaveLength(2);
+  });
+
   it('[CAL-030] a failed send is not tried again after the start', async () => {
     await addEvent(OWN);
     mocks.send.mockResolvedValue({ success: false, error: 'refused' });

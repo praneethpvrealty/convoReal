@@ -100,6 +100,7 @@ describe('feature manifest', () => {
       'CAL-028',
       'CAL-029',
       'CAL-030',
+      'CAL-031',
     ]);
   });
 });

@@ -154,6 +154,10 @@ than a written entry. Newest first.
   hours, or still being retried, used to arrive up to a day late. It is now
   dropped, for clients, liaisons and your team, and the "Message contact" button
   says the appointment has already started. The overdue nudge still comes after.
+- **Clients with an early meeting are reminded the evening before.** Quiet hours
+  end at 7:30 AM by default, so a 7 AM visit got no reminder. If quiet hours
+  leave under 30 minutes' notice on the day, clients and liaisons now get the
+  reminder from 6 PM the evening before.
 - **Meetings and to-dos can only be linked to your own workspace's contacts,
   properties and liaisons.** If the person on a Helper card was merged or removed
   before you confirm, the card now asks you to pick someone else. Merging contacts

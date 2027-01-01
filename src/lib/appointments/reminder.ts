@@ -25,6 +25,7 @@ import {
   DEFAULT_QUIET_PERIODS,
   quietPeriodStatus,
   runClock,
+  type QuietPeriod,
 } from '@/lib/notifications/quiet-hours';
 
 // ============================================================
@@ -1011,6 +1012,34 @@ async function sendLiaisonReminder(
   }
 }
 
+function clientQuietPeriod(appt: ReminderAppointment): QuietPeriod {
+  const defaults = DEFAULT_QUIET_PERIODS.client;
+  return {
+    enabled: appt.account?.client_quiet_hours_enabled ?? defaults.enabled,
+    start: appt.account?.client_quiet_hours_start ?? defaults.start,
+    end: appt.account?.client_quiet_hours_end ?? defaults.end,
+  };
+}
+
+/** Whether the morning brief is due the evening before: quiet hours that
+ *  began overnight leave under half an hour's notice on the day. Opens at
+ *  6 PM IST, or three hours before quiet hours when they begin sooner. */
+function isEveningBriefDue(appt: ReminderAppointment, at: Date): boolean {
+  const start = new Date(appt.start_time);
+  const period = clientQuietPeriod(appt);
+  const { quietSince } = quietPeriodStatus(
+    new Date(start.getTime() - HOUR_MS / 2),
+    period
+  );
+  if (!quietSince) return false;
+  const dayStartMs = new Date(istDayWindow(start).startIso).getTime();
+  return (
+    quietSince.getTime() <= dayStartMs + 7 * HOUR_MS &&
+    at.getTime() >=
+      Math.min(dayStartMs - 6 * HOUR_MS, quietSince.getTime() - 3 * HOUR_MS)
+  );
+}
+
 export async function checkAndSendAppointmentReminders(
   now: Date = new Date()
 ): Promise<void> {
@@ -1020,11 +1049,10 @@ export async function checkAndSendAppointmentReminders(
   const dayEndMs = new Date(dayEndIso).getTime();
   const morningWindowOpen = istHourOf(now) >= 7;
 
-  // One fetch covers both passes: everything left today (IST) plus
-  // anything inside the 1h window that spills past IST midnight.
-  const horizonIso = new Date(
-    Math.max(dayEndMs, oneHourOut.getTime())
-  ).toISOString();
+  // One fetch covers every pass: everything left today (IST), anything
+  // inside the 1h window that spills past IST midnight, and tomorrow's
+  // events whose brief goes out this evening.
+  const horizonMs = Math.max(dayEndMs, oneHourOut.getTime());
 
   const { data: appointments, error } = await admin
     .from('appointments')
@@ -1034,8 +1062,9 @@ export async function checkAndSendAppointmentReminders(
     .eq('status', 'scheduled')
     .neq('event_type', 'call')
     .gt('start_time', now.toISOString())
-    .lte('start_time', horizonIso)
-    .or('reminder_morning_sent.eq.false,reminder_1h_sent.eq.false');
+    .lte('start_time', new Date(dayEndMs + 24 * HOUR_MS).toISOString())
+    .or('reminder_morning_sent.eq.false,reminder_1h_sent.eq.false')
+    .order('start_time');
 
   if (error) {
     console.error('[Reminder Cron] Error fetching appointments:', error);
@@ -1043,9 +1072,14 @@ export async function checkAndSendAppointmentReminders(
   }
   if (!appointments || appointments.length === 0) return;
 
-  const rows = (appointments as unknown as ReminderAppointment[]).map(
-    withOwnLinks
-  );
+  const rows = (appointments as unknown as ReminderAppointment[])
+    .filter(
+      (appt) =>
+        new Date(appt.start_time).getTime() <= horizonMs ||
+        isEveningBriefDue(appt, now)
+    )
+    .map(withOwnLinks);
+  if (rows.length === 0) return;
   const contacts = await loadContacts(admin, [
     ...new Set(rows.flatMap(recipientIds)),
   ]);
@@ -1085,13 +1119,7 @@ export async function checkAndSendAppointmentReminders(
 
   const clock = runClock(now);
   for (const appt of rows) {
-    const defaults = DEFAULT_QUIET_PERIODS.client;
-    const quiet = quietPeriodStatus(clock(), {
-      enabled: appt.account?.client_quiet_hours_enabled ?? defaults.enabled,
-      start: appt.account?.client_quiet_hours_start ?? defaults.start,
-      end: appt.account?.client_quiet_hours_end ?? defaults.end,
-    });
-    if (quiet.isQuiet) continue;
+    if (quietPeriodStatus(clock(), clientQuietPeriod(appt)).isQuiet) continue;
     // A long run can reach an appointment after it has started.
     if (new Date(appt.start_time) <= clock()) continue;
     if (appt.reschedule_requested_at) continue;
@@ -1101,12 +1129,13 @@ export async function checkAndSendAppointmentReminders(
     // Morning-of brief: fires once the 7 AM IST window opens, for
     // today's events still more than an hour away (the 1h reminder
     // covers anything closer — two near-identical messages back to
-    // back reads spammy).
+    // back reads spammy). An event too early for that gets it the
+    // evening before.
     const isDueMorning =
       !appt.reminder_morning_sent &&
-      morningWindowOpen &&
       msUntilStart > HOUR_MS &&
-      new Date(appt.start_time).getTime() < dayEndMs;
+      ((morningWindowOpen && new Date(appt.start_time).getTime() < dayEndMs) ||
+        isEveningBriefDue(appt, now));
 
     const isSiteVisit = appt.event_type === 'site_visit';
     const useAgendaTemplate = isSiteVisit
