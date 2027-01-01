@@ -421,15 +421,14 @@ export default function PrivacyPage() {
               <p id="payment-records" className="text-slate-300">
                 <strong className="text-slate-200">Payment records:</strong> if
                 a workspace paid {BRANDING.name}, we keep a short record of each
-                payment, and of each Razorpay refund we recorded, after the
-                workspace is deleted, whoever deleted it, for our tax and
-                accounting records and to handle refunds and payment disputes.
-                It holds:
+                payment, and of each refund we recorded, after the workspace is
+                deleted, whoever deleted it, for our tax and accounting records
+                and to handle refunds and payment disputes. It holds:
               </p>
               <ul className="list-inside list-disc space-y-1 pl-2 text-slate-400">
                 <li>
-                  the date of the payment or refund and, where we stored them,
-                  its amount and currency;
+                  the date of the payment or refund, or the date we recorded it,
+                  and, where we stored them, its amount and currency;
                 </li>
                 <li>
                   what was bought: the plan, credit pack or marketplace item;
@@ -505,19 +504,23 @@ export default function PrivacyPage() {
                 it was for, the amount, the currency, the date, and the payment,
                 order, subscription and invoice IDs that Razorpay or Stripe gave
                 it. This record holds no card or bank details and is deleted
-                with the workspace. Razorpay and Stripe keep their own records.
+                with the workspace, once the details listed above are copied to
+                the payment records. Razorpay and Stripe keep their own records.
               </p>
               <p id="refunds-after-deletion" className="text-slate-300">
                 <strong className="text-slate-200">
                   Refunds after a deletion:
                 </strong>{' '}
                 our record of a refund to a workspace is deleted with the
-                workspace. If Razorpay or Stripe reports a refund after that, we
-                keep a record of it: which of the two made it, its refund,
-                payment and order IDs, the amounts, the date and whether it went
-                through. This record holds no name or contact details and does
-                not say which workspace paid, but the IDs can be matched to
-                Razorpay&apos;s or Stripe&apos;s own records.
+                workspace. If the refund went through, it is first copied to the
+                payment records above. If Razorpay or Stripe reports a refund
+                after that, we keep a separate record of it: which of the two
+                made it, its refund, payment and order IDs, the amounts, the
+                date and whether it went through. This record holds no name or
+                contact details and does not say which workspace paid, but the
+                IDs can be matched to Razorpay&apos;s or Stripe&apos;s own
+                records and to the payment records above. It has no set erasure
+                date yet.
               </p>
               <p className="text-slate-300">
                 <strong className="text-slate-200">In the buyer portal:</strong>{' '}

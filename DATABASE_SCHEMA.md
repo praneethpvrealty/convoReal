@@ -694,20 +694,24 @@ are written only by the service role.
   order then finishes the order. Payments made before this
   migration have no row. Admin → Billing does not read it: revenue
   still comes from `subscription_events` and `razorpay_orders`. `/privacy` says
-  what a row holds, so change it with this table. RLS on, no policies: service
-  role only.
+  what a row holds, so change it with this table. A shorter copy outlives the
+  workspace (Group Q). RLS on, no policies: service role only.
 
-### Group Q: Payment records after a workspace is deleted (migration 20261230093000)
+### Group Q: Payment records after a workspace is deleted (migration 20270101100000)
 
 - `deleted_workspace_payments`: what a deleted workspace had paid
-  ConvoReal, one row per payment and per processed Razorpay refund (`entry`
-  says which): `account_id`, `kind`, `product`, `amount_minor`, `currency`,
+  ConvoReal, one row per payment and per processed refund (`entry` says
+  which): `account_id`, `kind`, `product`, `amount_minor`, `currency`,
   `gateway`, `gateway_payment_ref`, `gateway_order_ref`, `gateway_refund_ref`,
   `paid_at` (for a refund, when it was made) and `deleted_at`. A BEFORE DELETE
-  trigger on `accounts` writes it. `account_id` is **not a foreign key**, so
-  the row outlives the workspace. `amount_minor` is NULL where the app never
-  stored the amount (Stripe top-ups, marketplace purchases, some subscription
-  events). `retain_until` is generated: 31 March, seven years after the
+  trigger on `accounts` writes it, from `billing_payments` and
+  `payment_refunds`, and from `subscription_events`, `credit_transactions`,
+  `razorpay_orders` and `account_marketplace_items` for a payment
+  `billing_payments` does not hold; one found in both gives one row.
+  `account_id` is **not a foreign key**, so the row outlives the workspace.
+  `amount_minor` is NULL where neither the gateway nor the app stored the
+  amount (older Stripe top-ups, marketplace purchases and some plan payments).
+  `retain_until` is generated: 31 March, seven years after the
   financial year of `paid_at`; nothing is erased while the
   migration's own hold over every row stands. RLS on with no policies; the service role can
   only read. The row holds no name but is not anonymous: its references match

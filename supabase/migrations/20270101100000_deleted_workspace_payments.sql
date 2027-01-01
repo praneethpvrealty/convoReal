@@ -1,14 +1,15 @@
 -- ============================================================
--- 20261230093000_deleted_workspace_payments.sql
+-- 20270101100000_deleted_workspace_payments.sql
 -- A minimal record of what a workspace paid ConvoReal, and of what was
 -- refunded, kept after the workspace is deleted.
 --
--- Deleting an accounts row cascades to razorpay_orders,
--- subscription_events, credit_transactions and payment_refunds, which
--- record ConvoReal's own sales. A BEFORE DELETE trigger on accounts
--- copies one row per payment and per processed refund first, in the same
--- transaction, so every path that deletes a workspace is covered and
--- none can delete one without it.
+-- Deleting an accounts row cascades to billing_payments and
+-- payment_refunds, which record ConvoReal's own sales, and to the older
+-- razorpay_orders, subscription_events and credit_transactions. A BEFORE
+-- DELETE trigger on accounts copies one row per payment and per processed
+-- refund first, in the same transaction, so every path that deletes a
+-- workspace is covered and none can delete one without it. A payment
+-- being saved at that moment is either copied or not saved at all.
 --
 -- Kept: the workspace id, what was bought, the amount and currency, the
 -- gateway with its payment, refund and order or subscription references,
@@ -23,13 +24,25 @@
 -- number, customer, place of supply or tax, so it cannot replace the
 -- invoices and accounts ConvoReal must keep elsewhere.
 --
--- Razorpay announces one subscription payment twice, as activated and as
--- charged. The bare activation is copied only when no charge for the
--- same plan sits within two days of it, so a payment gives one row.
+-- A payment in billing_payments is copied from there, with the amount,
+-- currency and date the gateway reported. That table does not say which
+-- plan, pack or item was bought, so the name comes from the older tables,
+-- or stays NULL. Razorpay's invoice id is not copied: the payment id
+-- already leads to it.
 --
--- amount_minor is NULL where the app never stored the amount: Stripe
--- top-ups, marketplace purchases and a few subscription events. It is
--- never filled from today's price list.
+-- Payments made before that table existed, and any it is missing, are
+-- copied from the older tables. One found in both gives one row: it is
+-- matched on its payment, order or subscription id, or for a plan notice
+-- that names no payment, on its amount, within two days. Razorpay also
+-- announced one plan payment twice, as activated and as charged, so a
+-- bare activation is copied only when no charge for the same plan sits
+-- within two days of it.
+--
+-- amount_minor is NULL where neither the gateway nor the app stored the
+-- amount: older Stripe top-ups, older marketplace purchases and a few
+-- older plan payments. It is never filled from today's price list.
+-- paid_at is when the gateway says it was paid, or when the app recorded
+-- it if that is all there is.
 --
 -- retain_until is 31 March, seven years after the end of the financial
 -- year of the payment (or refund), in Indian time. It counts from that
@@ -52,7 +65,7 @@
 -- Service role only: RLS on, no policies.
 --
 -- Not additive: it changes what deleting an account does. Apply it
--- after the merge, and after 20261228121500_payment_refunds. Idempotent.
+-- after the merge, and after 20261230182500_billing_payments. Idempotent.
 -- ============================================================
 
 CREATE TABLE IF NOT EXISTS deleted_workspace_payments (
@@ -193,7 +206,46 @@ BEGIN
   marked AS (
     SELECT n.*, (n.amount IS NOT NULL OR COALESCE(n.payment_ref, '') LIKE 'pay\_%') AS is_charge
     FROM notices n
+  ),
+  saved AS (
+    SELECT p.*, COALESCE(p.paid_at, p.created_at) AS dated
+    FROM billing_payments p
+    WHERE p.account_id = OLD.id
+      AND p.kind = 'subscription'
+  ),
+  matched AS (
+    SELECT s.id AS saved_id, m.id AS notice_id, m.to_plan,
+      m.payment_ref IS NOT DISTINCT FROM s.payment_id AS by_id,
+      GREATEST(s.dated, m.created_at) - LEAST(s.dated, m.created_at) AS apart
+    FROM saved s
+    JOIN marked m
+      ON m.payment_ref = s.payment_id
+      OR (
+        COALESCE(m.payment_ref, '') NOT LIKE 'pay\_%'
+        AND m.created_at BETWEEN s.dated - INTERVAL '2 days' AND s.dated + INTERVAL '2 days'
+        AND (m.subscription_ref = s.subscription_id OR m.amount = s.amount)
+        AND (m.subscription_ref = s.subscription_id) IS NOT FALSE
+        AND (m.amount = s.amount) IS NOT FALSE
+      )
   )
+  SELECT
+    OLD.id,
+    'subscription',
+    (
+      SELECT x.to_plan
+      FROM matched x
+      WHERE x.saved_id = s.id AND x.to_plan IS NOT NULL
+      ORDER BY x.by_id DESC, x.apart
+      LIMIT 1
+    ),
+    s.amount,
+    s.currency,
+    s.gateway,
+    s.payment_id,
+    COALESCE(s.subscription_id, s.order_id),
+    s.dated
+  FROM saved s
+  UNION ALL
   SELECT
     OLD.id,
     'subscription',
@@ -205,15 +257,66 @@ BEGIN
     m.subscription_ref,
     m.created_at
   FROM marked m
-  WHERE m.is_charge
-    OR NOT EXISTS (
-      SELECT 1
-      FROM marked o
-      WHERE o.id <> m.id
-        AND o.to_plan IS NOT DISTINCT FROM m.to_plan
-        AND o.created_at BETWEEN m.created_at - INTERVAL '2 days' AND m.created_at + INTERVAL '2 days'
-        AND (o.is_charge OR (o.created_at, o.id) < (m.created_at, m.id))
+  WHERE NOT EXISTS (SELECT 1 FROM matched x WHERE x.notice_id = m.id)
+    AND (
+      m.is_charge
+      OR NOT EXISTS (
+        SELECT 1
+        FROM marked o
+        WHERE o.id <> m.id
+          AND o.to_plan IS NOT DISTINCT FROM m.to_plan
+          AND o.created_at BETWEEN m.created_at - INTERVAL '2 days' AND m.created_at + INTERVAL '2 days'
+          AND (o.is_charge OR (o.created_at, o.id) < (m.created_at, m.id))
+      )
     );
+
+  INSERT INTO deleted_workspace_payments
+    (account_id, kind, product, amount_minor, currency, gateway, gateway_payment_ref, gateway_order_ref, paid_at)
+  SELECT
+    OLD.id,
+    CASE p.kind WHEN 'credit_topup' THEN 'credits' ELSE p.kind END,
+    CASE p.kind
+      WHEN 'credit_topup' THEN COALESCE(
+        (
+          SELECT o.package_key
+          FROM razorpay_orders o
+          WHERE o.account_id = OLD.id
+            AND p.gateway = 'razorpay'
+            AND (o.order_id = p.order_id OR o.payment_id = p.payment_id)
+          ORDER BY (o.order_id = p.order_id) IS TRUE DESC
+          LIMIT 1
+        ),
+        (
+          SELECT c.description
+          FROM credit_transactions c
+          WHERE c.account_id = OLD.id
+            AND c.type = 'purchase'
+            AND c.payment_gateway = p.gateway
+            AND (c.gateway_order_id = p.order_id OR c.gateway_payment_id = p.payment_id)
+          ORDER BY (c.gateway_order_id = p.order_id) IS TRUE DESC
+          LIMIT 1
+        )
+      )
+      ELSE (
+        SELECT m.name
+        FROM account_marketplace_items i
+        JOIN marketplace_items m ON m.id = i.marketplace_item_id
+        WHERE i.account_id = OLD.id
+          AND p.gateway = 'razorpay'
+          AND (i.razorpay_order_id = p.order_id OR i.razorpay_payment_id = p.payment_id)
+        ORDER BY (i.razorpay_order_id = p.order_id) IS TRUE DESC
+        LIMIT 1
+      )
+    END,
+    p.amount,
+    p.currency,
+    p.gateway,
+    p.payment_id,
+    p.order_id,
+    COALESCE(p.paid_at, p.created_at)
+  FROM billing_payments p
+  WHERE p.account_id = OLD.id
+    AND p.kind <> 'subscription';
 
   INSERT INTO deleted_workspace_payments
     (account_id, kind, product, amount_minor, currency, gateway, gateway_payment_ref, gateway_order_ref, paid_at)
@@ -232,7 +335,13 @@ BEGIN
     ON o.order_id = c.gateway_order_id AND o.account_id = c.account_id
   WHERE c.account_id = OLD.id
     AND c.type = 'purchase'
-    AND c.payment_gateway IS NOT NULL;
+    AND c.payment_gateway IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM billing_payments p
+      WHERE p.account_id = OLD.id
+        AND p.gateway = c.payment_gateway
+        AND (p.payment_id = c.gateway_payment_id OR p.order_id = c.gateway_order_id)
+    );
 
   INSERT INTO deleted_workspace_payments
     (account_id, kind, product, amount_minor, currency, gateway, gateway_payment_ref, gateway_order_ref, paid_at)
@@ -254,6 +363,12 @@ BEGIN
       WHERE c.account_id = OLD.id
         AND c.type = 'purchase'
         AND c.gateway_order_id = o.order_id
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM billing_payments p
+      WHERE p.account_id = OLD.id
+        AND p.gateway = 'razorpay'
+        AND (p.payment_id = o.payment_id OR p.order_id = o.order_id)
     );
 
   INSERT INTO deleted_workspace_payments
@@ -269,7 +384,13 @@ BEGIN
   FROM account_marketplace_items i
   JOIN marketplace_items m ON m.id = i.marketplace_item_id
   WHERE i.account_id = OLD.id
-    AND i.razorpay_payment_id IS NOT NULL;
+    AND i.razorpay_payment_id IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM billing_payments p
+      WHERE p.account_id = OLD.id
+        AND p.gateway = 'razorpay'
+        AND p.payment_id = i.razorpay_payment_id
+    );
 
   INSERT INTO deleted_workspace_payments
     (account_id, entry, kind, amount_minor, currency, gateway, gateway_payment_ref, gateway_order_ref, gateway_refund_ref, paid_at)
@@ -279,7 +400,7 @@ BEGIN
     CASE r.kind WHEN 'credit_topup' THEN 'credits' ELSE r.kind END,
     r.amount,
     r.currency,
-    'razorpay',
+    r.gateway,
     r.razorpay_payment_id,
     r.razorpay_order_id,
     r.razorpay_refund_id,

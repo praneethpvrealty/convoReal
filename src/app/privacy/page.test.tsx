@@ -103,6 +103,7 @@ describe('[ACC-042] what the privacy page says a deletion leaves behind', () => 
         'property-videos',
       ],
       closed: [
+        'agency-documents',
         'call-recordings',
         'contact-photos',
         'deal-documents',
@@ -195,8 +196,10 @@ describe('[BIL-009] what the privacy page says about a refund reported later', (
 
   it.each([
     'is deleted with the workspace',
-    'If Razorpay or Stripe reports a refund after that, we keep a record of it: which of the two made it, its refund, payment and order IDs, the amounts, the date and whether it went through',
-    'holds no name or contact details and does not say which workspace paid, but the IDs can be matched to Razorpay&#x27;s or Stripe&#x27;s own records',
+    'If the refund went through, it is first copied to the payment records above',
+    'It has no set erasure date yet',
+    'If Razorpay or Stripe reports a refund after that, we keep a separate record of it: which of the two made it, its refund, payment and order IDs, the amounts, the date and whether it went through',
+    'holds no name or contact details and does not say which workspace paid, but the IDs can be matched to Razorpay&#x27;s or Stripe&#x27;s own records and to the payment records above',
   ])('says: %s', (phrase) => {
     expect(entry).toContain(phrase);
   });
@@ -250,7 +253,7 @@ describe('[BIL-012] what the privacy page says about payments to us', () => {
 
   it.each([
     'we keep what it was for, the amount, the currency, the date, and the payment, order, subscription and invoice IDs that Razorpay or Stripe gave it',
-    'holds no card or bank details and is deleted with the workspace',
+    'holds no card or bank details and is deleted with the workspace, once the details listed above are copied to the payment records',
     'Razorpay and Stripe keep their own records',
   ])('says: %s', (phrase) => {
     expect(entry).toContain(phrase);

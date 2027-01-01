@@ -1,12 +1,12 @@
 # How long to keep payment records of deleted workspaces
 
-**Status: research for a draft, checked on 30 December 2026. This is not legal
-or tax advice, and nobody qualified has approved it.** It supports BIL-011 and
-the migration `20261230093000_deleted_workspace_payments.sql`, which has not
-been applied.
+**Status: research for a draft. The rules were checked on 30 December 2026, and
+what ConvoReal stores on 1 January 2027. This is not legal or tax advice, and
+nobody qualified has approved it.** It supports BIL-011 and the migration
+`20270101100000_deleted_workspace_payments.sql`, which has not been applied.
 
 When a workspace is deleted, ConvoReal keeps one row per payment it received
-and per Razorpay refund it recorded. This note compares the draft's erase date
+and per refund it recorded. This note compares the draft's erase date
 with the Indian rules that may apply, and lists what is still undecided.
 
 ## The draft rule
@@ -32,6 +32,29 @@ applies only to a registered person. The facts that decide both are
 
 If a company or LLP takes the business over, the period has to be set again
 before it makes its first sale.
+
+## Where a kept payment comes from
+
+Since 1 January 2027 every payment is saved in `billing_payments` with what
+Razorpay or Stripe reported (BIL-012). Nothing fills in earlier payments.
+
+- A payment in `billing_payments` is copied from there. That table does not say
+  which plan, pack or item was bought, so the name comes from the older tables and
+  stays empty when they do not say.
+- A payment made before that, or missing from `billing_payments`, is copied from
+  the older tables, as far as they recorded it.
+- A payment found in both gives one row. They are matched on the payment, order or
+  subscription ID. An old plan event that names no payment is matched on its
+  subscription or amount, within two days.
+- A refund is copied from `payment_refunds`, which holds both Razorpay's and
+  Stripe's.
+- Razorpay's invoice ID is not copied, because the payment ID leads to it at
+  Razorpay.
+- A payment being saved at the moment of deletion is kept, or is refused because
+  the workspace is gone. It is never saved and then lost.
+
+Tests on a throwaway Postgres with made-up rows cover each of these. No production
+row was read.
 
 ## Rules compared
 
@@ -166,7 +189,7 @@ The first version could lose a row. The erase read the holds once, at its start,
 so a hold being saved at that moment was missed: the row was erased and the hold
 then protected nothing. The erase now locks the holds table before reading it.
 Tested on 30 December 2026 with two sessions at once, made-up rows and a
-throwaway Postgres 16:
+throwaway Postgres 16. The first case is now an automated test:
 
 | What happens together                                       | Before     | Now                                                        |
 | ----------------------------------------------------------- | ---------- | ---------------------------------------------------------- |
@@ -192,20 +215,25 @@ not stop a live workspace being deleted or preserve anything else in it.
 cross-reference, not an invoice or a set of books. [CGST rule 46](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter6/rule46_v1.00.html)
 (excerpt) lists what a registered seller's tax invoice needs:
 
-| Needed on a tax invoice                       | In the kept row                   |
-| --------------------------------------------- | --------------------------------- |
-| Seller's name, address, GSTIN                 | No                                |
-| Serial number and date                        | Payment date only                 |
-| Customer's name, address, GSTIN if registered | No, on purpose                    |
-| HSN/SAC code and description                  | Plan, pack or item name only      |
-| Taxable value, tax rate and tax amount        | Total only, and sometimes missing |
-| Place of supply                               | No                                |
+| Needed on a tax invoice                       | In the kept row                                 |
+| --------------------------------------------- | ----------------------------------------------- |
+| Seller's name, address, GSTIN                 | No                                              |
+| Serial number and date                        | Payment date only                               |
+| Customer's name, address, GSTIN if registered | No, on purpose                                  |
+| HSN/SAC code and description                  | Plan, pack or item name only                    |
+| Taxable value, tax rate and tax amount        | Total only, and missing for some older payments |
+| Place of supply                               | No                                              |
 
 Adding customer details here would put back the personal data the deletion
-removes, and still would not make it an invoice. The safer place is the seller's
-own accounts, kept outside a customer's workspace. Nothing in the code shows
-that ConvoReal issues its own invoice for a sale: `/api/billing/invoices` only
-lists Razorpay's.
+removes, and still would not make it an invoice. Nothing in the code shows that
+ConvoReal issues its own invoice for a sale: `/api/billing/invoices` only lists
+Razorpay's.
+
+The owner has since decided that ConvoReal's own invoices should be part of the
+workspace, not kept outside it. They do not exist yet and this draft does not add
+them. When they are built, an issued invoice will need its own kept copy, with the
+customer's details as printed on it, or deleting the workspace would delete it.
+That copy should use the same holds and its own line on the privacy page.
 
 ### Required books that ConvoReal does not hold
 
@@ -214,23 +242,26 @@ and [rule 56](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst
 (both excerpts). Compared with what this repository stores about ConvoReal's own
 sales:
 
-| Required                                                                           | In ConvoReal                                                                             | Gap                                                                                 |
-| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Tax invoices, with a register of them                                              | None issued by the app. `/api/billing/invoices` lists Razorpay's, for subscriptions only | Find or issue them outside the app. Whether Razorpay's meet rule 46 was not checked |
-| Outward supplies                                                                   | Payments received, some without an amount                                                | Partial                                                                             |
-| Customer names and addresses                                                       | On the live workspace; gone when it is deleted                                           | See below                                                                           |
-| Customer's GSTIN, for business buyers                                              | Never asked for on a ConvoReal purchase                                                  | Missing                                                                             |
-| Output tax payable and paid                                                        | Nothing stored                                                                           | Missing                                                                             |
-| Credit notes and refund vouchers                                                   | Razorpay refund amounts and references only                                              | Missing; Stripe refunds not recorded at all                                         |
-| Advances received and adjusted (annual plans, credit packs)                        | Not tracked as advances                                                                  | Needs an adviser's view                                                             |
-| Purchases, reverse charge and input tax credit (such as hosting, AI and Meta fees) | Not in the app                                                                           | Must be in the seller's books                                                       |
+| Required                                                                           | In ConvoReal                                                                                                           | Gap                                                                                 |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Tax invoices, with a register of them                                              | None issued by the app. `/api/billing/invoices` lists Razorpay's, for subscriptions only                               | Find or issue them outside the app. Whether Razorpay's meet rule 46 was not checked |
+| Outward supplies                                                                   | Payments received. From 1 January 2027 with the amount and currency the gateway reported; some earlier ones without    | Partial                                                                             |
+| Customer names and addresses                                                       | The workspace's name and its owner's contact details, gone when it is deleted. No billing name or address is asked for | Missing; see below                                                                  |
+| Customer's GSTIN, for business buyers                                              | Never asked for on a ConvoReal purchase                                                                                | Missing                                                                             |
+| Output tax payable and paid                                                        | Nothing stored                                                                                                         | Missing                                                                             |
+| Credit notes and refund vouchers                                                   | Refund amounts and references only, for Razorpay and Stripe                                                            | Missing                                                                             |
+| Advances received and adjusted (annual plans, credit packs)                        | Not tracked as advances                                                                                                | Needs an adviser's view                                                             |
+| Purchases, reverse charge and input tax credit (such as hosting, AI and Meta fees) | Not in the app                                                                                                         | Must be in the seller's books                                                       |
 
 **Deleting a workspace removes the link to the customer.** The kept row and the
 notes sent to Razorpay with a subscription carry the workspace ID, not the
-customer's name, address or GSTIN. If no proper invoice exists elsewhere, the
-customer behind a sale may be impossible to show afterwards. That is already so
-on the live site, with or without this draft. The remedy is an invoice for every
-sale, kept in the seller's own books, not more personal data here.
+customer's name, address or GSTIN. A workspace can enter its firm's name, address
+and GSTIN for the invoices it issues itself, but that is not tied to what it
+bought from ConvoReal and is deleted too. If no proper invoice exists elsewhere,
+the customer behind a sale may be impossible to show afterwards. That is already
+so on the live site, with or without this draft. The remedy is an invoice for
+every sale, which survives the deletion as described above, not more personal data
+here.
 
 ### The existing GST registration
 
@@ -250,14 +281,26 @@ for other places of business only if they apply. So:
   Top-ups and marketplace items are charged at the listed price, and what a
   subscription charges is set in Razorpay, outside this repository.
 
-### Missing amounts
+### Missing amounts, names and dates
 
-`amount_minor` is empty for Stripe top-ups, marketplace purchases and some
-subscription events, because the app never stored them. The draft leaves them
-empty; today's price list may not be what was charged. Refunds made in Stripe
-are not recorded at all. To fix this for future sales the payment webhooks must
-save the amount and currency. That changes live billing code and belongs in its
-own PR.
+`amount_minor` is empty for Stripe top-ups, marketplace purchases and some plan
+payments made before 1 January 2027, because the app did not store them then. They
+stay empty; today's price list may not be what was charged. Since that date it is
+empty only if the gateway reported no amount.
+
+- **Currency of older plan payments.** It was never stored. Where the amount was,
+  the row says INR, because plans are priced in rupees.
+- **Date.** It is the gateway's payment date. Where there is none, and for every
+  payment copied from the older tables, it is when the app recorded the payment,
+  which is normally the same day but can fall on the other side of 31 March.
+- **Stripe checkouts that never completed.** The app adds credits when a checkout
+  finishes, even if the money is still on its way. If it never arrives, the older
+  tables still show a purchase, and it is kept as a payment with no amount.
+  praneethpvrealty/convoReal#1774, also a draft, would add the credits only once
+  the money is there.
+- **Refunds before the app recorded them.** Razorpay refunds are recorded since
+  late December 2026 and Stripe's since 1 January 2027. Earlier ones, and any the
+  webhook did not receive, are missing here.
 
 ### Relying on Razorpay and Stripe
 
@@ -279,9 +322,11 @@ payments, refunds, fees and invoices.
   deletes. No accounting rule above asks for that. Once rule 8 applies, an open
   period will be hard to justify. A period and a trimmed version should be
   decided before May 2027.
-- **Late refunds.** A refund Razorpay reports after the deletion stays in
+- **Late refunds.** A refund Razorpay or Stripe reports after the deletion stays in
   `payment_refunds` without a workspace or erasure date. It should follow the
   same rule as the rows here.
+- **Late payments.** A payment first reported after the deletion is not saved at
+  all. The webhook logs its ID, so that it can be refunded by hand.
 - **Stored files.** New deletions queue the files for deletion (ACC-024). Files
   left by earlier deletions are not queued by any code found here. They are not
   sales records, so nothing above supports keeping them. Removing them needs its

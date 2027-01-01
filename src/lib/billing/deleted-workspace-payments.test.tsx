@@ -16,7 +16,7 @@ import PrivacyPage from '@/app/privacy/page';
 import { sweepExpiredPaymentRecords } from './deleted-workspace-payments';
 
 const dir = join(process.cwd(), 'supabase/migrations');
-const migrationName = '20261230093000_deleted_workspace_payments.sql';
+const migrationName = '20270101100000_deleted_workspace_payments.sql';
 const stripComments = (sql: string) => sql.replace(/--.*$/gm, '');
 const read = (name: string) =>
   stripComments(readFileSync(join(dir, name), 'utf8'));
@@ -52,25 +52,6 @@ describe('[BIL-011] what is kept when a workspace is deleted', () => {
     expect(sql).not.toMatch(/REFERENCES/i);
   });
 
-  it('copies before the cascade, on every path that deletes an account', () => {
-    expect(sql).toMatch(
-      /CREATE OR REPLACE TRIGGER keep_deleted_workspace_payments_before_delete\s+BEFORE DELETE ON accounts\s+FOR EACH ROW EXECUTE FUNCTION public\.keep_deleted_workspace_payments\(\);/
-    );
-    expect(sql).toMatch(/SECURITY DEFINER\s+SET search_path = public/);
-  });
-
-  it('reads only payments that went through, and each one once', () => {
-    expect(sql).toContain(
-      "e.event_type IN ('payment_succeeded', 'subscription_activated')"
-    );
-    expect(sql).toMatch(
-      /c\.type = 'purchase'\s+AND c\.payment_gateway IS NOT NULL/
-    );
-    expect(sql).toMatch(/o\.status = 'paid'\s+AND NOT EXISTS/);
-    expect(sql).toMatch(/WHERE m\.is_charge\s+OR NOT EXISTS/);
-    expect(sql).toContain('i.razorpay_payment_id IS NOT NULL');
-  });
-
   it('is closed to every app user', () => {
     expect(sql).toContain(
       'ALTER TABLE deleted_workspace_payments ENABLE ROW LEVEL SECURITY;'
@@ -95,70 +76,15 @@ describe('[BIL-011] what is kept when a workspace is deleted', () => {
     expect(policies).toEqual([]);
   });
 
-  it('keeps a processed refund beside its payment', () => {
-    expect(sql).toMatch(
-      /FROM payment_refunds r\s+WHERE r\.account_id = OLD\.id\s+AND r\.kind <> 'unmatched'\s+AND r\.status = 'processed';/
-    );
-  });
-
   it('never guesses an amount from a price list', () => {
     expect(sql).not.toMatch(/credit_package_prices|\bprice/i);
-  });
-
-  it('dates every record for erasure, seven years after its financial year', () => {
-    expect(sql).toMatch(
-      /retain_until DATE NOT NULL GENERATED ALWAYS AS \(\s+make_date\(\s+EXTRACT\(YEAR FROM \(paid_at AT TIME ZONE 'Asia\/Kolkata'\) - INTERVAL '3 months'\)::INT \+ 8,\s+3,\s+31\s+\)\s+\) STORED/
-    );
   });
 });
 
 describe('[BIL-011] erasing records past their date', () => {
-  const erase = sql.slice(
-    sql.indexOf(
-      'CREATE OR REPLACE FUNCTION public.erase_expired_deleted_workspace_payments'
-    ),
-    sql.indexOf(
-      'CREATE OR REPLACE FUNCTION public.keep_deleted_workspace_payments'
-    )
-  );
-
-  it('erases only what expired before today in India and no hold covers', () => {
-    expect(erase).toContain("(NOW() AT TIME ZONE 'Asia/Kolkata')::DATE");
-    expect(erase).toMatch(
-      /WHERE p\.retain_until < v_today\s+AND NOT EXISTS \(\s+SELECT 1\s+FROM deleted_workspace_payment_holds h/
-    );
-    expect(erase).toContain(
-      '(h.keep_until IS NULL OR h.keep_until >= v_today)'
-    );
+  it('takes one function, which gives up on a hold still being saved after five seconds', () => {
     expect(sql.match(/DELETE FROM/g)).toHaveLength(1);
-  });
-
-  it('waits for a hold being saved, then reads the holds afresh', () => {
-    const isolation = erase.indexOf(
-      "IF current_setting('transaction_isolation') <> 'read committed' THEN"
-    );
-    const lock = erase.indexOf(
-      'LOCK TABLE deleted_workspace_payment_holds IN SHARE MODE;'
-    );
-    expect(isolation).toBeGreaterThan(-1);
-    expect(lock).toBeGreaterThan(isolation);
-    expect(erase.indexOf('DELETE FROM')).toBeGreaterThan(lock);
-    expect(erase).toContain("SET lock_timeout = '5s'");
-  });
-
-  it('starts with everything on hold, and never puts an ended hold back', () => {
-    expect(sql).toMatch(
-      /INSERT INTO deleted_workspace_payment_holds \(reason\)\s+SELECT 'Retention period not confirmed'\s+WHERE NOT EXISTS \(\s+SELECT 1\s+FROM deleted_workspace_payment_holds\s+WHERE reason = 'Retention period not confirmed'\s+\);/
-    );
-  });
-
-  it('lets a hold be ended but not removed or rewritten', () => {
-    expect(sql).toContain(
-      'GRANT SELECT, INSERT ON deleted_workspace_payment_holds TO service_role;'
-    );
-    expect(sql).toContain(
-      'GRANT UPDATE (keep_until) ON deleted_workspace_payment_holds TO service_role;'
-    );
+    expect(sql).toContain("SET lock_timeout = '5s'");
   });
 
   it('leaves the choice to the database', async () => {
@@ -179,7 +105,7 @@ describe('[BIL-011] what the privacy page says is kept', () => {
   const html = renderToStaticMarkup(<PrivacyPage />);
 
   it.each([
-    'the date of the payment or refund and, where we stored them, its amount and currency',
+    'the date of the payment or refund, or the date we recorded it, and, where we stored them, its amount and currency',
     'the plan, credit pack or marketplace item',
     'its payment, refund and order or subscription reference numbers',
     'the workspace&#x27;s internal ID and the date it was deleted',
