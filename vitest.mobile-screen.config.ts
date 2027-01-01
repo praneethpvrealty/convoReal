@@ -25,7 +25,7 @@ export default defineConfig({
         replacement: `${at('node_modules/')}$1`,
       },
       {
-        find: /^(@expo\/vector-icons|expo-router|expo-linear-gradient|@react-native-async-storage\/async-storage)(?=\/|$)/,
+        find: /^(@expo\/vector-icons|expo-router|expo-linear-gradient|expo-audio|expo-clipboard|expo-file-system|react-native-safe-area-context|@react-native-async-storage\/async-storage)(?=\/|$)/,
         replacement: `${at('mobile/node_modules/')}$1`,
       },
     ],

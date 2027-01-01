@@ -176,6 +176,17 @@ export function createLiveEventReader(onEvent: (event: LiveEvent) => void): {
   };
 }
 
+export const LIVE_IDLE_LABEL = 'Tap the mic to speak';
+export const LIVE_NEXT_LABEL = 'Tap the mic to continue';
+
+/** What the bar says under an open card: the next thing said carries on
+ *  from it. */
+export function liveNextHint(result: LiveResult): string {
+  if (result.invoice) return 'Ask for a change, like “add 18% GST”.';
+  if (result.pick) return 'Name the one you mean, or tap it.';
+  return 'Ask a follow-up or start the next task.';
+}
+
 export function liveResultToText(result: LiveResult): string {
   const lines: string[] = [result.title];
   if (result.text) lines.push('', result.text);
