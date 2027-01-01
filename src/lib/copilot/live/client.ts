@@ -1,4 +1,5 @@
 import { LIVE_COMMAND_CARD } from './command-card';
+import { LIVE_NOTE_CARD } from './note';
 import {
   createLiveEventReader,
   type LiveEvent,
@@ -108,7 +109,7 @@ export async function streamLiveTurn(
     JSON.stringify({
       ...request,
       commands: true,
-      cards: [LIVE_COMMAND_CARD],
+      cards: [LIVE_COMMAND_CARD, LIVE_NOTE_CARD],
       history: request.history.slice(-6),
     })
   );

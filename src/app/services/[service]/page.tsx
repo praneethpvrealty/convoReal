@@ -2,8 +2,17 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BRANDING } from '@/config/branding';
-import { getAuthorityService } from '@/lib/seo/authority';
-import { loadAuthorityContext } from '@/lib/seo/authority-context';
+import { ChevronRight } from 'lucide-react';
+import { PublicSiteShell } from '@/components/showcase/public-site-shell';
+import {
+  advisoryServiceLinks,
+  getAuthorityService,
+  tenantHref,
+} from '@/lib/seo/authority';
+import {
+  loadAuthorityContext,
+  type AuthoritySearchParams,
+} from '@/lib/seo/authority-context';
 import { buildPublicBusinessProfile } from '@/lib/seo/business-profile';
 import {
   breadcrumbJsonLd,
@@ -13,10 +22,11 @@ import {
   serviceJsonLd,
 } from '@/lib/seo/jsonld';
 import { resolveRequestOrigin } from '@/lib/showcase/site-url';
+import { resolveShowcasePresentation } from '@/lib/showcase/style';
 
 interface PageProps {
   params: Promise<{ service: string }>;
-  searchParams: Promise<{ account_id?: string; ref?: string }>;
+  searchParams: Promise<AuthoritySearchParams>;
 }
 
 export async function generateMetadata({
@@ -75,7 +85,7 @@ export default async function ServicePage({ params, searchParams }: PageProps) {
 
   const slug = (await params).service;
   const dbService = context.services.find((s) => s.slug === slug);
-  const authService = getAuthorityService(slug);
+  const authService = dbService ? null : getAuthorityService(slug);
 
   if (!dbService && !authService) notFound();
 
@@ -87,170 +97,188 @@ export default async function ServicePage({ params, searchParams }: PageProps) {
     propertyTypes: context.settings?.public_property_expertise,
   });
   const businessId = `${origin}#business`;
+  const url = `${origin}/services/${slug}`;
+  const title = dbService?.title ?? authService?.name ?? '';
+  const summary = dbService
+    ? dbService.description
+    : (authService?.summary ?? '');
+  const homeHref = tenantHref('/', context.accountId);
+  const whatsAppPhone = (
+    context.engineWhatsAppPhone ||
+    context.settings?.contact_phone ||
+    ''
+  ).replace(/[^0-9]/g, '');
+  const otherServices = advisoryServiceLinks(context.services).filter(
+    (service) => service.slug !== slug
+  );
 
-  if (dbService) {
-    const url = `${origin}/services/${dbService.slug}`;
-    const description =
-      dbService.meta_description || dbService.description || '';
-    return (
-      <main className="min-h-screen bg-slate-50 text-slate-950">
-        {[
-          realEstateAgentJsonLd({
-            name: businessName,
-            url: origin,
-            telephone: context.settings?.contact_phone,
-            profile,
-          }),
-          serviceJsonLd({
-            name: dbService.title,
-            description,
-            url,
-            providerId: businessId,
-            areasServed: profile.areasServed,
-          }),
-          breadcrumbJsonLd([
-            { name: businessName, url: origin },
-            { name: dbService.title, url },
-          ]),
-        ].map((data, index) => (
-          <script
-            key={index}
-            type="application/ld+json"
-            dangerouslySetInnerHTML={{ __html: jsonLdScript(data) }}
-          />
-        ))}
-        <div className="mx-auto max-w-4xl px-6 py-12 md:py-20">
-          <Link className="text-sm text-blue-700 hover:underline" href="/">
-            ← View current properties
-          </Link>
-          <p className="mt-10 text-sm font-medium tracking-wider text-blue-700 uppercase">
-            {businessName}
-          </p>
-          <h1 className="mt-3 text-4xl font-bold tracking-tight md:text-5xl">
-            {dbService.title}
-          </h1>
-          <p className="mt-5 max-w-3xl text-lg leading-8 text-slate-600">
-            {dbService.description}
-          </p>
-
-          {dbService.content && (
-            <section className="prose prose-slate mt-12 max-w-none rounded-2xl border bg-white p-7">
-              <div
-                dangerouslySetInnerHTML={{
-                  __html: dbService.content.replace(/\n/g, '<br />'),
-                }}
-              />
-            </section>
-          )}
-
-          <aside className="mt-12 rounded-2xl bg-slate-900 p-7 text-white">
-            <h2 className="text-2xl font-semibold">Ready to learn more?</h2>
-            <p className="mt-2 text-slate-300">
-              Contact {businessName} to discuss this service in detail.
-            </p>
-            <Link
-              className="mt-5 inline-block rounded-lg bg-white px-4 py-2 font-medium text-slate-900"
-              href={`https://wa.me/${context.engineWhatsAppPhone || context.settings?.contact_phone?.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hi, I'd like to know more about the ${dbService.title} service.`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Contact on WhatsApp
-            </Link>
-          </aside>
-        </div>
-      </main>
-    );
-  }
-
-  // Fallback to Authority Service (legacy)
-  if (!authService) notFound(); // TS guard
-
-  const url = `${origin}/services/${authService.slug}`;
+  const structuredData = [
+    realEstateAgentJsonLd({
+      name: businessName,
+      url: origin,
+      telephone: context.settings?.contact_phone,
+      profile,
+    }),
+    serviceJsonLd({
+      name: title,
+      description: dbService
+        ? dbService.meta_description || dbService.description || ''
+        : (authService?.summary ?? ''),
+      url,
+      providerId: businessId,
+      areasServed: profile.areasServed,
+    }),
+    ...(authService ? [faqJsonLd(authService.faq)] : []),
+    breadcrumbJsonLd([
+      { name: businessName, url: origin },
+      { name: title, url },
+    ]),
+  ];
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-950">
-      {[
-        realEstateAgentJsonLd({
-          name: businessName,
-          url: origin,
-          telephone: context.settings?.contact_phone,
-          profile,
-        }),
-        serviceJsonLd({
-          name: authService.name,
-          description: authService.summary,
-          url,
-          providerId: businessId,
-          areasServed: profile.areasServed,
-        }),
-        faqJsonLd(authService.faq),
-        breadcrumbJsonLd([
-          { name: businessName, url: origin },
-          { name: authService.name, url },
-        ]),
-      ].map((data, index) => (
+    <PublicSiteShell
+      siteName={businessName}
+      phone={context.settings?.contact_phone}
+      showcaseStyle={resolveShowcasePresentation(context.settings).style}
+      homeHref={homeHref}
+    >
+      {structuredData.map((data, index) => (
         <script
           key={index}
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: jsonLdScript(data) }}
         />
       ))}
-      <div className="mx-auto max-w-4xl px-6 py-12 md:py-20">
-        <Link className="text-sm text-blue-700 hover:underline" href="/">
+      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10 sm:px-6 md:py-16 lg:px-8">
+        <Link
+          className="text-primary flex min-h-11 w-fit items-center text-sm font-semibold hover:underline"
+          href={homeHref}
+        >
           ← View current properties
         </Link>
-        <p className="mt-10 text-sm font-medium tracking-wider text-blue-700 uppercase">
-          {businessName}
+        <p className="df-eyebrow mt-4 text-xs font-bold tracking-wider text-slate-400 uppercase">
+          Property advisory
         </p>
-        <h1 className="mt-3 text-4xl font-bold tracking-tight md:text-5xl">
-          {authService.name}
+        <h1 className="df-serif mt-3 text-4xl font-bold tracking-tight text-white md:text-5xl">
+          {title}
         </h1>
-        <p className="mt-5 max-w-3xl text-lg leading-8 text-slate-600">
-          {authService.summary}
-        </p>
-        <section className="mt-12 rounded-2xl border bg-white p-7">
-          <h2 className="text-2xl font-semibold">
-            How the consultancy can help
-          </h2>
-          <ol className="mt-6 space-y-4">
-            {authService.details.map((detail, index) => (
-              <li key={detail} className="flex gap-4">
-                <span className="font-semibold text-blue-700">{index + 1}</span>
-                <span className="leading-7 text-slate-700">{detail}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-        <section className="mt-12">
-          <h2 className="text-2xl font-semibold">Common questions</h2>
-          <div className="mt-6 space-y-4">
-            {authService.faq.map((entry) => (
-              <article
-                key={entry.question}
-                className="rounded-2xl border bg-white p-6"
-              >
-                <h3 className="font-semibold">{entry.question}</h3>
-                <p className="mt-2 leading-7 text-slate-600">{entry.answer}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-        <aside className="mt-12 rounded-2xl bg-slate-900 p-7 text-white">
-          <h2 className="text-2xl font-semibold">
-            Start with current property information
+        {summary && (
+          <p className="mt-5 max-w-3xl text-lg leading-8 text-slate-400">
+            {summary}
+          </p>
+        )}
+
+        {dbService?.content && (
+          <section className="mt-12 rounded-2xl border border-slate-900 bg-slate-900/40 p-6 text-base leading-7 whitespace-pre-line text-slate-300 sm:p-7">
+            {dbService.content}
+          </section>
+        )}
+
+        {authService && (
+          <>
+            <section className="mt-12 rounded-2xl border border-slate-900 bg-slate-900/40 p-6 sm:p-7">
+              <h2 className="df-serif text-2xl font-semibold text-white">
+                How the consultancy can help
+              </h2>
+              <ol className="mt-6 space-y-4">
+                {authService.details.map((detail, index) => (
+                  <li key={detail} className="flex gap-4">
+                    <span className="text-primary font-semibold">
+                      {index + 1}
+                    </span>
+                    <span className="leading-7 text-slate-300">{detail}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+            <section className="mt-12">
+              <h2 className="df-serif text-2xl font-semibold text-white">
+                Common questions
+              </h2>
+              <div className="mt-6 space-y-4">
+                {authService.faq.map((entry) => (
+                  <article
+                    key={entry.question}
+                    className="rounded-2xl border border-slate-900 bg-slate-900/40 p-6"
+                  >
+                    <h3 className="font-semibold text-white">
+                      {entry.question}
+                    </h3>
+                    <p className="mt-2 leading-7 text-slate-400">
+                      {entry.answer}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
+
+        <aside className="border-primary/30 bg-primary/8 mt-12 rounded-2xl border p-6 sm:p-7">
+          <h2 className="df-serif text-2xl font-semibold text-white">
+            {dbService
+              ? 'Ready to learn more?'
+              : 'Start with current property information'}
           </h2>
           <p className="mt-2 text-slate-300">
-            Browse the published inventory, then contact {businessName} to
-            confirm availability and discuss your requirement.
+            {dbService
+              ? `Contact ${businessName} to discuss this service in detail.`
+              : `Browse the published inventory, then contact ${businessName} to confirm availability and discuss your requirement.`}
           </p>
-          <Link
-            className="mt-5 inline-block rounded-lg bg-white px-4 py-2 font-medium text-slate-900"
-            href="/"
-          >
-            Browse properties
-          </Link>
+          <div className="mt-5 flex flex-wrap gap-3">
+            {dbService && whatsAppPhone && (
+              <Link
+                className="bg-primary text-primary-foreground hover:bg-primary-hover inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-bold transition-colors"
+                href={`https://wa.me/${whatsAppPhone}?text=${encodeURIComponent(`Hi, I'd like to know more about the ${dbService.title} service.`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Contact on WhatsApp
+              </Link>
+            )}
+            <Link
+              className={
+                dbService && whatsAppPhone
+                  ? 'hover:border-primary inline-flex min-h-11 items-center rounded-xl border border-slate-900 px-5 text-sm font-bold text-slate-200 transition-colors'
+                  : 'bg-primary text-primary-foreground hover:bg-primary-hover inline-flex min-h-11 items-center rounded-xl px-5 text-sm font-bold transition-colors'
+              }
+              href={homeHref}
+            >
+              Browse properties
+            </Link>
+          </div>
         </aside>
-      </div>
-    </main>
+
+        {otherServices.length > 0 && (
+          <nav aria-labelledby="other-services-heading" className="mt-12">
+            <h2
+              id="other-services-heading"
+              className="text-sm font-bold text-white"
+            >
+              Other services
+            </h2>
+            <ul className="mt-3 text-sm">
+              {otherServices.map((service) => (
+                <li key={service.slug}>
+                  <Link
+                    className="hover:text-primary flex min-h-11 items-center justify-between gap-3 border-t border-slate-900 py-2 font-semibold text-slate-200 transition-colors"
+                    href={tenantHref(
+                      `/services/${service.slug}`,
+                      context.accountId
+                    )}
+                  >
+                    {service.name}
+                    <ChevronRight
+                      className="text-primary size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+      </main>
+    </PublicSiteShell>
   );
 }

@@ -115,6 +115,29 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   which also searches tags, notes, areas and requirement profiles. A new
   feature joins Live by adding one catalogue entry and one branch in that
   function.
+- **Invoices that exist (CPL-062).** `invoices` is a record kind in
+  `catalog.ts`. Its `status` filter takes `unpaid` as a group (issued or
+  sent), the select takes only `bill_to->>name` from the billing block, and a
+  worded search runs in the app (`words`, the newest 500 of the account)
+  because `copilot_live_text_search` does not cover the table. Sending,
+  issuing and marking paid stay on the invoice.
+- **Call from a row (CPL-061).** `call.ts` decides which rows get a Call
+  button (a contact row that is not a choice or a ticked person). The client
+  reads `id, name, phone` for that one contact on the tap and hands it to the
+  app's existing call flow (`LogCallPrompt` on web, `useCallLog` on mobile).
+  The catalogue still selects no phone number, and the model is told to
+  answer "call <person>" with the person's row.
+- **A part of the city (CPL-060).** When the words for contacts or listings
+  name a Bengaluru zone ("North Bangalore", "ORR"), `liveSearchZones` takes it
+  out of the text and `copilot_live_area_search` narrows the records by the
+  stems of that zone's localities (`src/lib/bengaluru-zones.ts`, the matching
+  engine's list) and by the other words. It returns each row's locality text,
+  and `liveZoneRowMatches` confirms the row by the engine's `localityStems`,
+  as whole stems (the engine's bare-substring tier would read HAL into every
+  "-halli"). A road and the part's own name are whole phrases over
+  `liveAreaText`, which the SQL mirrors: "Brigade" alone is not Brigade Road,
+  "Old Airport Road" is not Airport Road, "South-East" is not East. The result carries `zones`, and the model
+  is told the part was searched whole.
 - **The model never writes names.** `agent.ts` runs at most three rounds of
   tool calls (`find_records`, `who_engaged`, `who_was_sent`) and a final step that points at
   rows by handle (`r1`, `r2.3`). The server builds the card from the rows.
@@ -136,6 +159,14 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   and `runCopilotCommandReplacing` cancels it and gives its command back once
   the new draft exists, so a chain of corrections costs one command.
   Spoken "confirm" and "cancel" are answered in words; only the button saves.
+- **A note on a client (CPL-059).** The model replies
+  `{"note": {"about": "r1.1", "text": "..."}}` after finding the contact, and
+  `note.ts` turns it into a `result` with `note` (`id`, `contactId`, `text`).
+  The card's button posts it to `/api/copilot/live/note`, which inserts into
+  `contact_notes` with the member's own client under the draft's id, so a
+  retry adds nothing. A spoken change redrafts the note from the conversation;
+  `{"note": {"save": true}}` is answered in words. It is not a Helper command
+  and uses no monthly allowance.
 - **Broadcasts (CPL-029).** One message to many people (`isLiveBroadcast`)
   always goes to the model, which reads the people and replies `broadcast`
   with the lists and its draft. The server repeats the interest read through

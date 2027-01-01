@@ -63,6 +63,16 @@ import {
 } from './unreached';
 import { readMissingFieldsLead } from '../create-command-drafts';
 import {
+  LIVE_NOTE_EMPTY,
+  LIVE_NOTE_LONG,
+  LIVE_NOTE_MAX_CHARS,
+  LIVE_NOTE_READ_ONLY,
+  LIVE_NOTE_TITLE,
+  LIVE_NOTE_WAITING,
+  LIVE_NOTE_WHO,
+  liveNoteCard,
+} from './note';
+import {
   LIVE_COMMAND_DROP,
   LIVE_COMMAND_MORE,
   LIVE_COMMAND_NOTE,
@@ -85,6 +95,7 @@ import {
   readRupees,
   type LiveInvoicePlan,
 } from './invoice';
+import { splitBengaluruZones } from '../../bengaluru-zones';
 import type { LiveRecord, LiveRecordQuery, LiveRecordResult } from './records';
 import type {
   LiveEvent,
@@ -148,6 +159,10 @@ export interface LiveAgentInput {
   commandCard?: boolean;
   /** The draft waiting on the last card, as the app holds it. */
   draft?: string;
+  /** The app can show a drafted note as a card and save it there. */
+  noteCard?: boolean;
+  /** The id a drafted note is saved under, so a second tap adds nothing. */
+  newId?: () => string;
   /** The listing or contact whose own screen the member is on. */
   open?: LivePicked;
   /** The result card open when the member asked, re-read by id. */
@@ -395,6 +410,7 @@ export function buildLiveSystemPrompt(input: {
     '',
     'TOOLS',
     '- find_records {"entity": kind, "text"?: words to match across that record\'s names, areas, projects, tags and notes, "filters"?: {name: value}, "sort"?: name, "limit"?: 1-25, "within"?: "s1"}. Number filters accept a value or {"min","max"}; date filters accept {"from","to"} as YYYY-MM-DD. Use text for a project or locality name. Use few, distinctive words: "meridian park", not "buyers of the project meridian park".',
+    '- A part of Bengaluru ("North Bangalore", "East Bengaluru", "South-East Bangalore", "ORR", "CBD") goes in text exactly as said, for contacts and listings: the app searches every locality it covers, so never list the localities yourself and never repeat the search without it. Put the kind of property in filters or as one more word: text "North Bangalore" with filters {"type": "commercial"}.',
     '- who_engaged {"listing"?: listing or project name, "contact"?: person name, "row"?: "s1.1", "signal"?: any | enquired | viewed | shortlisted | visited | liked | interested, "days"?: number}. People who enquired about, viewed, visited or are in a deal journey for a listing; or with "contact", the listings that person engaged with. "row" names one exact listing or contact from a list instead of a name. With none of them, activity across all listings in the last "days".',
     '- who_was_sent {"text": listing or project name}. Everyone a past WhatsApp broadcast mentioning those words went to, and whether it arrived. Call it before you say that people were or were not sent, told or messaged about something; without it, say nothing about that.',
     '',
@@ -433,10 +449,19 @@ export function buildLiveSystemPrompt(input: {
     '- "listing" only when that very property is in the results. A listing with another number is a different property: 28 is not 27. When the property is not in the inventory, leave "listing" out and put the member\'s own words in "property"; the invoice does not need a listing. When the member says to use another listing in its place, pass that listing and still put the property they named in "property".',
     '- Never answer "choose" with listings that are not the property named. "Choose" only between people with the same name, or listings that all fit the words.',
     '- The property may not be saved and the member may correct you: "it is not in this list, use 28", "make it 2 percent", "add GST". Those continue the same invoice. Take everything already settled from EARLIER IN THIS CONVERSATION and reply "invoice" again.',
+    '- "Which invoices are unpaid / outstanding / pending", "invoices raised this month", "the invoice for <person>": these read invoices that already exist. Use find_records on invoices (status "unpaid" covers issued and sent; a person or property goes in text) and reply "final" with the rows. Never reply "invoice" for these: that makes a new draft.',
+    '- "Send / email / WhatsApp the invoice to <person>", "issue it", "mark it paid": you do not send, issue or settle an invoice. Find it on invoices and reply "final" with its row, and say it is sent, issued or marked paid from the invoice itself, which the row opens. Never say an invoice was sent, issued or paid.',
     '',
     'NAMES YOU HAVE TO FIND',
     '- When the task names a listing, project or person, look it up with tools. Never ask the member to select it with #, @ or &, and never reply "helper" only because nothing is selected.',
     '- When exactly one record matches and the task is to change it or act on it, reply {"helper": true, "about": ["r1.1"]}. Sharing a listing is "share", above.',
+    '',
+    'A NOTE ON A CLIENT',
+    '- Asking to note, record or keep something about one client ("note that Anand wants possession by March", "add a note for Kiran: budget is now 2 crore", "he is free 10 am to 5 pm, note it"): find the person with find_records on contacts, then reply {"task": "...", "note": {"about": "r1.1", "text": "Wants possession by March."}}. The app drafts the note on that contact and saves it only when the member taps. Never reply "helper" for this, and never say you noted or saved it.',
+    '- "text" is what to keep, in the member’s own words and language: drop the request itself ("note that", "add a note for Kiran") and add nothing they did not say. A contact open on screen or listed alone is who "this client", "him" or "her" means.',
+    '- When two people fit the name, reply "choose". When no client is named, open or listed, reply {"note": {"text": "..."}} and the app asks who it is about.',
+    `- When the last Helper card in EARLIER IN THIS CONVERSATION starts "${LIVE_NOTE_TITLE}" and ends "${LIVE_NOTE_WAITING}", the member may correct that note ("make it April", "also say he prefers east facing"): find the same person again and reply "note" with the whole corrected text. When they only agree or ask to save it ("yes", "save it"), reply at once {"note": {"save": true}}; only the button saves.`,
+    '- A note is not a reminder. "Remind me to…" and anything to be done on a day stays {"helper": true}.',
     '',
     'A DRAFT WAITING TO BE CONFIRMED',
     `- When the last Helper card in EARLIER IN THIS CONVERSATION has an "Asked:" line and ends "${LIVE_COMMAND_NOTE}", a calendar event, to-do or new record is waiting on that card, or the Helper asked there for a detail it still needs. When the member now corrects it, adds to it or gives that detail ("make it 11 am", "schedule on Jan 4th", "no, it is with Mr Reddy", "Lochan is joining too", "add that it is a joint venture discussion", "his number is 98450 12345"), reply at once, without tools, {"helper": true, "revise": true}. The app redrafts the card from everything they said and drops the draft it replaces.`,
@@ -450,7 +475,8 @@ export function buildLiveSystemPrompt(input: {
     'HOW TO WORK',
     '- "Buyers / leads / who is interested in <project or listing>": call BOTH who_engaged {"listing"} and find_records on contacts with the name as text, in the same step. They answer different things: real activity on the listing, and contacts whose requirement, tags or notes mention it.',
     '- Ask for everything you need in one step when you can. You get at most three steps.',
-    '- A question about how to do something in the app, a request to change, create or schedule something, or small talk: reply {"helper": true}. You cannot change records yourself. Sharing a listing, messages to people and greeting cards are the exception: use the "share", "message", "broadcast" and "greeting" replies.',
+    '- A question about how to do something in the app, a request to change, create or schedule something, or small talk: reply {"helper": true}. You cannot change records yourself. Sharing a listing, messages to people, greeting cards and a note on a client are the exception: use the "share", "message", "broadcast", "greeting" and "note" replies.',
+    '- "Call / phone / ring <person>", "I want to call <person>": find the person with find_records on contacts and reply "final" with that row. Each contact row on the card has a Call button that dials from the member\'s phone and then asks how the call went, so never reply "helper" for this and never say you cannot call. You never see or say a phone number. "Schedule a call…" or a call at a set time is still {"helper": true}.',
     '- "Open / go to / take me to <page>": reply "final" at once with "open" and no groups. No tool call is needed.',
     '- If no tool can answer, reply {"helper": true}.',
     '',
@@ -461,6 +487,7 @@ export function buildLiveSystemPrompt(input: {
     '{"task": "...", "share": {"listing": "r1.1", "to"?: ["r2.1"], "audience"?: true}}',
     '{"task": "...", "broadcast": {"from": ["r1"], "rows"?: ["r2.1"], "text": "...", "who"?: "buyers", "about"?: "o1.1"}}',
     '{"task": "...", "invoice": {"contact": "r1.1", "listing"?: "r2.1", "property"?: "...", "value"?: "...", "percent"?: 1, "amount"?: "...", "discount"?: "...", "gst"?: 18, "side"?: "buyer"}}',
+    '{"task": "...", "note": {"about"?: "r1.1", "text": "...", "save"?: true}}',
     '{"task": "...", "followUp": {"broadcast": "r1.1", "listing"?: "r2.1", "text"?: "..."}}',
     '{"task": "...", "greeting": {"occasion"?: "new_year", "create"?: true}}',
     '{"task": "...", "choose": {"from": "r1", "pick"?: [1, 2], "ask": "...", "carry"?: "..."}}',
@@ -551,16 +578,28 @@ function interestRows(
   });
 }
 
+/** Whether the words name a part of Bengaluru, asked for or ruled out, for
+ *  a kind of record Live searches by part. No list screen reads one. */
+function namesPartOfCity(entity: LiveEntity, text: string): boolean {
+  if (entity.key !== 'contacts' && entity.key !== 'properties') return false;
+  const { zones, excluded } = splitBengaluruZones(text);
+  return zones.length + excluded.length > 0;
+}
+
 function seeAllLink(
   entity: LiveEntity,
   text: string,
   filters: Record<string, unknown> | undefined,
-  ignored: string[]
+  ignored: string[],
+  zoned = false
 ): Handle['seeAll'] {
   const applied = Object.fromEntries(
     Object.entries(filters ?? {}).filter(([name]) => !ignored.includes(name))
   );
-  const link = liveListLink(entity, { text, filters: applied });
+  const link = liveListLink(entity, {
+    text: zoned ? '' : text,
+    filters: applied,
+  });
   const path = buildLivePagePath(entity.page, link.params);
   if (!path) return undefined;
   const navigateTo = RESETTABLE_LISTS.includes(entity.page)
@@ -569,9 +608,10 @@ function seeAllLink(
   const title = pageTitle(entity.page);
   return {
     navigateTo,
-    label: link.exact
-      ? `See all in ${title}`
-      : `Open ${title} (not every filter carries over)`,
+    label:
+      link.exact && !zoned
+        ? `See all in ${title}`
+        : `Open ${title} (not every filter carries over)`,
   };
 }
 
@@ -678,6 +718,11 @@ async function runCall(
           found.missingUnit
             ? `no listing is saved with the number ${found.missingUnit}`
             : '',
+          found.zones?.length
+            ? found.partial
+              ? `${found.zones.join(' and ')} was searched by the localities it covers, but more rows were found than could be checked, so this is not the whole answer for that part of the city: say so`
+              : `${found.zones.join(' and ')} was searched by every locality it covers, so this is the whole answer for that part of the city: do not search it again by other words`
+            : '',
         ]
           .filter(Boolean)
           .join('; ') || undefined,
@@ -690,7 +735,13 @@ async function runCall(
       entity: entity.key,
       seeAll: within
         ? undefined
-        : seeAllLink(entity, text, filters, found.ignored),
+        : seeAllLink(
+            entity,
+            text,
+            filters,
+            found.ignored,
+            !!found.zones?.length || namesPartOfCity(entity, text)
+          ),
     };
   }
   if (call.tool === 'who_was_sent') {
@@ -1434,6 +1485,24 @@ function buildShareResult(
   };
 }
 
+const randomId = () => crypto.randomUUID();
+
+function buildNoteReply(
+  input: LiveAgentInput,
+  raw: Record<string, unknown>,
+  handles: Handle[]
+): LiveResult {
+  if (input.readOnly) return liveInvoiceAsk(LIVE_NOTE_READ_ONLY);
+  const text = short(raw.text, LIVE_NOTE_MAX_CHARS + 1);
+  if (!text) return liveInvoiceAsk(LIVE_NOTE_EMPTY);
+  if (text.length > LIVE_NOTE_MAX_CHARS) return liveInvoiceAsk(LIVE_NOTE_LONG);
+  const contact = resolveRefs(handles, [raw.about], 1).find(
+    (found) => found.entity === 'contacts'
+  )?.row;
+  if (!contact) return liveInvoiceAsk(LIVE_NOTE_WHO);
+  return liveNoteCard(contact, text, (input.newId ?? randomId)());
+}
+
 async function buildInvoiceReply(
   input: LiveAgentInput,
   raw: Record<string, unknown>,
@@ -2029,6 +2098,21 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
       );
       if (!result) break;
       input.emit({ type: 'result', result });
+      input.emit({ type: 'done' });
+      return;
+    }
+
+    if (parsed.note && typeof parsed.note === 'object') {
+      const note = parsed.note as Record<string, unknown>;
+      if (!input.noteCard) {
+        await delegate(input, resolveRefs(handles, [note.about], 1));
+        return;
+      }
+      input.emit(
+        note.save === true
+          ? { type: 'error', message: LIVE_NOTE_WAITING }
+          : { type: 'result', result: buildNoteReply(input, note, handles) }
+      );
       input.emit({ type: 'done' });
       return;
     }

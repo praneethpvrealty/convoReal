@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   ChevronLeft,
@@ -17,6 +18,7 @@ import {
   MessagesSquare,
   Mic,
   MousePointer2,
+  Phone,
   Send,
   Share2,
   Square,
@@ -25,7 +27,12 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import {
+  LogCallPrompt,
+  type PendingDial,
+} from '@/components/contacts/log-call-prompt';
 import { LiveFollowUp } from '@/components/copilot/live-follow-up';
+import { createClient } from '@/lib/supabase/client';
 import { LivePeopleGroup } from '@/components/copilot/live-people-group';
 import { LiveShareTo } from '@/components/copilot/live-share-to';
 import { LiveVoiceWave } from '@/components/copilot/live-voice-wave';
@@ -72,6 +79,21 @@ import {
   liveHistoryText,
   readLiveCommandReply,
 } from '@/lib/copilot/live/command-card';
+import {
+  LIVE_CALL_FAILED,
+  LIVE_CALL_NO_NUMBER,
+  liveCallContactId,
+  liveCallLabel,
+  readLiveCallContact,
+} from '@/lib/copilot/live/call';
+import {
+  LIVE_NOTE_FAILED,
+  LIVE_NOTE_PATH,
+  LIVE_NOTE_SAVE,
+  LIVE_NOTE_SAVING,
+  liveNoteSaved,
+  readLiveNoteReply,
+} from '@/lib/copilot/live/note';
 import {
   LIVE_IDLE_LABEL,
   LIVE_NEXT_LABEL,
@@ -195,6 +217,9 @@ export function CopilotLive() {
   const [invoicing, setInvoicing] = useState(false);
   const [saving, setSaving] = useState(false);
   const draftRef = useRef<string | null>(null);
+  const queryClient = useQueryClient();
+  const [dial, setDial] = useState<PendingDial | null>(null);
+  const [calling, setCalling] = useState<string | null>(null);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
   const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
@@ -811,6 +836,75 @@ export function CopilotLive() {
       setSaving(false);
     }
   };
+  const callContact = async (contactId: string) => {
+    if (calling) return;
+    stopListening();
+    setError(null);
+    setCalling(contactId);
+    try {
+      const { data, error: readError } = await createClient()
+        .from('contacts')
+        .select('id, name, phone')
+        .eq('id', contactId)
+        .maybeSingle();
+      if (readError) throw new Error(readError.message);
+      const contact = readLiveCallContact(data);
+      if (!contact) {
+        setError(LIVE_CALL_NO_NUMBER);
+        return;
+      }
+      setDial({
+        contactId: contact.id,
+        name: contact.name,
+        phone: contact.phone,
+        dialedAt: new Date().toISOString(),
+      });
+      window.location.assign(`tel:${contact.phone}`);
+    } catch {
+      setError(LIVE_CALL_FAILED);
+    } finally {
+      setCalling(null);
+    }
+  };
+  const saveNote = async () => {
+    const note = result?.note;
+    if (!result || !note || saving) return;
+    stopListening();
+    setError(null);
+    setSaving(true);
+    try {
+      const response = await fetch(LIVE_NOTE_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note }),
+      });
+      const made = readLiveNoteReply(
+        response.ok,
+        await response.json().catch(() => null)
+      );
+      if ('error' in made) {
+        setError(made.error);
+        return;
+      }
+      const saved = liveNoteSaved(result, made.navigateTo);
+      const waiting = liveHistoryText(result);
+      historyRef.current = historyRef.current.map((turn) =>
+        turn.role === 'assistant' && turn.text === waiting
+          ? { ...turn, text: liveHistoryText(saved) }
+          : turn
+      );
+      editLiveResult((kept) =>
+        kept.note?.id === note.id ? liveNoteSaved(kept, made.navigateTo) : kept
+      );
+      void queryClient.invalidateQueries({
+        queryKey: ['contact', note.contactId, 'notes'],
+      });
+    } catch {
+      setError(LIVE_NOTE_FAILED);
+    } finally {
+      setSaving(false);
+    }
+  };
   const createInvoice = async () => {
     if (!result?.invoice || invoicing) return;
     stopListening();
@@ -1078,39 +1172,62 @@ export function CopilotLive() {
                       />
                     ) : (
                       <div className="grid gap-1.5 sm:grid-cols-2">
-                        {group.items.map((item, itemIndex) => (
-                          <button
-                            key={itemIndex}
-                            type="button"
-                            disabled={
-                              !item.navigateTo && !(result.pick && item.ref)
-                            }
-                            onClick={() => {
-                              if (result.pick && item.ref) {
-                                runTurn(result.pick.task, false, item.ref);
-                                return;
-                              }
-                              if (!item.navigateTo) return;
-                              setShown(null);
-                              router.push(item.navigateTo);
-                            }}
-                            className="hover:border-primary/50 group flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-left disabled:cursor-default"
-                          >
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-semibold text-white">
-                                {item.label}
-                              </span>
-                              {item.subtitle && (
-                                <span className="line-clamp-2 text-xs text-slate-400">
-                                  {item.subtitle}
+                        {group.items.map((item, itemIndex) => {
+                          const callId = liveCallContactId(result, item);
+                          return (
+                            <div
+                              key={itemIndex}
+                              className="flex min-w-0 items-stretch gap-1.5"
+                            >
+                              <button
+                                type="button"
+                                disabled={
+                                  !item.navigateTo && !(result.pick && item.ref)
+                                }
+                                onClick={() => {
+                                  if (result.pick && item.ref) {
+                                    runTurn(result.pick.task, false, item.ref);
+                                    return;
+                                  }
+                                  if (!item.navigateTo) return;
+                                  setShown(null);
+                                  router.push(item.navigateTo);
+                                }}
+                                className="hover:border-primary/50 group flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-left disabled:cursor-default"
+                              >
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-semibold text-white">
+                                    {item.label}
+                                  </span>
+                                  {item.subtitle && (
+                                    <span className="line-clamp-2 text-xs text-slate-400">
+                                      {item.subtitle}
+                                    </span>
+                                  )}
                                 </span>
+                                {item.navigateTo && (
+                                  <ChevronRight className="group-hover:text-primary h-4 w-4 shrink-0 text-slate-600" />
+                                )}
+                              </button>
+                              {callId && (
+                                <button
+                                  type="button"
+                                  onClick={() => void callContact(callId)}
+                                  disabled={calling !== null}
+                                  aria-label={liveCallLabel(item)}
+                                  title={liveCallLabel(item)}
+                                  className="hover:border-primary/50 hover:text-primary flex w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/60 text-slate-300 disabled:opacity-60"
+                                >
+                                  {calling === callId ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <Phone className="h-4 w-4" />
+                                  )}
+                                </button>
                               )}
-                            </span>
-                            {item.navigateTo && (
-                              <ChevronRight className="group-hover:text-primary h-4 w-4 shrink-0 text-slate-600" />
-                            )}
-                          </button>
-                        ))}
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                     {group.total != null &&
@@ -1222,6 +1339,17 @@ export function CopilotLive() {
                     >
                       <FileText className="h-3.5 w-3.5" />
                       {invoicing ? LIVE_INVOICE_CREATING : LIVE_INVOICE_CREATE}
+                    </button>
+                  )}
+                  {result.note && (
+                    <button
+                      type="button"
+                      onClick={() => void saveNote()}
+                      disabled={saving}
+                      className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-60"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      {saving ? LIVE_NOTE_SAVING : LIVE_NOTE_SAVE}
                     </button>
                   )}
                   {result.command && (
@@ -1492,6 +1620,17 @@ export function CopilotLive() {
           </div>
         </div>
       </div>
+      <LogCallPrompt
+        dial={dial}
+        onOpenChange={(next) => {
+          if (!next) setDial(null);
+        }}
+        onLogged={(contactId) => {
+          void queryClient.invalidateQueries({
+            queryKey: ['contact', contactId],
+          });
+        }}
+      />
     </>
   );
 }

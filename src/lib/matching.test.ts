@@ -539,6 +539,29 @@ describe('getMatchingContacts', () => {
       expect(getMatchingContacts(eastProperty, [southBuyer])).toHaveLength(0);
     });
 
+    it('[INB-003] does not read HAL into a -halli locality of another zone', () => {
+      const eastBuyer = createTestContact({
+        pref_property_types: ['Flat/ Apartment'],
+        pref_areas: ['East Bengaluru'],
+        pref_extracted_at: new Date().toISOString(),
+        strict_area_match: true,
+      });
+      const halProperty = createTestProperty({
+        type: 'Flat/ Apartment',
+        location: 'HAL 2nd Stage, Bengaluru',
+        sublocality: 'HAL 2nd Stage',
+      });
+      const halliProperty = createTestProperty({
+        type: 'Flat/ Apartment',
+        location: 'Bommanahalli, Bengaluru',
+        sublocality: 'Bommanahalli',
+      });
+
+      const [match] = getMatchingContacts(halProperty, [eastBuyer]);
+      expect(match?.details.location).toBe('match');
+      expect(getMatchingContacts(halliProperty, [eastBuyer])).toHaveLength(0);
+    });
+
     it('recognizes a zone stated only in an unextracted requirement', () => {
       const southBuyer = createTestContact({
         pref_property_types: ['Flat/ Apartment'],

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { BillingDetailsForm } from '@/components/settings/billing-details-form';
+import { BILLING_DETAILS_REQUIRED } from '@/lib/invoices/billing-details';
 import { openRazorpayCheckout } from '@/lib/marketplace/checkout';
 import { useCredits } from '@/hooks/useCredits';
 import { useTopupModal } from '@/components/layout/topup-modal-context';
@@ -40,6 +42,7 @@ export function CreditTopup() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [buyingKey, setBuyingKey] = useState<string | null>(null);
   const [buyError, setBuyError] = useState<string | null>(null);
+  const [needsDetails, setNeedsDetails] = useState(false);
 
   const loadPackages = useCallback(() => {
     setLoading(true);
@@ -61,6 +64,7 @@ export function CreditTopup() {
     if (!isOpen) return;
     Promise.resolve().then(() => {
       setBuyError(null);
+      setNeedsDetails(false);
       loadPackages();
     });
   }, [isOpen, loadPackages]);
@@ -75,6 +79,10 @@ export function CreditTopup() {
         body: JSON.stringify({ packageKey: pkg.key }),
       });
       const json = await res.json();
+      if (json.code === BILLING_DETAILS_REQUIRED) {
+        setNeedsDetails(true);
+        return;
+      }
       if (!res.ok)
         throw new Error(json.error ?? `Checkout failed: ${res.status}`);
 
@@ -106,9 +114,33 @@ export function CreditTopup() {
     }
   }
 
+  const onOpenChange = (open: boolean) => !open && closeTopupModal();
+  const contentClass =
+    'max-w-lg rounded-2xl border-slate-800 bg-slate-900/95 p-6 text-white backdrop-blur-md';
+
+  if (needsDetails) {
+    return (
+      <Dialog open={isOpen} onOpenChange={onOpenChange}>
+        <DialogContent className={contentClass}>
+          <h2 className="mb-1 text-lg font-bold text-white">
+            Add your billing details
+          </h2>
+          <p className="mb-4 text-sm text-slate-400">
+            We need these before you pay. Then choose your credits again.
+          </p>
+          <BillingDetailsForm
+            submitLabel="Save and continue"
+            onSaved={() => setNeedsDetails(false)}
+            onCancel={() => setNeedsDetails(false)}
+          />
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && closeTopupModal()}>
-      <DialogContent className="max-w-lg rounded-2xl border-slate-800 bg-slate-900/95 p-6 text-white backdrop-blur-md">
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      <DialogContent className={contentClass}>
         <h2 className="mb-1 text-lg font-bold text-white">Buy Credits</h2>
         <p className="mb-4 text-sm text-slate-400">
           Purchased credits never expire.

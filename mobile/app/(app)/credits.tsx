@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import * as WebBrowser from 'expo-web-browser';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -23,6 +23,7 @@ import {
   SectionLabel,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import { useAuthStore } from '@/lib/auth-store';
 import { ENV } from '@/lib/env';
 import { chatListTime } from '@/lib/format';
 import { daysUntil } from '@shared/lib/format/days-until';
@@ -90,6 +91,7 @@ const SUBSCRIPTION_TYPES = ['subscription_grant', 'commitment_bonus'];
 
 export default function CreditsScreen() {
   const { colors, fonts: f } = useTheme();
+  const isOwner = useAuthStore((s) => s.profile?.account_role === 'owner');
   const [filter, setFilter] = useState<TxFilter>('All');
   const [usageRange, setUsageRange] = useState<CreditUsageRange>('month');
   const [celebration, setCelebration] = useState<
@@ -262,6 +264,25 @@ export default function CreditsScreen() {
           />
         ) : null}
       </View>
+
+      {isOwner ? (
+        <Pressable
+          onPress={() => router.push('/(app)/billing-details')}
+          accessibilityRole="button"
+          accessibilityLabel="Billing details"
+          style={[
+            styles.card,
+            styles.detailsRow,
+            { backgroundColor: colors.glass, borderColor: colors.glassBorder },
+          ]}
+        >
+          <Ionicons name="receipt-outline" size={17} color={colors.textMuted} />
+          <Text style={{ flex: 1, fontSize: 14, color: colors.text }}>
+            Billing details
+          </Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+        </Pressable>
+      ) : null}
 
       <SectionLabel text="Usage" style={{ marginTop: spacing.sm }} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
@@ -587,6 +608,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  detailsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 48,
+    paddingHorizontal: spacing.lg,
   },
   usageRow: {
     gap: spacing.sm,

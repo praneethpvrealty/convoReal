@@ -2,11 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memorySupabase } from '@/test/memory-supabase';
 
 type Row = Record<string, unknown>;
-let store: { subscriptions: Row[]; subscription_events: Row[] };
+let store: {
+  subscriptions: Row[];
+  subscription_events: Row[];
+  billing_details: Row[];
+};
 let failEvents = false;
+const caller = { accountId: 'acc-1', userId: 'user-1', role: 'owner' };
 
 vi.mock('@/lib/auth/account', () => ({
-  requireRole: async () => ({ accountId: 'acc-1', userId: 'user-1' }),
+  requireRole: async () => caller,
   toErrorResponse: (err: unknown) => {
     throw err;
   },
@@ -14,9 +19,11 @@ vi.mock('@/lib/auth/account', () => ({
 vi.mock('@/lib/billing/gates', () => ({
   getPlanLimits: async () => ({ plan: 'starter' }),
 }));
-vi.mock('@/lib/credits/grant', () => ({ grantSubscriptionCredits: vi.fn() }));
+vi.mock('@/lib/credits/grant', () => ({
+  grantSubscriptionCredits: async () => undefined,
+}));
 vi.mock('@/lib/credits/referral', () => ({
-  processReferralConversion: vi.fn(),
+  processReferralConversion: async () => undefined,
 }));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
@@ -43,6 +50,7 @@ beforeEach(() => {
   store = {
     subscriptions: [{ account_id: 'acc-1', plan: 'starter', status: 'active' }],
     subscription_events: [],
+    billing_details: [{ id: 'bd-1', account_id: 'acc-1' }],
   };
   vi.stubEnv('RAZORPAY_KEY_ID', 'rzp_test');
   vi.stubEnv('RAZORPAY_KEY_SECRET', 'secret');
@@ -89,5 +97,26 @@ describe('[BIL-001] POST /api/billing/create-subscription', () => {
     const res = await openCheckout();
     expect(res.status).toBe(500);
     expect(await res.json()).not.toHaveProperty('checkoutUrl');
+  });
+});
+
+describe('[BIL-013] POST /api/billing/create-subscription without billing details', () => {
+  it('asks for them before Razorpay hears anything', async () => {
+    store.billing_details = [{ id: 'bd-2', account_id: 'acc-2' }];
+    const res = await openCheckout();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: expect.stringContaining('Add your billing details'),
+      code: 'BILLING_DETAILS_REQUIRED',
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(store.subscription_events).toEqual([]);
+  });
+
+  it('needs none where no payment is taken', async () => {
+    store.billing_details = [];
+    vi.stubEnv('RAZORPAY_KEY_ID', '');
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    expect((await openCheckout()).status).toBe(200);
   });
 });

@@ -152,6 +152,7 @@ export function GateRequestsSheet({
             style={sheetScrollArea}
             contentContainerStyle={{
               gap: spacing.lg,
+              paddingHorizontal: spacing.lg,
               paddingBottom: spacing.md,
             }}
           >

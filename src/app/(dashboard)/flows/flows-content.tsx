@@ -26,6 +26,7 @@ import {
 
 import { useAuth } from '@/hooks/useAuth';
 import { useCan } from '@/hooks/useCan';
+import { BILLING_DETAILS_REQUIRED } from '@/lib/invoices/billing-details';
 import { openRazorpayCheckout } from '@/lib/marketplace/checkout';
 import { Button } from '@/components/ui/button';
 import { GatedButton } from '@/components/ui/gated-button';
@@ -302,7 +303,17 @@ export default function FlowsPage() {
         keyId?: string;
         itemName?: string;
         error?: string;
+        code?: string;
       };
+      if (json.code === BILLING_DETAILS_REQUIRED) {
+        toast.error(json.error, {
+          action: {
+            label: 'Add billing details',
+            onClick: () => router.push('/settings?tab=billing'),
+          },
+        });
+        return;
+      }
       if (!res.ok)
         throw new Error(json.error ?? `Checkout failed: ${res.status}`);
       if (!json.orderId || !json.keyId)

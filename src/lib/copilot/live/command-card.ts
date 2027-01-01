@@ -135,6 +135,11 @@ export function liveCommandSaved(
 export function liveHistoryText(result: LiveResult): string {
   const text = result.text ?? liveResultToText(result);
   const said = result.command?.said ?? result.pending;
+  if (result.note) {
+    const [waiting = ''] = result.notes;
+    const tail = `\n${result.note.text}\n${waiting}`;
+    return `${result.title.slice(0, Math.max(LIVE_MAX_MESSAGE_CHARS - tail.length, 0))}${tail}`;
+  }
   if (!said) return text.slice(0, LIVE_MAX_MESSAGE_CHARS);
   const tail = `\n${ASKED}${clean(said).slice(0, SAID_MAX_CHARS)}\n${LIVE_COMMAND_NOTE}`;
   const card = result.text ?? liveResultToText({ ...result, notes: [] });

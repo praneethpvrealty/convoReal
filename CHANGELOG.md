@@ -19,6 +19,57 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **A listing in Bommanahalli is no longer matched to a buyer who asked for
+  East Bengaluru.** A buyer's part of the city is matched through the
+  localities it covers, and a locality's name was looked for anywhere inside
+  the listing's text. "HAL", a locality of East Bengaluru and the SBD, was
+  therefore found inside every "-halli" name (Bommanahalli, Devanahalli,
+  Kasavanahalli, Bilekahalli), so listings in the south and north were offered
+  as East Bengaluru or SBD matches; "Jayanagar" was found inside Vijayanagar
+  and "Agara" inside every "-nagara" the same way. A locality's name now has
+  to start a word, and a name shorter than five letters has to end one as
+  well. A longer name can still carry an ending, so "Sarjapur" keeps finding
+  a listing stored as "Sarjapura". This applies to property matching and Match
+  Radar, inventory search near a place, the showcase's nearby search and the
+  "other listings in your area" reply to a lead. Helper Live already read
+  localities this way.
+- **A workspace's own services are listed with the standard ones.** A service
+  added in Settings appeared under Our Services and on the other service
+  pages, but not in the showcase's Property advisory block or on the location
+  pages. All three now list the standard services followed by the
+  workspace's own. The "Contact on WhatsApp" button on such a service page
+  opened a broken link when the connected number was stored with a plus sign
+  or spaces; it now opens the chat. Web only (public showcase).
+- **Service and location pages now look and behave like the showcase they
+  belong to.** A showcase's service pages and "Property consultant in …"
+  pages were white pages with no header, and on a `name.convoreal.com`
+  showcase they opened under the default workspace: the service page carried
+  another business's name and every location link answered "not found". They
+  now open in the workspace's own showcase design with its header (business
+  name, Browse properties, Portal Login), list the other services, and end
+  with the showcase footer. Every link keeps the visitor on the same
+  workspace. The Property advisory block on the showcase is drawn in the
+  showcase's colours and sits above the copyright line instead of below it.
+  A custom service's page text is now shown as plain text with its line
+  breaks; HTML typed there is no longer run as markup.
+  Web only (public showcase). Self-hosters on the wildcard Worker can also pin
+  `__tenant` on `/services/*` and `/property-consultants/*`, so a typed or
+  search-result address opens the right workspace too; see
+  `docs/domain-rehosting-guide.md`.
+- **A Helper Live area list no longer links to an empty screen.** After a
+  search such as "listings in North Bangalore", the card's link read "See all
+  in Inventory" and opened Inventory searching for the words "North
+  Bangalore", which no listing holds, so the screen was usually empty. The
+  link now leaves the part of the city out, keeps the filters the screen can
+  read, and says that not every filter carries over. Web and mobile.
+- **Review invoice no longer runs edge to edge in the app.** The invoice
+  review sheet's labels and fields touched both sides of the screen while its
+  title sat inset. They now line up with the title, and the Buyer, Seller and
+  Both choices keep their label centred when selected. The same fix applies to
+  the New voice campaign and its property picker, New announcement, New, Edit
+  and Send greeting, Report to owner, Ask for property details and
+  confidential-listing access sheets. Mobile only; the web editor was not
+  affected.
 - **Helper Live now confirms a meeting, reminder or new record without
   leaving.** Asking Live to schedule a meeting, set a reminder, add a lead or
   a listing, or change a record used to close Live and open the Helper chat
@@ -31,6 +82,33 @@ than a written entry. Newest first.
   number and joins your answer to the request, instead of asking for it all
   in one sentence. Several drafts at once and a question of which record still open the
   Helper chat.
+- **Ask Helper Live about your invoices.** "Which invoices are unpaid",
+  "invoices raised in December" and "show the invoice for Anand" now list the
+  invoices with number, customer, status, amount and date, on web and mobile.
+  Tap one to open it on its deal, where you send it or mark it paid. Live
+  shows invoices; it never sends one or changes its status.
+- **Call straight from a Helper Live list.** Every contact on a Live result
+  card now has a Call button, on web and mobile. Ask "who should I call
+  today" or "call Anand Rao", tap Call, and ConvoReal dials and then asks how
+  the call went, exactly as from the contact's own page, so the outcome is
+  logged. Live itself still never reads or speaks a phone number: the number
+  is read only when you tap.
+- **Helper Live understands a part of the city.** "Show commercial properties
+  in North Bangalore", "which buyers are looking in East Bengaluru" or "office
+  space on ORR" used to match only records that contained those exact words,
+  so Live found almost nothing and then listed everything instead. Live now
+  searches every locality the part covers (Hebbal, Yelahanka, Hennur and the
+  rest for the north), for listings and for contacts, on web and mobile.
+  A locality is read by the same stems as property matching, so "Indira
+  Nagar" counts as Indiranagar.
+  **Migrations required:** `20270101081804_copilot_live_area_search.sql`, then
+  `20270101090516_copilot_live_area_search_candidates.sql`.
+- **Add a note on a client by voice in Helper Live.** "Note that Anand Rao
+  wants possession by March" or "Add a note for Kiran: budget is now 2 crore"
+  drafts the note on the Live bar with the contact's name, on web and mobile.
+  Say a change to reword it, then tap Save note: it is saved as your own note
+  on that contact, and the card offers the contact. Nothing is written by
+  voice alone, and Live asks who you mean when it cannot tell.
 - **The Helper understands "Jan 4th 11:00 a.m." as a day and time.** After the
   Helper asked "When should I put this on the calendar?", answering "Schedule on
   Jan 4th 11:00 a.m." got "I have prepared the site visit… Please confirm the
@@ -81,6 +159,23 @@ than a written entry. Newest first.
   instead of making a second one. A card with no GST now says how to add it, one
   with GST reminds you to add your GSTIN when it is missing, and the Helper knows
   the Charge GST switch on a draft works on the phone too.
+- **A Stripe credit purchase cannot start until Stripe can confirm it.** Credits
+  bought through Stripe are added when Stripe's webhook reports the payment.
+  With a Stripe key set but no webhook secret, a buyer could pay and get
+  nothing. Checkout now answers that international payments are not yet
+  available until both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set.
+  Razorpay purchases are unchanged.
+
+- **Workspaces now say who they are billed as.** Settings → Billing has a Billing
+  details section where the workspace owner enters a billing name, address, State
+  and, if there is one, a GSTIN, or a country outside India. In the app it is under
+  Billing & AI credits. ConvoReal asks for them the next time someone starts or
+  upgrades a plan, buys credits or buys a flow; a team member is told to ask the
+  owner. Renewals, downgrades and cancellations never ask. Nothing is filled in
+  for you, and these are separate from the agency details on invoices you send
+  your clients. ConvoReal does not issue its own invoices from them yet.
+  **Migration required, before the app update:**
+  `20270101103807_billing_details.sql`.
 
 #### 31 December 2026
 

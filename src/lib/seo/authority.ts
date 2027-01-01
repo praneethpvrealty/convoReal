@@ -108,6 +108,31 @@ export function getAuthorityService(slug: string): AuthorityService | null {
   return AUTHORITY_SERVICES.find((service) => service.slug === slug) ?? null;
 }
 
+export function advisoryServiceLinks(
+  services: { slug: string | null; title: string }[]
+): { slug: string; name: string }[] {
+  const own = services.flatMap((service) =>
+    service.slug ? [{ slug: service.slug, name: service.title }] : []
+  );
+  return [
+    ...AUTHORITY_SERVICES.map((service) => ({
+      slug: service.slug,
+      name:
+        own.find((entry) => entry.slug === service.slug)?.name ?? service.name,
+    })),
+    ...own.filter((entry) => !getAuthorityService(entry.slug)),
+  ];
+}
+
+export function tenantHref(
+  path: string,
+  accountId: string | null | undefined
+): string {
+  if (!accountId) return path;
+  const separator = path.includes('?') ? '&' : '?';
+  return `${path}${separator}ref=${encodeURIComponent(accountId)}`;
+}
+
 export function localitySlug(value: string): string {
   return value
     .normalize('NFKD')

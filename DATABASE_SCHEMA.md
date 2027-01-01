@@ -698,7 +698,18 @@ are written only by the service role.
   what a row holds, so change it with this table. RLS on, no policies: service
   role only.
 
-### Group Q: Content safety (migration 20261229150000)
+### Group Q: Billing details (migration 20270101103807)
+
+- `billing_details`: who a workspace is billed as by us, one row per
+  `account_id`, entered by its owner: `billing_name`, `address_lines`,
+  `country`, and for India `state_code` (the GST State code) and an optional
+  `gstin`, which has to start with that code. Not the same as
+  `invoice_settings`, the letterhead of the invoices a brokerage sends its own
+  clients, and never filled in from it. `/privacy` says what a row holds, so
+  change it with this table. RLS on, no policies: the server reads and writes it
+  for `/api/billing/details`, which is for the owner only.
+
+### Group R: Content safety (migration 20261229150000)
 
 #### `content_reports` & `account_blocks`
 

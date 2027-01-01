@@ -6,6 +6,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { billingDetailsRequired } from '@/lib/billing/billing-details-gate';
 import { getOrDetectBillingGateway } from '@/lib/credits/currency';
 import { getPackagePrice } from '@/lib/credits/grant';
 import { createRazorpayOrder } from '@/lib/marketplace/razorpay';
@@ -59,6 +60,9 @@ export async function POST(request: Request) {
     const { pkg, price } = found;
 
     if (gateway === 'razorpay') {
+      const missingDetails = await billingDetailsRequired(ctx);
+      if (missingDetails) return missingDetails;
+
       const order = await createRazorpayOrder({
         amountCents: price.amount_minor,
         currency,
@@ -103,10 +107,11 @@ export async function POST(request: Request) {
     }
 
     // Stripe: hosted Checkout Session, redirect flow (no Stripe.js/Elements
-    // needed client-side).
-    if (!getStripeClient()) {
+    // needed client-side). Only the webhook adds the credits, so without its
+    // secret the buyer must not reach the payment.
+    if (!getStripeClient() || !process.env.STRIPE_WEBHOOK_SECRET) {
       console.error(
-        `[billing/credits/buy] Stripe gateway resolved for account ${ctx.accountId} but STRIPE_SECRET_KEY is not set`
+        `[billing/credits/buy] Stripe gateway resolved for account ${ctx.accountId} but STRIPE_SECRET_KEY or STRIPE_WEBHOOK_SECRET is not set`
       );
       return NextResponse.json(
         {
@@ -116,6 +121,9 @@ export async function POST(request: Request) {
         { status: 503 }
       );
     }
+
+    const missingDetails = await billingDetailsRequired(ctx);
+    if (missingDetails) return missingDetails;
 
     const baseUrl = getBaseUrl();
     const session = await createStripeCheckoutSession({

@@ -171,8 +171,8 @@ before submitting. The answers below follow section 7 of `/privacy`
 | Data type                        | Collected | Purpose                                                | Optional |
 | -------------------------------- | --------- | ------------------------------------------------------ | -------- |
 | Name, email, phone number        | Yes       | Account management, app functionality                  | No       |
-| Address                          | Yes       | App functionality (customer invoices)                  | Yes      |
-| Other personal info              | Yes       | App functionality (GSTIN and PAN on customer invoices) | Yes      |
+| Address                          | Yes       | App functionality (customer invoices, billing details) | Yes      |
+| Other personal info              | Yes       | App functionality (GSTIN/PAN for invoices and billing) | Yes      |
 | User IDs                         | Yes       | Account management, app functionality, analytics       | No       |
 | Contacts                         | Yes       | App functionality (picked contacts)                    | Yes      |
 | Approximate location             | Yes       | App functionality (nearby listings)                    | Yes      |
