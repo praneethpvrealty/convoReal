@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memorySupabase } from '@/test/memory-supabase';
 
 const state = vi.hoisted(() => ({
   store: {} as Record<string, Record<string, unknown>[]>,
   saveFails: false,
+  billing: { currency: 'INR', gateway: 'razorpay' },
+  startStripe: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/account', () => ({
@@ -36,10 +38,11 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitResponse: vi.fn(),
 }));
 vi.mock('@/lib/credits/currency', () => ({
-  getOrDetectBillingGateway: async () => ({
-    currency: 'INR',
-    gateway: 'razorpay',
-  }),
+  getOrDetectBillingGateway: async () => state.billing,
+}));
+vi.mock('@/lib/credits/stripe', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/credits/stripe')>()),
+  createStripeCheckoutSession: state.startStripe,
 }));
 vi.mock('@/lib/credits/grant', () => ({
   getPackagePrice: async () => ({
@@ -69,7 +72,16 @@ const buy = () =>
 beforeEach(() => {
   state.store = { razorpay_orders: [] };
   state.saveFails = false;
+  state.billing = { currency: 'INR', gateway: 'razorpay' };
+  state.startStripe.mockReset().mockResolvedValue({
+    sessionId: 'cs_1',
+    checkoutUrl: 'https://checkout.stripe.test/cs_1',
+  });
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe('[BIL-010] starting a credit top-up', () => {
@@ -93,5 +105,39 @@ describe('[BIL-010] starting a credit top-up', () => {
 
     expect(res.status).toBe(500);
     expect(await res.json()).not.toHaveProperty('orderId');
+  });
+
+  describe('through Stripe', () => {
+    const configure = (key: string, webhookSecret: string) => {
+      state.billing = { currency: 'USD', gateway: 'stripe' };
+      vi.stubEnv('STRIPE_SECRET_KEY', key);
+      vi.stubEnv('STRIPE_WEBHOOK_SECRET', webhookSecret);
+    };
+
+    it('opens the checkout when Stripe is set up', async () => {
+      configure('sk_test', 'whsec_test');
+      const res = await buy();
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        gateway: 'stripe',
+        checkoutUrl: 'https://checkout.stripe.test/cs_1',
+      });
+    });
+
+    it.each([
+      ['its webhook secret', 'sk_test', ''],
+      ['its key', '', 'whsec_test'],
+      ['both', '', ''],
+    ])('offers no payment without %s', async (_, key, webhookSecret) => {
+      configure(key, webhookSecret);
+      const res = await buy();
+
+      expect(res.status).toBe(503);
+      const body = await res.json();
+      expect(body.error).toMatch(/not yet available/);
+      expect(body).not.toHaveProperty('checkoutUrl');
+      expect(state.startStripe).not.toHaveBeenCalled();
+    });
   });
 });

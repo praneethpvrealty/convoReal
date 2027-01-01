@@ -19,6 +19,28 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Service and location pages now look and behave like the showcase they
+  belong to.** A showcase's service pages and "Property consultant in …"
+  pages were white pages with no header, and on a `name.convoreal.com`
+  showcase they opened under the default workspace: the service page carried
+  another business's name and every location link answered "not found". They
+  now open in the workspace's own showcase design with its header (business
+  name, Browse properties, Portal Login), list the other services, and end
+  with the showcase footer. Every link keeps the visitor on the same
+  workspace. The Property advisory block on the showcase is drawn in the
+  showcase's colours and sits above the copyright line instead of below it.
+  A custom service's page text is now shown as plain text with its line
+  breaks; HTML typed there is no longer run as markup.
+  Web only (public showcase). Self-hosters on the wildcard Worker can also pin
+  `__tenant` on `/services/*` and `/property-consultants/*`, so a typed or
+  search-result address opens the right workspace too; see
+  `docs/domain-rehosting-guide.md`.
+- **A Helper Live area list no longer links to an empty screen.** After a
+  search such as "listings in North Bangalore", the card's link read "See all
+  in Inventory" and opened Inventory searching for the words "North
+  Bangalore", which no listing holds, so the screen was usually empty. The
+  link now leaves the part of the city out, keeps the filters the screen can
+  read, and says that not every filter carries over. Web and mobile.
 - **Review invoice no longer runs edge to edge in the app.** The invoice
   review sheet's labels and fields touched both sides of the screen while its
   title sat inset. They now line up with the title, and the Buyer, Seller and
@@ -39,6 +61,27 @@ than a written entry. Newest first.
   number and joins your answer to the request, instead of asking for it all
   in one sentence. Several drafts at once and a question of which record still open the
   Helper chat.
+- **Ask Helper Live about your invoices.** "Which invoices are unpaid",
+  "invoices raised in December" and "show the invoice for Anand" now list the
+  invoices with number, customer, status, amount and date, on web and mobile.
+  Tap one to open it on its deal, where you send it or mark it paid. Live
+  shows invoices; it never sends one or changes its status.
+- **Call straight from a Helper Live list.** Every contact on a Live result
+  card now has a Call button, on web and mobile. Ask "who should I call
+  today" or "call Anand Rao", tap Call, and ConvoReal dials and then asks how
+  the call went, exactly as from the contact's own page, so the outcome is
+  logged. Live itself still never reads or speaks a phone number: the number
+  is read only when you tap.
+- **Helper Live understands a part of the city.** "Show commercial properties
+  in North Bangalore", "which buyers are looking in East Bengaluru" or "office
+  space on ORR" used to match only records that contained those exact words,
+  so Live found almost nothing and then listed everything instead. Live now
+  searches every locality the part covers (Hebbal, Yelahanka, Hennur and the
+  rest for the north), for listings and for contacts, on web and mobile.
+  A locality is read by the same stems as property matching, so "Indira
+  Nagar" counts as Indiranagar.
+  **Migrations required:** `20270101081804_copilot_live_area_search.sql`, then
+  `20270101090516_copilot_live_area_search_candidates.sql`.
 - **Add a note on a client by voice in Helper Live.** "Note that Anand Rao
   wants possession by March" or "Add a note for Kiran: budget is now 2 crore"
   drafts the note on the Live bar with the contact's name, on web and mobile.
@@ -104,6 +147,12 @@ than a written entry. Newest first.
   `checkout.session.async_payment_succeeded` to the Stripe webhook (Stripe Dashboard
   → Developers → Webhooks). Without it, a customer who pays with one of those
   methods never gets their credits.
+- **A Stripe credit purchase cannot start until Stripe can confirm it.** Credits
+  bought through Stripe are added when Stripe's webhook reports the payment.
+  With a Stripe key set but no webhook secret, a buyer could pay and get
+  nothing. Checkout now answers that international payments are not yet
+  available until both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set.
+  Razorpay purchases are unchanged.
 
 #### 31 December 2026
 

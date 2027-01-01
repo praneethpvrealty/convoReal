@@ -22,7 +22,7 @@ import {
   liveCommandCard,
   liveHistoryText,
 } from './command-card';
-import { liveEntity } from './catalog';
+import { LIVE_ENTITIES, liveEntity } from './catalog';
 import { LIVE_INVOICE_WHO, type LiveInvoicePlan } from './invoice';
 import { SCHEDULE_TIME_ASK, SCHEDULE_TIME_REPLY } from '../commands';
 import {
@@ -680,6 +680,149 @@ describe('Helper Live agent', () => {
     await runLiveTurn(input);
     const result = events.find((event) => event.type === 'result');
     expect(result?.type === 'result' && result.result.groups[0].total).toBe(40);
+  });
+
+  it('[CPL-062] tells the model to read invoices that exist and never to claim one was sent', () => {
+    const prompt = buildLiveSystemPrompt({
+      pathname: '/pipelines',
+      languageName: 'English',
+      now: new Date('2027-01-01T06:00:00Z'),
+    });
+    expect(prompt).toContain('- invoices: Brokerage invoices raised on deals');
+    expect(prompt).toContain(
+      'Use find_records on invoices (status "unpaid" covers issued and sent'
+    );
+    expect(prompt).toContain('Never say an invoice was sent, issued or paid.');
+  });
+
+  it('[CPL-061] tells the model a request to call someone is answered with their row', () => {
+    const prompt = buildLiveSystemPrompt({
+      pathname: '/contacts',
+      languageName: 'English',
+      now: new Date('2027-01-01T06:00:00Z'),
+    });
+    expect(prompt).toContain('"Call / phone / ring <person>"');
+    expect(prompt).toContain('has a Call button that dials');
+    expect(prompt).toContain('You never see or say a phone number.');
+    for (const entity of LIVE_ENTITIES) {
+      expect(entity.select).not.toMatch(/phone/i);
+    }
+  });
+
+  it('[CPL-060] tells the model a part of the city was searched by its localities', async () => {
+    const { input, model } = setup(
+      [
+        '{"task":"Listings","calls":[{"tool":"find_records","args":{"entity":"properties","text":"North Bangalore","filters":{"type":"commercial"}}}]}',
+        '{"final":{"title":"1 commercial listing in North Bangalore","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        message: 'Show commercial properties in North Bangalore',
+        records: vi.fn(async () => ({
+          ...foundListings(['Shop in Hebbal']),
+          zones: ['North Bengaluru'],
+        })),
+      }
+    );
+    await runLiveTurn(input);
+    expect(input.records).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(model.mock.calls[1])).toContain(
+      'North Bengaluru was searched by every locality it covers'
+    );
+    expect(
+      buildLiveSystemPrompt({
+        pathname: '/inventory',
+        languageName: 'English',
+        now: new Date('2027-01-01T06:00:00Z'),
+      })
+    ).toContain('the app searches every locality it covers');
+  });
+
+  it('[CPL-060] does not offer the list screen as the same list for a part of the city', async () => {
+    const { events, input } = setup(
+      [
+        '{"task":"Listings","calls":[{"tool":"find_records","args":{"entity":"properties","text":"North Bangalore","filters":{"type":"villa"}}}]}',
+        '{"final":{"title":"1 villa in North Bangalore","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        message: 'Show villas in North Bangalore',
+        records: vi.fn(async () => ({
+          ...foundListings(['Villa in Hebbal']),
+          total: 14,
+          zones: ['North Bengaluru'],
+        })),
+      }
+    );
+    await runLiveTurn(input);
+    const link = resultOf(events).groups[0].seeAll;
+    expect(link?.label).toBe('Open Inventory (not every filter carries over)');
+    expect(decodeURIComponent(link?.navigateTo ?? '')).not.toMatch(
+      /north|bangalore/i
+    );
+    expect(link?.navigateTo).toContain('search=villa');
+
+    const ruledOut = setup(
+      [
+        '{"task":"Listings","calls":[{"tool":"find_records","args":{"entity":"properties","text":"not in South Bangalore","filters":{"type":"villa"}}}]}',
+        '{"final":{"title":"Villas outside the south","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        message: 'Show villas not in South Bangalore',
+        records: vi.fn(async () => ({
+          ...foundListings(['Villa in Hebbal']),
+          total: 14,
+        })),
+      }
+    );
+    await runLiveTurn(ruledOut.input);
+    const other = resultOf(ruledOut.events).groups[0].seeAll;
+    expect(other?.label).toBe('Open Inventory (not every filter carries over)');
+    expect(decodeURIComponent(other?.navigateTo ?? '')).not.toMatch(
+      /south|bangalore/i
+    );
+
+    const locality = setup(
+      [
+        '{"task":"Listings","calls":[{"tool":"find_records","args":{"entity":"properties","text":"Hebbal"}}]}',
+        '{"final":{"title":"Listings in Hebbal","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        message: 'Show listings in Hebbal',
+        records: vi.fn(async () => ({
+          ...foundListings(['Villa in Hebbal']),
+          total: 14,
+        })),
+      }
+    );
+    await runLiveTurn(locality.input);
+    expect(resultOf(locality.events).groups[0].seeAll).toEqual({
+      navigateTo: '/inventory?search=Hebbal&list=all',
+      label: 'See all in Inventory',
+    });
+  });
+
+  it('[CPL-060] does not call a cut search of a part of the city the whole answer', async () => {
+    const { events, input, model } = setup(
+      [
+        '{"task":"Buyers","calls":[{"tool":"find_records","args":{"entity":"contacts","text":"North Bangalore"}}]}',
+        '{"final":{"title":"2 buyers in North Bangalore","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        message: 'Which buyers are looking in North Bangalore',
+        records: vi.fn(async () => ({
+          ...found(['Asha', 'Bala']),
+          zones: ['North Bengaluru'],
+          partial: true,
+        })),
+      }
+    );
+    await runLiveTurn(input);
+    const told = JSON.stringify(model.mock.calls[1]);
+    expect(told).toContain('this is not the whole answer for that part');
+    expect(told).not.toContain('searched by every locality it covers');
+    const result = events.find((event) => event.type === 'result');
+    expect(result?.type === 'result' && result.result.notes).toEqual([
+      LIVE_PARTIAL_NOTE,
+    ]);
   });
 
   it('[CPL-020] adds its own caveat when a list came from a capped set', async () => {

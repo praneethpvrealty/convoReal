@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { BRANDING } from '@/config/branding';
 import {
   cachedFetchFallbackAccount,
   cachedFetchShowcaseData,
@@ -10,11 +11,23 @@ import {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export interface AuthoritySearchParams {
+  account_id?: string;
+  ref?: string;
+  __tenant?: string;
+}
+
 export async function loadAuthorityContext(
-  searchParams: Promise<{ account_id?: string; ref?: string }>
+  searchParams: Promise<AuthoritySearchParams>
 ) {
   const [params, requestHeaders] = await Promise.all([searchParams, headers()]);
-  const subdomain = resolveSubdomainFromHost(requestHeaders.get('host') || '');
+  const subdomain =
+    resolveSubdomainFromHost(requestHeaders.get('host') || '') ||
+    (params.__tenant
+      ? resolveSubdomainFromHost(
+          `${params.__tenant.toLowerCase()}.${BRANDING.baseDomain}`
+        )
+      : null);
   const ref = params.account_id || params.ref;
   let accountId: string | null = null;
 

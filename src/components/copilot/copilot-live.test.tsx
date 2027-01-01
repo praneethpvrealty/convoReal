@@ -26,6 +26,21 @@ const handAnswer = vi.fn();
 const reloadLiveResults = vi.fn();
 const saved = vi.hoisted(() => ({ state: 'ready' }));
 
+const { contactRead } = vi.hoisted(() => ({ contactRead: vi.fn() }));
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: contactRead }) }),
+    }),
+  }),
+}));
+vi.mock('@/components/contacts/log-call-prompt', () => ({
+  LogCallPrompt: ({
+    dial,
+  }: {
+    dial: { name?: string | null; phone: string } | null;
+  }) => (dial ? <p>{`Log this call? ${dial.name} ${dial.phone}`}</p> : null),
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
   usePathname: () => '/pipelines',
@@ -706,6 +721,77 @@ describe('CopilotLive', () => {
     expect(refreshed).toHaveBeenCalledWith({
       queryKey: ['contact', note.contactId, 'notes'],
     });
+  });
+
+  it('[CPL-061] dials a contact from a result row and asks how the call went', async () => {
+    const events: LiveEvent[] = [
+      {
+        type: 'result',
+        result: {
+          title: '1 buyer and 1 listing',
+          groups: [
+            {
+              items: [
+                {
+                  label: 'Anand Rao',
+                  subtitle: 'Buyer',
+                  navigateTo: '/contacts?contactId=c1',
+                  ref: { entity: 'contacts', id: 'c1' },
+                },
+                {
+                  label: 'Corner site',
+                  navigateTo: '/inventory?propertyId=p1',
+                  ref: { entity: 'properties', id: 'p1' },
+                },
+              ],
+            },
+          ],
+          notes: [],
+        },
+      },
+      { type: 'done' },
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        body: null,
+        text: async () => events.map(encodeLiveEvent).join(''),
+      }))
+    );
+    const dialled = vi
+      .spyOn(window.location, 'assign')
+      .mockImplementation(() => undefined);
+    contactRead
+      .mockReset()
+      .mockResolvedValueOnce({
+        data: { id: 'c1', name: 'Anand Rao', phone: ' ' },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: { id: 'c1', name: 'Anand Rao', phone: '+919845012345' },
+        error: null,
+      });
+
+    renderLive();
+    await screen.findByLabelText('Task for the Helper');
+    push.mockClear();
+    typeTask('Who should I call today');
+    const call = await screen.findByRole('button', { name: 'Call Anand Rao' });
+    expect(
+      screen.queryByRole('button', { name: 'Call Corner site' })
+    ).toBeNull();
+
+    fireEvent.click(call);
+    await screen.findByText('No phone number is saved for this contact.');
+    expect(dialled).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Call Anand Rao' }));
+    await screen.findByText('Log this call? Anand Rao +919845012345');
+    expect(dialled).toHaveBeenCalledWith('tel:+919845012345');
+    expect(push).not.toHaveBeenCalled();
+    dialled.mockRestore();
   });
 
   it('[CPL-048] warns before a client list is shared and keeps the card while the next task runs', async () => {

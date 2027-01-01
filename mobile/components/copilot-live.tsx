@@ -24,7 +24,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { showAppDialog } from '@/components/app-dialog';
+import { AppDialog, showAppDialog } from '@/components/app-dialog';
 import { ContactPickerSheet } from '@/components/contact-picker-sheet';
 import { LiveFollowUp } from '@/components/live-follow-up';
 import { InlineLoadError } from '@/components/load-error';
@@ -54,10 +54,12 @@ import {
   createLiveInvoice,
   confirmLiveCommand,
   fetchLiveShareLinks,
+  readLiveCallNumber,
   recordLiveShare,
   runCopilotLiveTurn,
   saveLiveNote,
 } from '@/lib/copilot-live-transport';
+import { useCallLog } from '@/lib/use-call-log';
 import {
   readLiveMuted,
   saveLiveMuted,
@@ -98,6 +100,10 @@ import {
   liveCommandSaved,
   liveHistoryText,
 } from '@shared/lib/copilot/live/command-card';
+import {
+  liveCallContactId,
+  liveCallLabel,
+} from '@shared/lib/copilot/live/call';
 import {
   LIVE_NOTE_SAVE,
   LIVE_NOTE_SAVING,
@@ -207,6 +213,10 @@ export function CopilotLive({
   const [invoicing, setInvoicing] = useState(false);
   const [saving, setSaving] = useState(false);
   const draftRef = useRef<string | null>(null);
+  const { startCall, callLogProps } = useCallLog({
+    onNavigate: () => setShown(null),
+  });
+  const [calling, setCalling] = useState<string | null>(null);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
   const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
@@ -739,6 +749,21 @@ export function CopilotLive({
     }
     haptic.success();
   };
+  const callContact = async (contactId: string) => {
+    if (calling) return;
+    haptic.tap();
+    stopListening();
+    setError(null);
+    setCalling(contactId);
+    const contact = await readLiveCallNumber(contactId);
+    setCalling(null);
+    if ('error' in contact) {
+      haptic.warn();
+      setError(contact.error);
+      return;
+    }
+    startCall(contact);
+  };
   const saveNote = async () => {
     const note = result?.note;
     if (!result || !note || saving) return;
@@ -841,6 +866,7 @@ export function CopilotLive({
       style={[StyleSheet.absoluteFill, styles.layer]}
       testID="copilot-live"
     >
+      <AppDialog {...callLogProps} />
       <ContactPickerSheet
         visible={choosing}
         onClose={() => setShareFor(null)}
@@ -1141,61 +1167,87 @@ export function CopilotLive({
                           const href = liveAppHref(item.navigateTo);
                           const choice =
                             result.pick && item.ref ? item.ref : null;
+                          const callId = liveCallContactId(result, item);
                           return (
-                            <Pressable
-                              key={itemIndex}
-                              disabled={!href && !choice}
-                              onPress={() => {
-                                if (choice && result.pick) {
+                            <View key={itemIndex} style={styles.callRow}>
+                              <Pressable
+                                disabled={!href && !choice}
+                                onPress={() => {
+                                  if (choice && result.pick) {
+                                    haptic.tap();
+                                    runTurn(result.pick.task, false, choice);
+                                    return;
+                                  }
+                                  if (!href) return;
                                   haptic.tap();
-                                  runTurn(result.pick.task, false, choice);
-                                  return;
-                                }
-                                if (!href) return;
-                                haptic.tap();
-                                setShown(null);
-                                router.push(href as Href);
-                              }}
-                              accessibilityRole="button"
-                              style={[
-                                styles.item,
-                                {
-                                  borderColor: colors.border,
-                                  backgroundColor: colors.surfaceSunken,
-                                },
-                              ]}
-                            >
-                              <View style={styles.flex}>
-                                <Text
-                                  numberOfLines={1}
-                                  style={{
-                                    color: colors.text,
-                                    fontFamily: f.semibold,
-                                    fontSize: 14,
-                                  }}
-                                >
-                                  {item.label}
-                                </Text>
-                                {item.subtitle ? (
+                                  setShown(null);
+                                  router.push(href as Href);
+                                }}
+                                accessibilityRole="button"
+                                style={[
+                                  styles.item,
+                                  styles.flex,
+                                  {
+                                    borderColor: colors.border,
+                                    backgroundColor: colors.surfaceSunken,
+                                  },
+                                ]}
+                              >
+                                <View style={styles.flex}>
                                   <Text
-                                    numberOfLines={2}
-                                    style={[
-                                      type.caption,
-                                      { color: colors.textMuted },
-                                    ]}
+                                    numberOfLines={1}
+                                    style={{
+                                      color: colors.text,
+                                      fontFamily: f.semibold,
+                                      fontSize: 14,
+                                    }}
                                   >
-                                    {item.subtitle}
+                                    {item.label}
                                   </Text>
+                                  {item.subtitle ? (
+                                    <Text
+                                      numberOfLines={2}
+                                      style={[
+                                        type.caption,
+                                        { color: colors.textMuted },
+                                      ]}
+                                    >
+                                      {item.subtitle}
+                                    </Text>
+                                  ) : null}
+                                </View>
+                                {href || choice ? (
+                                  <Ionicons
+                                    name="chevron-forward"
+                                    size={16}
+                                    color={colors.textFaint}
+                                  />
                                 ) : null}
-                              </View>
-                              {href || choice ? (
-                                <Ionicons
-                                  name="chevron-forward"
-                                  size={16}
-                                  color={colors.textFaint}
-                                />
+                              </Pressable>
+                              {callId ? (
+                                <Pressable
+                                  onPress={() => void callContact(callId)}
+                                  disabled={calling !== null}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={liveCallLabel(item)}
+                                  hitSlop={4}
+                                  style={[
+                                    styles.callButton,
+                                    {
+                                      borderColor: colors.border,
+                                      backgroundColor: colors.surfaceSunken,
+                                      opacity: calling !== null ? 0.6 : 1,
+                                    },
+                                  ]}
+                                >
+                                  <Ionicons
+                                    name="call-outline"
+                                    size={18}
+                                    color={colors.primary}
+                                  />
+                                </Pressable>
                               ) : null}
-                            </Pressable>
+                            </View>
                           );
                         })}
                       </>
@@ -1893,6 +1945,15 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: 8,
+  },
+  callRow: { flexDirection: 'row', alignItems: 'stretch', gap: 6 },
+  callButton: {
+    width: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: radius.md,
   },
   seeAll: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   actions: {
