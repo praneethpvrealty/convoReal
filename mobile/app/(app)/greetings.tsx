@@ -606,7 +606,11 @@ function ComposeGreetingSheet({
       <ScrollView
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ gap: spacing.md, paddingBottom: spacing.lg }}
+        contentContainerStyle={{
+          gap: spacing.md,
+          paddingHorizontal: spacing.lg,
+          paddingBottom: spacing.lg,
+        }}
         onContentSizeChange={() => {
           if (!showResultRef.current) return;
           showResultRef.current = false;
@@ -821,7 +825,11 @@ function EditGreetingSheet({
     >
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ gap: spacing.md, paddingBottom: spacing.lg }}
+        contentContainerStyle={{
+          gap: spacing.md,
+          paddingHorizontal: spacing.lg,
+          paddingBottom: spacing.lg,
+        }}
       >
         <TextField
           label="Greeting message"
@@ -1083,7 +1091,11 @@ function SendGreetingSheet({
       >
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ gap: spacing.md, paddingBottom: spacing.lg }}
+          contentContainerStyle={{
+            gap: spacing.md,
+            paddingHorizontal: spacing.lg,
+            paddingBottom: spacing.lg,
+          }}
         >
           <SectionLabel text="Send from" style={{ color: colors.textMuted }} />
           <View

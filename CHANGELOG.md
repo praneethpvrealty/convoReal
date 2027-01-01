@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Review invoice no longer runs edge to edge in the app.** The invoice
+  review sheet's labels and fields touched both sides of the screen while its
+  title sat inset. They now line up with the title, and the Buyer, Seller and
+  Both choices keep their label centred when selected. The same fix applies to
+  the New voice campaign and its property picker, New announcement, New, Edit
+  and Send greeting, Report to owner, Ask for property details and
+  confidential-listing access sheets. Mobile only; the web editor was not
+  affected.
 - **Helper Live now confirms a meeting, reminder or new record without
   leaving.** Asking Live to schedule a meeting, set a reminder, add a lead or
   a listing, or change a record used to close Live and open the Helper chat

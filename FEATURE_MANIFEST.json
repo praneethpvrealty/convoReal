@@ -12440,6 +12440,16 @@
               "case": "[UIX-061]"
             }
           ]
+        },
+        {
+          "id": "UIX-062",
+          "rule": "A mobile bottom sheet's content never touches the screen edges. BottomSheet in mobile/components/sheet.tsx pads only its title row, so every sheet insets its own content by spacing.lg to line up with the title. The Review invoice, New voice campaign, Select property, New announcement, New, Edit and Send greeting, Report to owner, Ask for property details and confidential-listing access sheets name that inset on their scrolling content, and the owner report on its load error too; before, their labels and fields ran edge to edge under an inset title.",
+          "tests": [
+            {
+              "file": "mobile/lib/sheet-content-inset.test.ts",
+              "case": "[UIX-062]"
+            }
+          ]
         }
       ]
     },
