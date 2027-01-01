@@ -15,12 +15,13 @@ basic row per payment after a deletion. Code was read at `2e496f1e` on `main` an
 
 ## Where the decisions stand
 
-| Point                                                               | Status                               |
-| ------------------------------------------------------------------- | ------------------------------------ |
-| ConvoReal's invoices belong to the workspace, and need a kept copy  | Decided, as recorded in #1673's note |
-| Each invoice is copied to the archive on the day it is issued       | Decided on 1 January 2027            |
-| The first archive copy goes in Supabase, which the app already uses | The owner's preference               |
-| The everyday copy goes after 3 months, 6 months or later            | Open                                 |
+| Point                                                                                                    | Status                                                                        |
+| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| ConvoReal's invoices belong to the workspace, and need a kept copy                                       | Decided, as recorded in #1673's note                                          |
+| Each invoice is copied to the archive on the day it is issued                                            | Decided on 1 January 2027                                                     |
+| The first archive copy goes in Supabase, which the app already uses                                      | The owner's preference                                                        |
+| The everyday copy goes after six months                                                                  | Decided on 1 January 2027, over three months                                  |
+| The archive copy is kept for 72 months from the annual-return due date, longer for proceedings or a hold | The owner's decision on 1 January 2027. An accountant still has to confirm it |
 
 ## What exists today
 
@@ -137,26 +138,37 @@ Supabase also has object versioning, which can undo an overwrite or a delete. It
 [public alpha](https://supabase.com/docs/guides/storage/buckets/object-versioning), and
 the server key can still delete a version for good. It is a convenience, not a lock.
 
-## 3 or 6 months: what it changes
+## The everyday copy goes after six months
 
-Supabase has one storage price and no cheaper tier to move files to, so moving them
-between buckets saves nothing. With the archive copy made on the day of issue, the
-period only decides when the everyday copy goes.
+The owner chose six months over three. It applies only to the everyday copy, the one
+the workspace sees. The archive copy is still made on the day of issue and is not
+affected.
 
-| Everyday copy goes after | For                                           | Against                                                       |
-| ------------------------ | --------------------------------------------- | ------------------------------------------------------------- |
-| 3 months                 | Least customer data in everyday use           | Most requests have to go to the archive                       |
-| 6 months                 | Covers more questions about recent payments   | Usually shorter than the time in which a credit note can come |
-| The workspace is deleted | Customers can open their own invoices anytime | Customer data stays in everyday use for longest               |
+- This note counts the six months from the day the invoice is issued, which the owner
+  has still to confirm.
+- If the workspace is deleted sooner, the everyday copy goes with it.
+- At six months it is removed only if the archive copy and the outside copy are both
+  confirmed and their fingerprints match. If either is missing, it stays and the daily
+  check reports it.
+- After that the invoice is opened from the archive. Customers cannot do that
+  themselves, so they need a way to ask for it.
+
+Supabase has one storage price and no cheaper tier to move files to, so this saves
+almost nothing. It keeps less customer data in everyday use.
 
 A credit note can be declared until
 [30 November after the financial year, or the annual return if that is earlier](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter7/section34_v1.00.html).
-An archived invoice therefore has to stay findable and linkable whichever is chosen.
+That is usually more than six months after the invoice, so an archived invoice has to
+stay findable and linkable.
 
-Neither period is a legal one. The time an invoice has to be kept does not run from
+Six months is not a legal period. The time an invoice has to be kept does not run from
 the day it is archived or the day the workspace is deleted.
 
-## How long it is kept
+## How long the archive copy is kept
+
+**The owner's decision: 72 months from the due date of the annual return for the
+invoice's year, and longer where proceedings or a hold require it.** An accountant has
+to confirm this before anything is erased.
 
 [Section 36](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter8/section36_v1.00.html)
 asks a registered person to keep accounts and records until 72 months after the due
@@ -170,13 +182,18 @@ if that is later.
 | 2027-28        | 31 December 2028          | 31 December 2034 | 31 March 2035             |
 
 - Due dates have been extended before. The record stores the real due date for its
-  year, and the erase date follows it.
+  year, and the erase date follows it. With no due date recorded there is no erase date,
+  and the invoice stays.
+- Proceedings are covered by a hold, which stays until one year after they are finally
+  settled. If the 72 months end later than that, they still apply.
 - #1673 works its date out from the payment, so an extension of more than three months
   would outlast it. That year would need a hold.
-- Other rules may ask for longer. #1673's `docs/deleted-workspace-payment-retention.md`
-  compares them.
-- Nothing is erased until the period is confirmed. The archive starts with a hold over
-  everything, as #1673 does.
+- On the usual dates the archive copy could go three months before #1673's row, which
+  this note does not change.
+- Other rules may ask for longer, and then the longer period applies. #1673's
+  `docs/deleted-workspace-payment-retention.md` compares them.
+- **Nothing is erased until an accountant confirms the period.** The archive starts with
+  a hold over everything, as #1673 does, and the end of the 72 months does not lift it.
 
 **Invoices are not complete books.**
 [Section 35](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter8/section35_v1.00.html)
@@ -220,14 +237,15 @@ A restore test passes when, using only the outside copy:
   before the first invoice is archived, and so do the screens that describe a deletion.
 - Opening an archived invoice is for the platform admins only, and each opening is
   logged.
-- When the period ends and no hold applies, the record, the PDF and every outside
-  version are erased together.
+- Once an accountant has confirmed the period, it has ended and no hold applies, the
+  record, the PDF and every outside version are erased together.
 
 ## Still undecided
 
 **For the owner**
 
-- 3 months, 6 months, or until the workspace is deleted, for the everyday copy.
+- Whether the six months run from the day of issue, as this note assumes.
+- How a customer asks for an invoice older than six months.
 - Where the outside copy lives, and who can open it.
 - How often a restore is tested, and who does it.
 
@@ -237,6 +255,7 @@ A restore test passes when, using only the outside copy:
   issued properly until they are answered.
 - Whether an invoice, a receipt voucher or both are due when a plan or credit pack is
   paid in advance.
+- Whether 72 months from the annual-return due date is right for the archive copy.
 - The annual-return due dates that apply, and how to count for a year with no annual
   return.
 - Whether the income-tax rules ask for a longer period, or a daily backup in India.
@@ -253,7 +272,10 @@ A restore test passes when, using only the outside copy:
    invoices.
 4. Change `/privacy` and the deletion screens.
 5. Issue ConvoReal's first invoice, with its own number series.
-6. Decide when the everyday copy goes, and only then remove any.
+6. Remove everyday copies once they are six months old and both other copies are
+   confirmed.
+7. Erase archive copies only after an accountant confirms the period, the 72 months are
+   over and no hold applies.
 
 Steps 2 to 4 come before step 5. An invoice issued before the archive record exists
 would be lost if its workspace were deleted.
