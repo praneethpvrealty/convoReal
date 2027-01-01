@@ -175,7 +175,7 @@ export async function handleEnquiryCardReply(
   // Approve (and the legacy "details" button): the complete details —
   // photo, price, specs, description and the listing link — straight to
   // the buyer's number.
-  await handlePropertyShareYesReply(
+  const sent = await handlePropertyShareYesReply(
     action.propertyId,
     accountId,
     configOwnerUserId,
@@ -184,7 +184,11 @@ export async function handleEnquiryCardReply(
     lead.phone as string
   );
   await confirmToAgent(
-    `✅ Approved — complete details for ${propertyLabel} sent to ${lead.name || lead.phone} on WhatsApp.`
+    sent === true
+      ? `✅ Approved — complete details for ${propertyLabel} sent to ${lead.name || lead.phone} on WhatsApp.`
+      : sent === 'unavailable'
+        ? `⚠️ Stopped — ${propertyLabel} became unavailable while its details were being sent. ${lead.name || lead.phone} was told it is not available.`
+        : `⚠️ The details for ${propertyLabel} could not all be sent to ${lead.name || lead.phone}. Check the thread in the inbox.`
   );
   return true;
 }

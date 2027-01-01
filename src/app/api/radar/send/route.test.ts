@@ -31,12 +31,15 @@ vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
     sendWhatsAppMessageAndPersist(...args),
 }));
 
+const logPropertyShare = vi.fn();
 vi.mock('@/lib/whatsapp/share-property-send', () => ({
-  logPropertyShare: async () => undefined,
+  logPropertyShare: (...args: unknown[]) => logPropertyShare(...args),
 }));
 
+const sendListingFeedbackPrompt = vi.fn();
 vi.mock('@/lib/whatsapp/listing-feedback', () => ({
-  sendListingFeedbackPrompt: async () => undefined,
+  sendListingFeedbackPrompt: (...args: unknown[]) =>
+    sendListingFeedbackPrompt(...args),
 }));
 
 vi.mock('@/lib/showcase/account-showcase-url', () => ({
@@ -254,6 +257,255 @@ describe('[RDR-002] POST /api/radar/send for a buyer update', () => {
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe('LISTING_UNAVAILABLE');
     expect(recipients()).toEqual([]);
+  });
+});
+
+describe('[SAF-005] POST /api/radar/send on a listing hidden while it goes out', () => {
+  const HIDDEN =
+    'ConvoReal has hidden this listing after a report, so it cannot be sent. Contact support to ask for a review.';
+  const GONE = 'This listing has been deleted, so it was not sent.';
+  const UNREAD =
+    'This listing could not be checked, so it was not sent. Try again.';
+  const TEMPLATE = {
+    id: 'tpl-1',
+    account_id: 'account-1',
+    name: 'new_property_alert',
+    status: 'APPROVED',
+    category: 'UTILITY',
+    language: 'en_US',
+    body_text: 'Hi {{1}}! New listing: {{2}} — {{3}} at {{4}}.',
+    buttons: [],
+  };
+  const IDS = ['matched-1', 'matched-2', 'matched-3'];
+  const hide = (row = tables.properties[0]) => {
+    row.moderation_hold_at = '2026-12-30T05:00:00.000Z';
+  };
+  const kinds = () =>
+    sendWhatsAppMessageAndPersist.mock.calls.map(
+      ([args]) => (args as { kind: string }).kind
+    );
+  const afterSend = (count: number, act: () => void) => {
+    sendWhatsAppMessageAndPersist.mockImplementation(async () => {
+      if (sendWhatsAppMessageAndPersist.mock.calls.length === count) act();
+      return { success: true };
+    });
+  };
+  const failReads = (times: number) => {
+    const from = db.from;
+    let left = times;
+    db.from = ((table: string) => {
+      const query = from(table);
+      if (table !== 'properties') return query;
+      const { select } = query;
+      query.select = (columns, options) => {
+        const asked = select(columns, options);
+        if (columns === 'moderation_hold_at' && left > 0) {
+          left -= 1;
+          asked.maybeSingle = (async () => ({
+            data: null,
+            error: { message: 'invented outage' },
+          })) as unknown as typeof asked.maybeSingle;
+        }
+        return asked;
+      };
+      return query;
+    }) as typeof from;
+  };
+  const alert = async (targetIds = IDS) => {
+    const res = await POST(request({ eventId: 'event-1', targetIds }));
+    return { status: res.status, body: await res.json() };
+  };
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    tables.properties[0].images = ['https://cdn.example.com/plot.jpg'];
+    (eventRow.matches as Row[]).push({
+      id: 'matched-3',
+      name: 'Third',
+      score: 80,
+      chips: [],
+    });
+    tables.contacts.push({
+      id: 'matched-3',
+      account_id: 'account-1',
+      name: 'Third',
+    });
+    tables.conversations.push({
+      id: 'conv-3',
+      account_id: 'account-1',
+      contact_id: 'matched-3',
+    });
+    tables.messages.push({
+      conversation_id: 'conv-3',
+      sender_type: 'customer',
+      created_at: new Date().toISOString(),
+    });
+  });
+
+  it('sends everyone the photo, the details and the prompt when nothing changes', async () => {
+    const { status, body } = await alert();
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ sent: 3, failed: 0 });
+    expect(kinds()).toEqual([
+      'media',
+      'text',
+      'media',
+      'text',
+      'media',
+      'text',
+    ]);
+    expect(sendListingFeedbackPrompt).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ['hidden', () => hide(), HIDDEN],
+    [
+      'deleted',
+      () => {
+        tables.properties.length = 0;
+      },
+      GONE,
+    ],
+  ])(
+    'sends nobody else the alert once the listing is %s, and leaves them unrecorded',
+    async (_how, act, reason) => {
+      afterSend(2, act);
+      const { status, body } = await alert();
+      expect(status).toBe(200);
+      expect(body.results).toEqual([
+        { id: 'matched-1', status: 'sent', channel: 'freeform' },
+        { id: 'matched-2', status: 'failed', error: reason },
+        { id: 'matched-3', status: 'failed', error: reason },
+      ]);
+      expect(recipients()).toEqual(['matched-1', 'matched-1']);
+      expect(sendListingFeedbackPrompt).not.toHaveBeenCalled();
+      expect(logPropertyShare).toHaveBeenCalledTimes(1);
+      expect(eventRow).toMatchObject({
+        sent_count: 1,
+        send_claimed_at: null,
+        sent_target_ids: ['matched-1'],
+      });
+    }
+  );
+
+  it('gives the reason to everyone left, even one who would need the template', async () => {
+    tables.messages.pop();
+    afterSend(2, () => hide());
+    const { body } = await alert();
+    expect(body).toMatchObject({ sent: 1, templateMissing: 0, failed: 2 });
+    expect(body.results[2]).toEqual({
+      id: 'matched-3',
+      status: 'failed',
+      error: HIDDEN,
+    });
+  });
+
+  it('stops after the photo, and keeps that person recorded', async () => {
+    afterSend(3, () => hide());
+    const { body } = await alert();
+    expect(body.results.map((r: Row) => [r.id, r.status])).toEqual([
+      ['matched-1', 'sent'],
+      ['matched-2', 'failed'],
+      ['matched-3', 'failed'],
+    ]);
+    expect(kinds()).toEqual(['media', 'text', 'media']);
+    expect(eventRow.sent_target_ids).toEqual(['matched-1', 'matched-2']);
+  });
+
+  it('reports the one photo that went rather than claiming nothing was sent', async () => {
+    afterSend(1, () => hide());
+    const { status, body } = await alert(['matched-1']);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      sent: 0,
+      failed: 1,
+      results: [{ id: 'matched-1', status: 'failed', error: HIDDEN }],
+    });
+    expect(kinds()).toEqual(['media']);
+    expect(logPropertyShare).not.toHaveBeenCalled();
+  });
+
+  it('refuses the whole alert when the hold lands before the first message', async () => {
+    const from = db.from;
+    db.from = ((table: string) => {
+      if (table === 'conversations') hide();
+      return from(table);
+    }) as typeof from;
+    const { status, body } = await alert();
+    expect(status).toBe(409);
+    expect(body.code).toBe('LISTING_UNAVAILABLE');
+    expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
+    expect(eventRow).toMatchObject({
+      status: 'new',
+      sent_count: 0,
+      send_claimed_at: null,
+    });
+    expect(eventRow.sent_target_ids ?? []).toEqual([]);
+  });
+
+  it('checks the hold before the approved template too', async () => {
+    tables.messages.length = 0;
+    tables.message_templates.push({ ...TEMPLATE });
+    const open = await alert(['matched-1']);
+    expect(open.body).toMatchObject({ sent: 1, sentViaTemplate: 1 });
+
+    afterSend(2, () => hide());
+    const { body } = await alert(['matched-2', 'matched-3']);
+    expect(body.results).toEqual([
+      { id: 'matched-2', status: 'sent', channel: 'template' },
+      { id: 'matched-3', status: 'failed', error: HIDDEN },
+    ]);
+    expect(kinds()).toEqual(['template', 'template']);
+  });
+
+  it('skips only the person whose check could not be read', async () => {
+    failReads(1);
+    const { body } = await alert();
+    expect(body.results.map((r: Row) => [r.id, r.status, r.error])).toEqual([
+      ['matched-1', 'failed', UNREAD],
+      ['matched-2', 'sent', undefined],
+      ['matched-3', 'sent', undefined],
+    ]);
+    expect(recipients()).not.toContain('matched-1');
+    expect(eventRow.sent_target_ids).toEqual(['matched-2', 'matched-3']);
+  });
+
+  it('reports failures, not an unavailable listing, when no check could be read', async () => {
+    failReads(9);
+    const { status, body } = await alert();
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ sent: 0, failed: 3 });
+    expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
+  });
+
+  it('keeps sending a buyer the other listings when one of them is hidden', async () => {
+    Object.assign(eventRow, {
+      kind: 'buyer_updated',
+      property_id: null,
+      contact_id: 'matched-1',
+      matches: ['property-1', 'property-2', 'property-3'].map((id) => ({
+        id,
+        name: id,
+        score: 90,
+        chips: [],
+      })),
+    });
+    for (const id of ['property-2', 'property-3'])
+      tables.properties.push({
+        ...tables.properties[0],
+        id,
+        title: id === 'property-2' ? 'Hidden Plot' : 'Hill View Plot',
+      });
+    afterSend(2, () => hide(tables.properties[1]));
+    const { body } = await alert(['property-1', 'property-2', 'property-3']);
+    expect(body.results.map((r: Row) => [r.id, r.status, r.error])).toEqual([
+      ['property-1', 'sent', undefined],
+      ['property-2', 'failed', HIDDEN],
+      ['property-3', 'sent', undefined],
+    ]);
+    expect(
+      JSON.stringify(sendWhatsAppMessageAndPersist.mock.calls)
+    ).not.toContain('Hidden Plot');
   });
 });
 

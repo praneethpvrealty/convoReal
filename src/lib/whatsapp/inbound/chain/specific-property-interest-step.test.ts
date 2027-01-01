@@ -25,6 +25,8 @@ vi.mock('@/lib/whatsapp/unavailable-brief-followup', () => ({
 import { createNotification } from '@/lib/notifications/create';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { handlePropertyShareYesReply } from '@/lib/whatsapp/inbound/property-share-replies';
+import { UNAVAILABLE_LISTING_AGENT_NOTE } from '@/lib/inventory/listing-status';
 import { buildUnresolvedPropertyInterestAck } from '@/lib/whatsapp/property-interest';
 import type { OwnedListing } from '@/lib/owners/owner-reply';
 import type { InboundChainContext } from './context';
@@ -44,7 +46,7 @@ const OWNED: OwnedListing = {
 
 function fakeAdmin() {
   const query: Record<string, unknown> = {};
-  for (const method of ['update', 'eq']) {
+  for (const method of ['update', 'upsert', 'eq']) {
     query[method] = vi.fn(() => query);
   }
   query.then = (resolve: (value: { error: null }) => void) =>
@@ -118,4 +120,38 @@ describe('[CNV-014] the buyer property-interest step and property owners', () =>
     );
     expect(createNotification).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('[SAF-005] a listing withdrawn while its details were being sent', () => {
+  it.each([
+    [true, 'The listing details have already been sent.'],
+    ['unavailable', UNAVAILABLE_LISTING_AGENT_NOTE],
+    [false, 'The automatic details send failed'],
+  ] as const)(
+    'tells the agent what the buyer really got when the send ends %s',
+    async (outcome, note) => {
+      vi.mocked(createNotification).mockReset();
+      vi.mocked(supabaseAdmin).mockReturnValue(
+        fakeAdmin() as unknown as ReturnType<typeof supabaseAdmin>
+      );
+      vi.mocked(handlePropertyShareYesReply).mockResolvedValue(outcome);
+      const result = await specificPropertyInterest(
+        context({
+          enquiryPropertyId: 'prop-1',
+          enquiryPropertyTitle: 'Hill View Plot',
+          enquiryPropertyStatus: 'Available',
+          propertyReferenceNeedsAgent: false,
+        })
+      );
+      expect(result).toBe('handled');
+      const [sent] = vi.mocked(createNotification).mock.calls[0];
+      expect(sent.whatsappText).toContain(note);
+      if (outcome !== true) {
+        expect(`${sent.body} ${sent.whatsappText}`).not.toContain(
+          'already been sent'
+        );
+      }
+      expect(String(sent.body).includes('were sent')).toBe(outcome === true);
+    }
+  );
 });

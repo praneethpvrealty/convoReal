@@ -1,6 +1,8 @@
 import {
+  checkListingBeforeSend,
   isListingHidden,
   listingForBuyer,
+  withheldListing,
 } from '@/lib/moderation/listing-hold';
 import { sendListingFeedbackPrompt } from '@/lib/whatsapp/listing-feedback';
 import { accountPropertyShowcaseUrl } from '@/lib/showcase/account-showcase-url';
@@ -148,10 +150,29 @@ export async function handlePropertyShareYesReply(
     }
     detailsText += `\n👇 *Click the link below to view photos, location map, and full details:*\n${showcaseUrl}`;
 
+    const recheck = () =>
+      checkListingBeforeSend(supabaseAdmin(), accountId, propertyId);
+    const withdraw = async (): Promise<false | 'unavailable'> => {
+      const { title, status } = withheldListing(typedProperty);
+      const told = await replyListingUnavailableOnce({
+        db: supabaseAdmin(),
+        accountId,
+        userId: configOwnerUserId,
+        contactId,
+        conversationId,
+        toPhone,
+        property: { title, status, listing_type: typedProperty.listing_type },
+      });
+      return told === 'failed' ? false : 'unavailable';
+    };
+
     const firstImage = typedProperty.images?.find(
       (img: string) => img.trim().length > 0
     );
     if (firstImage) {
+      const beforePhoto = await recheck();
+      if (beforePhoto === 'unread') return false;
+      if (beforePhoto !== 'ok') return withdraw();
       await sendWhatsAppMessageAndPersist({
         accountId,
         userId: configOwnerUserId,
@@ -165,6 +186,10 @@ export async function handlePropertyShareYesReply(
         senderType: 'bot',
       });
     }
+
+    const beforeDetails = await recheck();
+    if (beforeDetails === 'unread') return false;
+    if (beforeDetails !== 'ok') return withdraw();
 
     // Send property details
     const detailsResult = await sendWhatsAppMessageAndPersist({
@@ -195,7 +220,12 @@ export async function handlePropertyShareYesReply(
     );
 
     const followUp = options.followUp ?? 'feedback';
+    if (followUp === 'none') return true;
+
     if (followUp === 'questions') {
+      const beforeQuestion = await recheck();
+      if (beforeQuestion === 'hidden' || beforeQuestion === 'gone')
+        return withdraw();
       await sendWhatsAppMessageAndPersist({
         accountId,
         userId: configOwnerUserId,
@@ -211,8 +241,6 @@ export async function handlePropertyShareYesReply(
       );
       return true;
     }
-
-    if (followUp === 'none') return true;
 
     const { data: budget } = await supabaseAdmin()
       .from('contacts')
@@ -232,17 +260,21 @@ export async function handlePropertyShareYesReply(
     // Ask for explicit listing feedback now that WhatsApp permits a
     // free-form interactive message. Explore actions stay in the same
     // list so the previous browse path remains available.
-    const feedbackSent = await sendListingFeedbackPrompt({
-      db: supabaseAdmin(),
-      accountId,
-      userId: configOwnerUserId,
-      contactId,
-      conversationId,
-      matches: [{ property: typedProperty }],
-      includeFormRow: true,
-      includeExploreRows: true,
-      sourcePropertyId: typedProperty.id,
-    });
+    const beforePrompt = await recheck();
+    if (beforePrompt === 'hidden' || beforePrompt === 'gone') return withdraw();
+    const feedbackSent =
+      beforePrompt === 'ok' &&
+      (await sendListingFeedbackPrompt({
+        db: supabaseAdmin(),
+        accountId,
+        userId: configOwnerUserId,
+        contactId,
+        conversationId,
+        matches: [{ property: typedProperty }],
+        includeFormRow: true,
+        includeExploreRows: true,
+        sourcePropertyId: typedProperty.id,
+      }));
 
     // Preserve the old browse controls if the richer feedback prompt
     // cannot be delivered for any reason.

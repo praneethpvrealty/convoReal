@@ -141,6 +141,7 @@ export async function specificPropertyInterest(
           { onConflict: 'contact_id,property_id' }
         ),
       ]);
+      const toldUnavailable = unavailableReply || shareSent === 'unavailable';
       if (feedbackWrite.error) {
         console.error(
           '[specific-property-interest] interest not recorded:',
@@ -171,7 +172,7 @@ export async function specificPropertyInterest(
           : `${contactRecord.name || senderPhone} wants ${enquiryPropertyTitle}`,
         body: [
           statusAgentLine,
-          unavailableReply
+          toldUnavailable
             ? UNAVAILABLE_LISTING_AGENT_NOTE
             : shareSent
               ? actionRequested
@@ -202,7 +203,7 @@ export async function specificPropertyInterest(
           '',
           (contentText || '').slice(0, 300),
           '',
-          unavailableReply
+          toldUnavailable
             ? UNAVAILABLE_LISTING_AGENT_NOTE
             : shareSent
               ? actionRequested

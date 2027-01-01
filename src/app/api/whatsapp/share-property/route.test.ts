@@ -171,6 +171,10 @@ function primeLookups({
       { data: conversation ? { id: conversation } : null, error: null },
     ],
     messages: [{ count: windowOpen ? 1 : 0 }],
+    properties: Array.from({ length: 3 }, () => ({
+      data: { moderation_hold_at: null },
+      error: null,
+    })),
   };
 }
 

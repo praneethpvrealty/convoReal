@@ -621,6 +621,293 @@ describe('[SAF-005] a listing hidden while its photos are being sent', () => {
   });
 });
 
+describe('[SAF-005] a listing hidden while its details are being sent', () => {
+  const HELD_AT = '2026-12-30T05:00:00.000Z';
+  const NAMES_IT = /Lotus Court|PROP-77|lotus\.jpg|lotus\.mp4/;
+  const HIDDEN = 'not actively listed at the moment';
+  const after = (count: number, act: () => void) => {
+    h.afterSend = (sent) => {
+      if (sent === count) act();
+    };
+  };
+  const hide = (store: Record<string, Row[]>) => () => {
+    store.properties[0].moderation_hold_at = HELD_AT;
+  };
+  const remove = (store: Record<string, Row[]>) => () => {
+    store.properties = [];
+  };
+  const details = (followUp?: 'feedback' | 'questions' | 'none') =>
+    handlePropertyShareYesReply(
+      LISTING,
+      ACCOUNT,
+      USER,
+      BUYER,
+      THREAD,
+      contact.phone,
+      { followUp }
+    );
+  const kinds = () =>
+    h.sends.map((send) => send.interactiveType ?? send.mediaKind ?? send.kind);
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  it('sends the photo, the details and the prompt when nothing changes', async () => {
+    const { store } = seed(false);
+    await expect(details()).resolves.toBe(true);
+    expect(kinds()).toEqual(['image', 'text', 'list']);
+    expect(store.property_shares).toHaveLength(1);
+  });
+
+  it.each([
+    ['hidden', 1, hide],
+    ['hidden', 2, hide],
+    ['deleted', 1, remove],
+    ['deleted', 2, remove],
+  ] as const)(
+    'says it is not available when it is %s after message %i, and nothing more about it',
+    async (_how, count, act) => {
+      const { store } = seed(false);
+      after(count, act(store));
+      await expect(details()).resolves.toBe('unavailable');
+      expect(h.sends).toHaveLength(count + 1);
+      expect(h.sends[count].text).toContain(HIDDEN);
+      expect(JSON.stringify(h.sends.slice(count))).not.toMatch(NAMES_IT);
+      expect(store.property_shares ?? []).toHaveLength(count - 1);
+    }
+  );
+
+  const onceRead = (db: SupabaseClient, act: () => void) => {
+    const { from } = db;
+    db.from = ((table: string) => {
+      if (table === 'showcase_settings') act();
+      return from(table);
+    }) as typeof from;
+  };
+
+  it('sends nothing at all when the check before the photo fails', async () => {
+    const { db } = seed(false);
+    onceRead(db, () => {
+      h.unreadChecks = 9;
+    });
+    await expect(details()).resolves.toBe(false);
+    expect(h.sends).toEqual([]);
+  });
+
+  it('sends no photo when it is hidden right after it was read', async () => {
+    const { db, store } = seed(false);
+    onceRead(db, hide(store));
+    await expect(details()).resolves.toBe('unavailable');
+    expect(h.sends).toHaveLength(1);
+    expect(h.sends[0].text).toContain(HIDDEN);
+    expect(JSON.stringify(h.sends)).not.toMatch(NAMES_IT);
+  });
+
+  it('does not ask for questions about it once it is hidden', async () => {
+    seed(false);
+    await expect(details('questions')).resolves.toBe(true);
+    expect(h.sends.at(-1)!.text).toContain('any specific questions');
+
+    h.sends = [];
+    const { store } = seed(false);
+    after(2, hide(store));
+    await expect(details('questions')).resolves.toBe('unavailable');
+    expect(h.sends).toHaveLength(3);
+    expect(h.sends[2].text).toContain(HIDDEN);
+  });
+
+  it('sends nothing more while the listing cannot be checked', async () => {
+    seed(false);
+    after(1, () => {
+      h.unreadChecks = 9;
+    });
+    await expect(details()).resolves.toBe(false);
+    expect(kinds()).toEqual(['image']);
+  });
+
+  it('offers the unnamed buttons when only the prompt could not be checked', async () => {
+    seed(false);
+    after(2, () => {
+      h.unreadChecks = 1;
+    });
+    await expect(details()).resolves.toBe(true);
+    expect(kinds()).toEqual(['image', 'text', 'buttons']);
+    expect(JSON.stringify(h.sends[2])).not.toMatch(NAMES_IT);
+  });
+
+  it('reports a failure when the buyer could not be told', async () => {
+    const { store } = seed(false);
+    after(1, () => {
+      hide(store)();
+      h.sendFails = true;
+    });
+    await expect(details()).resolves.toBe(false);
+  });
+
+  it('tells the agent who approved the enquiry what really went out', async () => {
+    const run = async (act?: (store: Record<string, Row[]>) => () => void) => {
+      h.sends = [];
+      h.sendFails = false;
+      h.afterSend = null;
+      const { store } = seed(false);
+      if (act) after(1, act(store));
+      await handleEnquiryCardReply(
+        { action: 'approve', propertyId: LISTING, contactId: BUYER },
+        ACCOUNT,
+        USER,
+        AGENT_THREAD
+      );
+      return toAgent().map((send) => String(send.text));
+    };
+    expect(await run()).toEqual([
+      `✅ Approved — complete details for *${TITLE}* sent to Asha Rao on WhatsApp.`,
+    ]);
+    expect(await run(hide)).toEqual([
+      `⚠️ Stopped — *${TITLE}* became unavailable while its details were being sent. Asha Rao was told it is not available.`,
+    ]);
+    expect(
+      await run(() => () => {
+        h.sendFails = true;
+      })
+    ).toEqual([
+      `⚠️ The details for *${TITLE}* could not all be sent to Asha Rao. Check the thread in the inbox.`,
+    ]);
+  });
+});
+
+describe('[SAF-005] a listing hidden while an agent shares it', () => {
+  const PHOTO_GONE = 'Its photo had already gone out.';
+  const template = {
+    id: 'tpl-1',
+    account_id: ACCOUNT,
+    name: 'new_property_alert',
+    status: 'APPROVED',
+    category: 'UTILITY',
+    language: 'en_US',
+    body_text: 'Hi {{1}}! New listing: {{2}} — {{3}} at {{4}}.',
+    buttons: [
+      { type: 'URL', text: 'View property', url: 'https://example.com/{{1}}' },
+    ],
+  };
+  const hide = (store: Record<string, Row[]>) => {
+    store.properties[0].moderation_hold_at = '2026-12-30T05:00:00.000Z';
+  };
+  const start = (windowOpen: boolean) =>
+    seed(false, {
+      message_templates: [template],
+      messages: windowOpen
+        ? [
+            {
+              id: 'in-1',
+              conversation_id: THREAD,
+              sender_type: 'customer',
+              created_at: new Date().toISOString(),
+            },
+          ]
+        : [],
+    });
+  const share = () =>
+    sendPropertyToContact({
+      accountId: ACCOUNT,
+      userId: USER,
+      contactId: BUYER,
+      contactName: 'Asha Rao',
+      property: listing(false) as unknown as Property,
+      message: `Have a look at ${TITLE}`,
+    });
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  it('goes out as the photo and the message, or the template, when nothing changes', async () => {
+    const open = start(true);
+    await expect(share()).resolves.toMatchObject({
+      sent: true,
+      channel: 'freeform',
+    });
+    expect(h.sends.map((send) => send.kind)).toEqual(['media', 'text']);
+    expect(open.store.property_shares).toHaveLength(1);
+
+    h.sends = [];
+    start(false);
+    await expect(share()).resolves.toMatchObject({
+      sent: true,
+      channel: 'template',
+    });
+    expect(h.sends.map((send) => send.kind)).toEqual(['template']);
+  });
+
+  it.each([
+    ['with a message', true],
+    ['with the template', false],
+  ])(
+    'is refused %s when the hold landed after the agent opened it',
+    async (_how, windowOpen) => {
+      const { store } = start(windowOpen);
+      hide(store);
+      await expect(share()).resolves.toMatchObject({
+        sent: false,
+        error: HIDDEN_LISTING_SEND_MESSAGE,
+      });
+      expect(h.sends).toEqual([]);
+      expect(store.property_shares ?? []).toEqual([]);
+    }
+  );
+
+  it.each([
+    ['hidden', hide, HIDDEN_LISTING_SEND_MESSAGE],
+    [
+      'deleted',
+      (store: Record<string, Row[]>) => {
+        store.properties = [];
+      },
+      'This listing has been deleted, so it was not sent.',
+    ],
+    [
+      'unreadable',
+      () => {
+        h.unreadChecks = 9;
+      },
+      'This listing could not be checked, so it was not sent. Try again.',
+    ],
+  ])(
+    'stops after the photo when the listing is %s, and says the photo went',
+    async (_how, act, reason) => {
+      const { store } = start(true);
+      h.afterSend = (count) => {
+        if (count === 1) act(store);
+      };
+      await expect(share()).resolves.toMatchObject({
+        sent: false,
+        conversationId: THREAD,
+        error: `${reason} ${PHOTO_GONE}`,
+      });
+      expect(h.sends.map((send) => send.kind)).toEqual(['media']);
+      expect(store.property_shares ?? []).toEqual([]);
+    }
+  );
+
+  it('does not fall back to the template once it is hidden', async () => {
+    h.windowClosed = true;
+    const shown = start(true);
+    await expect(share()).resolves.toMatchObject({ channel: 'template' });
+    expect(shown.store.property_shares).toHaveLength(1);
+
+    h.sends = [];
+    const { store } = start(true);
+    h.afterSend = (count) => {
+      if (count === 2) hide(store);
+    };
+    await expect(share()).resolves.toMatchObject({
+      sent: false,
+      error: `${HIDDEN_LISTING_SEND_MESSAGE} ${PHOTO_GONE}`,
+    });
+    expect(h.sends.map((send) => send.kind)).toEqual(['media', 'text']);
+  });
+});
+
 describe('[SAF-005] a new lead on a hidden listing', () => {
   const template = {
     id: 't-1',
