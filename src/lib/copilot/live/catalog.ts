@@ -1,6 +1,7 @@
 import { formatInrCompact } from '@/lib/format/currency';
 import { broadcastFollowUpMessage } from '../../broadcasts/personal-follow-up';
 import { entityHref } from '../entities';
+import { dealInvoiceHref } from './invoice';
 
 export type LiveFilterKind = 'text' | 'number' | 'date' | 'boolean';
 
@@ -9,6 +10,8 @@ export interface LiveFilter {
   kind: LiveFilterKind;
   /** Known values, shown to the model so it does not invent one. */
   values?: readonly string[];
+  /** A word that stands for several stored values ("unpaid"). */
+  groups?: Readonly<Record<string, readonly string[]>>;
   /** A SQL DATE column: bounds stay calendar days, with no time zone shift. */
   dateOnly?: true;
 }
@@ -25,6 +28,9 @@ export interface LiveEntity {
   table: string;
   select: string;
   filters: Record<string, LiveFilter>;
+  /** Columns a worded search reads in the app, for a kind of record the
+   *  shared text search does not cover and an account holds few of. */
+  words?: string;
   /** Rows no list in the product shows. */
   scope?: Array<
     | { column: string; is: null }
@@ -112,6 +118,14 @@ function budget(row: LiveRow): string | null {
 }
 
 const CONTACT_JOIN = 'contact:contacts(name, second_name, company)';
+const INVOICE_STATUSES = ['draft', 'issued', 'sent', 'paid', 'cancelled'];
+
+function invoiceStatus(value: unknown): string | null {
+  const status = text(value);
+  if (status === 'issued') return 'Unpaid · not sent yet';
+  if (status === 'sent') return 'Unpaid · sent';
+  return status ? status[0].toUpperCase() + status.slice(1) : null;
+}
 const PROPERTY_JOIN = 'property:properties(title, property_code)';
 
 export const LIVE_ENTITIES: readonly LiveEntity[] = [
@@ -401,6 +415,55 @@ export const LIVE_ENTITIES: readonly LiveEntity[] = [
       `${amount(row.execution_count) ?? 0} runs`,
     ],
     href: () => '/automations',
+  },
+  {
+    key: 'invoices',
+    singular: 'invoice',
+    plural: 'invoices',
+    about:
+      'Brokerage invoices raised on deals: number, customer, amount, date and status. "unpaid" / "outstanding" / "pending payment" is status unpaid (issued or sent, not yet paid); a draft has no number yet. Read them to answer what is unpaid, what was billed in a period or what was billed to a person. Sending, issuing and marking paid are done on the invoice itself, which the row opens.',
+    table: 'invoices',
+    select: `id, deal_id, invoice_number, invoice_date, status, grand_total, paid_at, customer:bill_to->>name, ${CONTACT_JOIN}`,
+    words: `id, invoice_number, customer:bill_to->>name, deal:deals(title), ${CONTACT_JOIN}, property:properties(title, property_code, project)`,
+    filters: {
+      status: {
+        column: 'status',
+        kind: 'text',
+        values: ['unpaid', ...INVOICE_STATUSES],
+        groups: { unpaid: ['issued', 'sent'] },
+      },
+      amount: { column: 'grand_total', kind: 'number' },
+      dated: { column: 'invoice_date', kind: 'date', dateOnly: true },
+      paid: { column: 'paid_at', kind: 'date' },
+      created: { column: 'created_at', kind: 'date' },
+    },
+    sorts: {
+      newest: 'invoice_date',
+      amount: 'grand_total',
+      recently_paid: 'paid_at',
+    },
+    defaultSort: { column: 'invoice_date', ascending: false },
+    page: '/pipelines',
+    title: (row) =>
+      [
+        text(row.invoice_number) ?? 'Draft invoice',
+        text(row.customer) ?? personName(joined(row, 'contact')),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    facts: (row) => [
+      invoiceStatus(row.status),
+      money(row.grand_total),
+      day(row.invoice_date),
+    ],
+    href: (row) =>
+      text(row.deal_id)
+        ? dealInvoiceHref(
+            String(row.deal_id),
+            String(row.id),
+            row.status === 'draft'
+          )
+        : '/pipelines',
   },
 ];
 

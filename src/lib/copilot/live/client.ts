@@ -1,3 +1,5 @@
+import { LIVE_COMMAND_CARD } from './command-card';
+import { LIVE_NOTE_CARD } from './note';
 import {
   createLiveEventReader,
   type LiveEvent,
@@ -16,6 +18,8 @@ export interface LiveTurnRequest {
   picked?: LivePicked;
   /** The record whose own screen the member is on. */
   open?: LivePicked;
+  /** The draft waiting on the last card, which a correction replaces. */
+  draft?: string;
 }
 
 const RECORD_ID =
@@ -105,6 +109,7 @@ export async function streamLiveTurn(
     JSON.stringify({
       ...request,
       commands: true,
+      cards: [LIVE_COMMAND_CARD, LIVE_NOTE_CARD],
       history: request.history.slice(-6),
     })
   );

@@ -2,8 +2,17 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BRANDING } from '@/config/branding';
-import { AUTHORITY_SERVICES, publishedLocalities } from '@/lib/seo/authority';
-import { loadAuthorityContext } from '@/lib/seo/authority-context';
+import { ChevronRight } from 'lucide-react';
+import { PublicSiteShell } from '@/components/showcase/public-site-shell';
+import {
+  advisoryServiceLinks,
+  publishedLocalities,
+  tenantHref,
+} from '@/lib/seo/authority';
+import {
+  loadAuthorityContext,
+  type AuthoritySearchParams,
+} from '@/lib/seo/authority-context';
 import { buildPublicBusinessProfile } from '@/lib/seo/business-profile';
 import {
   breadcrumbJsonLd,
@@ -14,10 +23,11 @@ import {
 import { isTeaserGated } from '@/lib/inventory/showcase-visibility';
 import { propertySlug } from '@/lib/showcase/property-slug';
 import { resolveRequestOrigin } from '@/lib/showcase/site-url';
+import { resolveShowcasePresentation } from '@/lib/showcase/style';
 
 interface PageProps {
   params: Promise<{ city: string }>;
-  searchParams: Promise<{ account_id?: string; ref?: string }>;
+  searchParams: Promise<AuthoritySearchParams>;
 }
 
 export async function generateMetadata({
@@ -70,9 +80,15 @@ export default async function ConsultantCityPage({
     )
   );
   const url = `${origin}/property-consultants/${citySlug}`;
+  const homeHref = tenantHref('/', context.accountId);
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-950">
+    <PublicSiteShell
+      siteName={businessName}
+      phone={context.settings?.contact_phone}
+      showcaseStyle={resolveShowcasePresentation(context.settings).style}
+      homeHref={homeHref}
+    >
       {[
         realEstateAgentJsonLd({
           name: businessName,
@@ -98,29 +114,32 @@ export default async function ConsultantCityPage({
           dangerouslySetInnerHTML={{ __html: jsonLdScript(data) }}
         />
       ))}
-      <div className="mx-auto max-w-5xl px-6 py-12 md:py-20">
-        <Link className="text-sm text-blue-700 hover:underline" href="/">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-6 md:py-16 lg:px-8">
+        <Link
+          className="text-primary flex min-h-11 w-fit items-center text-sm font-semibold hover:underline"
+          href={homeHref}
+        >
           ← View full property showcase
         </Link>
-        <p className="mt-10 text-sm font-medium tracking-wider text-blue-700 uppercase">
-          {businessName}
+        <p className="df-eyebrow mt-4 text-xs font-bold tracking-wider text-slate-400 uppercase">
+          Consultant locations
         </p>
-        <h1 className="mt-3 text-4xl font-bold tracking-tight md:text-5xl">
+        <h1 className="df-serif mt-3 text-4xl font-bold tracking-tight text-white md:text-5xl">
           Property consultant in {locality.name}
         </h1>
-        <p className="mt-5 max-w-3xl text-lg leading-8 text-slate-600">
+        <p className="mt-5 max-w-3xl text-lg leading-8 text-slate-400">
           Explore {locality.properties.length} currently published{' '}
           {locality.properties.length === 1 ? 'opportunity' : 'opportunities'}{' '}
           represented by {businessName} in {locality.name}. Confirm availability
           and property facts directly before making a decision.
         </p>
         {typeCounts.length > 0 && (
-          <p className="mt-4 text-sm text-slate-500">
+          <p className="mt-4 text-sm text-slate-400">
             Current inventory types: {typeCounts.join(', ')}.
           </p>
         )}
         <section className="mt-12">
-          <h2 className="text-2xl font-semibold">
+          <h2 className="df-serif text-2xl font-semibold text-white">
             Current properties in {locality.name}
           </h2>
           {publicProperties.length > 0 ? (
@@ -128,20 +147,20 @@ export default async function ConsultantCityPage({
               {publicProperties.map((property) => (
                 <article
                   key={property.id}
-                  className="rounded-2xl border bg-white p-6"
+                  className="rounded-2xl border border-slate-900 bg-slate-900/40 p-6"
                 >
-                  <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+                  <p className="text-xs font-medium tracking-wide text-slate-400 uppercase">
                     {property.type}
                   </p>
-                  <h3 className="mt-2 text-lg font-semibold">
+                  <h3 className="mt-2 text-lg font-semibold text-white">
                     <Link
-                      className="hover:text-blue-700"
+                      className="hover:text-primary transition-colors"
                       href={`/property/${propertySlug(property)}`}
                     >
                       {property.title}
                     </Link>
                   </h3>
-                  <p className="mt-2 text-sm text-slate-600">
+                  <p className="mt-2 text-sm text-slate-400">
                     {[property.sublocality, property.city]
                       .filter(Boolean)
                       .join(', ')}
@@ -150,27 +169,40 @@ export default async function ConsultantCityPage({
               ))}
             </div>
           ) : (
-            <p className="mt-4 text-slate-600">
+            <p className="mt-4 text-slate-400">
               Detailed listing pages are available after the consultancy shares
               access. Contact the team to discuss the current inventory.
             </p>
           )}
         </section>
-        <section className="mt-12 rounded-2xl border bg-white p-7">
-          <h2 className="text-2xl font-semibold">Property advisory services</h2>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            {AUTHORITY_SERVICES.map((service) => (
-              <Link
-                key={service.slug}
-                className="rounded-xl border p-4 font-medium hover:border-blue-300 hover:text-blue-700"
-                href={`/services/${service.slug}`}
-              >
-                {service.name}
-              </Link>
+        <nav aria-labelledby="advisory-services-heading" className="mt-12">
+          <h2
+            id="advisory-services-heading"
+            className="df-serif text-2xl font-semibold text-white"
+          >
+            Property advisory services
+          </h2>
+          <ul className="mt-5 text-sm">
+            {advisoryServiceLinks(context.services).map((service) => (
+              <li key={service.slug}>
+                <Link
+                  className="hover:text-primary flex min-h-11 items-center justify-between gap-3 border-t border-slate-900 py-2 font-semibold text-slate-200 transition-colors"
+                  href={tenantHref(
+                    `/services/${service.slug}`,
+                    context.accountId
+                  )}
+                >
+                  {service.name}
+                  <ChevronRight
+                    className="text-primary size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                </Link>
+              </li>
             ))}
-          </div>
-        </section>
-      </div>
-    </main>
+          </ul>
+        </nav>
+      </main>
+    </PublicSiteShell>
   );
 }

@@ -5,6 +5,7 @@ import {
   type AccountContext,
 } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { billingDetailsRequired } from '@/lib/billing/billing-details-gate';
 import { getPlanLimits } from '@/lib/billing/gates';
 import { withPlanChangeClaim } from '@/lib/billing/plan-change-claim';
 import { isUpgrade } from '@/lib/billing/plan-config';
@@ -175,6 +176,9 @@ async function upgradePlan(
   }
 
   assertPlanCanChange(live);
+  const missingDetails = await billingDetailsRequired(ctx);
+  if (missingDetails) return missingDetails;
+
   const admin = supabaseAdmin();
   await replaceScheduledChange(admin, ctx.accountId, sub, live, async () => {
     if (live.planId === newRazorpayPlanId) return;

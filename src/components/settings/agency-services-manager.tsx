@@ -386,7 +386,7 @@ export function AgencyServicesManager() {
                   Full Content (Optional)
                 </Label>
                 <Textarea
-                  placeholder="Full page content (Markdown supported)..."
+                  placeholder="Full page content. Shown as plain text; line breaks are kept."
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
                   className="min-h-[140px] flex-1 resize-none border-slate-800 bg-slate-900 text-slate-200 placeholder:text-slate-500"

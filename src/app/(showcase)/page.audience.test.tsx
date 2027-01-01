@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement, ReactNode } from 'react';
 
 const state = vi.hoisted(() => ({
@@ -153,12 +153,53 @@ async function render(params: Record<string, string>) {
       initialAgentMode?: boolean;
       agentAudience?: boolean;
       initialIds?: string[];
+      accountId: string;
+      beforeFooter?: ReactElement<{ accountId: string }>;
     },
   };
 }
 
 beforeEach(() => {
   state.targetProperty = null;
+});
+
+describe('advisory block', () => {
+  it('[PRP-105] sits inside the showcase, above its footer, and names the workspace', async () => {
+    const { tree, props } = await render({ ref: 'acct-1' });
+    const type = props.beforeFooter?.type as { name?: string } | undefined;
+    expect(type?.name).toBe('AuthorityLinks');
+    expect(props.beforeFooter?.props.accountId).toBe('acct-1');
+    const siblings = (tree as ReactElement<{ children: ReactNode[] }>).props
+      .children;
+    expect(
+      siblings.some(
+        (child) =>
+          (child as ReactElement | null)?.type &&
+          ((child as ReactElement).type as { name?: string }).name ===
+            'AuthorityLinks'
+      )
+    ).toBe(false);
+  });
+});
+
+describe('workspace named by the link', () => {
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_DEFAULT_ACCOUNT_ID;
+  });
+
+  it('[PRP-105] opens the workspace a link names even where a default workspace is configured', async () => {
+    process.env.NEXT_PUBLIC_DEFAULT_ACCOUNT_ID = 'default-acct';
+    const { props } = await render({ ref: 'acct-1' });
+    expect(props.accountId).toBe('acct-1');
+    expect(props.beforeFooter?.props.accountId).toBe('acct-1');
+  });
+
+  it('[PRP-105] keeps the listing’s own workspace when a link names another', async () => {
+    process.env.NEXT_PUBLIC_DEFAULT_ACCOUNT_ID = 'default-acct';
+    state.targetProperty = { ...buyersOnly, account_id: 'listing-acct' };
+    const { props } = await render({ ref: 'acct-1', property_id: 'x' });
+    expect(props.accountId).toBe('listing-acct');
+  });
 });
 
 describe('share token pins', () => {

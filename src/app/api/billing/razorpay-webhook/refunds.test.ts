@@ -119,6 +119,7 @@ beforeEach(() => {
     account_marketplace_items: [
       { account_id: 'acc-1', razorpay_order_id: 'order_addon' },
     ],
+    billing_payments: [],
     payment_refunds: [],
   };
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -138,6 +139,7 @@ describe('[BIL-009] Razorpay refund events', () => {
     expect(store.payment_refunds).toEqual([
       expect.objectContaining({
         account_id: 'acc-1',
+        gateway: 'razorpay',
         razorpay_refund_id: 'rfnd_1',
         razorpay_payment_id: 'pay_plan',
         razorpay_order_id: 'order_of_a_plan',
@@ -241,6 +243,28 @@ describe('[BIL-009] Razorpay refund events', () => {
       kind,
     });
     expect(notices()[0].body).toContain(says);
+  });
+
+  it('finds a plan payment whose event was saved under another id', async () => {
+    store.billing_payments = [
+      {
+        account_id: 'acc-1',
+        kind: 'subscription',
+        gateway: 'razorpay',
+        payment_id: 'pay_other',
+      },
+      {
+        account_id: 'acc-2',
+        kind: 'credit_topup',
+        gateway: 'stripe',
+        payment_id: 'pay_other',
+      },
+    ];
+    await post(refundEvent('refund.processed', { paymentId: 'pay_other' }));
+    expect(store.payment_refunds[0]).toMatchObject({
+      account_id: 'acc-1',
+      kind: 'subscription',
+    });
   });
 
   it('keeps a refund no workspace here is known for, and says so', async () => {

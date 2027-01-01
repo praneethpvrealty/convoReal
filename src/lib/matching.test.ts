@@ -539,6 +539,29 @@ describe('getMatchingContacts', () => {
       expect(getMatchingContacts(eastProperty, [southBuyer])).toHaveLength(0);
     });
 
+    it('[INB-003] does not read HAL into a -halli locality of another zone', () => {
+      const eastBuyer = createTestContact({
+        pref_property_types: ['Flat/ Apartment'],
+        pref_areas: ['East Bengaluru'],
+        pref_extracted_at: new Date().toISOString(),
+        strict_area_match: true,
+      });
+      const halProperty = createTestProperty({
+        type: 'Flat/ Apartment',
+        location: 'HAL 2nd Stage, Bengaluru',
+        sublocality: 'HAL 2nd Stage',
+      });
+      const halliProperty = createTestProperty({
+        type: 'Flat/ Apartment',
+        location: 'Bommanahalli, Bengaluru',
+        sublocality: 'Bommanahalli',
+      });
+
+      const [match] = getMatchingContacts(halProperty, [eastBuyer]);
+      expect(match?.details.location).toBe('match');
+      expect(getMatchingContacts(halliProperty, [eastBuyer])).toHaveLength(0);
+    });
+
     it('recognizes a zone stated only in an unextracted requirement', () => {
       const southBuyer = createTestContact({
         pref_property_types: ['Flat/ Apartment'],
@@ -2615,6 +2638,31 @@ describe('Named locality', () => {
     });
     const [match] = getMatchingContacts(misplaced, [plotSeeker()]);
     expect(match?.details.location).toBe('match');
+  });
+
+  it('[INB-004] does not read Vijayanagar into Vijaya Bank Layout', () => {
+    const vijayanagarBuyer = plotSeeker({ pref_areas: ['Vijayanagar'] });
+    const inTheLayout = createTestProperty({
+      type: 'Residential Plot',
+      listing_type: 'Sale',
+      location: 'Vijaya Bank Layout, Bannerghatta Road',
+      sublocality: 'Vijaya Bank Layout',
+      land_area: 2400,
+      land_area_unit: 'Sq.Ft.',
+    });
+    const inVijayanagar = createTestProperty({
+      type: 'Residential Plot',
+      listing_type: 'Sale',
+      location: 'Vijaya Nagar 2nd Stage, Bengaluru',
+      sublocality: 'Vijaya Nagar',
+      land_area: 2400,
+      land_area_unit: 'Sq.Ft.',
+    });
+    expect(getMatchingContacts(inTheLayout, [vijayanagarBuyer])).toHaveLength(
+      0
+    );
+    const [match] = getMatchingContacts(inVijayanagar, [vijayanagarBuyer]);
+    expect(match?.details.named_area).toBe('match');
   });
 
   it('[INB-004] does not treat the city as a named locality', () => {

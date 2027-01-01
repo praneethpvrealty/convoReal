@@ -24,7 +24,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { showAppDialog } from '@/components/app-dialog';
+import { AppDialog, showAppDialog } from '@/components/app-dialog';
 import { ContactPickerSheet } from '@/components/contact-picker-sheet';
 import { LiveFollowUp } from '@/components/live-follow-up';
 import { InlineLoadError } from '@/components/load-error';
@@ -49,12 +49,17 @@ import {
   liveTuckedBottom,
   meteringLevel,
 } from '@/lib/copilot-live';
+import { commandQueryKeys } from '@/lib/copilot-command-queries';
 import {
   createLiveInvoice,
+  confirmLiveCommand,
   fetchLiveShareLinks,
+  readLiveCallNumber,
   recordLiveShare,
   runCopilotLiveTurn,
+  saveLiveNote,
 } from '@/lib/copilot-live-transport';
+import { useCallLog } from '@/lib/use-call-log';
 import {
   readLiveMuted,
   saveLiveMuted,
@@ -63,6 +68,7 @@ import {
 } from '@/lib/copilot-speech';
 import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
+import { queryClient } from '@/lib/query';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import { liveOpenRecord } from '@shared/lib/copilot/live/client';
 import {
@@ -89,6 +95,20 @@ import {
   liveSharePeopleWarning,
   liveShareReady,
 } from '@shared/lib/copilot/live/share-text';
+import {
+  LIVE_COMMAND_SAVING,
+  liveCommandSaved,
+  liveHistoryText,
+} from '@shared/lib/copilot/live/command-card';
+import {
+  liveCallContactId,
+  liveCallLabel,
+} from '@shared/lib/copilot/live/call';
+import {
+  LIVE_NOTE_SAVE,
+  LIVE_NOTE_SAVING,
+  liveNoteSaved,
+} from '@shared/lib/copilot/live/note';
 import {
   LIVE_IDLE_LABEL,
   LIVE_NEXT_LABEL,
@@ -191,6 +211,12 @@ export function CopilotLive({
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [invoicing, setInvoicing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const draftRef = useRef<string | null>(null);
+  const { startCall, callLogProps } = useCallLog({
+    onNavigate: () => setShown(null),
+  });
+  const [calling, setCalling] = useState<string | null>(null);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
   const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
@@ -354,12 +380,10 @@ export function CopilotLive({
         } else {
           setShown(0);
         }
+        draftRef.current = event.result.command?.id ?? null;
         historyRef.current.push({
           role: 'assistant',
-          text: (event.result.text ?? liveResultToText(event.result)).slice(
-            0,
-            LIVE_MAX_MESSAGE_CHARS
-          ),
+          text: liveHistoryText(event.result),
         });
       } else if (event.type === 'answer') {
         onAnswer(message, event.answer as CopilotAnswer);
@@ -438,6 +462,7 @@ export function CopilotLive({
           ...(screen.length ? { screen } : {}),
           ...(picked ? { picked } : {}),
           ...(open ? { open } : {}),
+          ...(draftRef.current ? { draft: draftRef.current } : {}),
         },
         onEvent,
         controller.signal
@@ -692,6 +717,82 @@ export function CopilotLive({
     setShown(null);
     router.push('/(app)/broadcast-new');
   };
+  const confirmCommand = async () => {
+    const command = result?.command;
+    if (!result || !command || saving) return;
+    haptic.tap();
+    stopListening();
+    setError(null);
+    setSaving(true);
+    const made = await confirmLiveCommand(command);
+    setSaving(false);
+    if ('error' in made) {
+      haptic.warn();
+      setError(made.error);
+      return;
+    }
+    const saved = liveCommandSaved(result, made.navigateTo);
+    const waiting = liveHistoryText(result);
+    historyRef.current = historyRef.current.map((turn) =>
+      turn.role === 'assistant' && turn.text === waiting
+        ? { ...turn, text: liveHistoryText(saved) }
+        : turn
+    );
+    if (draftRef.current === command.id) draftRef.current = null;
+    onEditResult((kept) =>
+      kept.command?.id === command.id
+        ? liveCommandSaved(kept, made.navigateTo)
+        : kept
+    );
+    for (const key of commandQueryKeys(command.type)) {
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    }
+    haptic.success();
+  };
+  const callContact = async (contactId: string) => {
+    if (calling) return;
+    haptic.tap();
+    stopListening();
+    setError(null);
+    setCalling(contactId);
+    const contact = await readLiveCallNumber(contactId);
+    setCalling(null);
+    if ('error' in contact) {
+      haptic.warn();
+      setError(contact.error);
+      return;
+    }
+    startCall(contact);
+  };
+  const saveNote = async () => {
+    const note = result?.note;
+    if (!result || !note || saving) return;
+    haptic.tap();
+    stopListening();
+    setError(null);
+    setSaving(true);
+    const made = await saveLiveNote(note);
+    setSaving(false);
+    if ('error' in made) {
+      haptic.warn();
+      setError(made.error);
+      return;
+    }
+    const saved = liveNoteSaved(result, made.navigateTo);
+    const waiting = liveHistoryText(result);
+    historyRef.current = historyRef.current.map((turn) =>
+      turn.role === 'assistant' && turn.text === waiting
+        ? { ...turn, text: liveHistoryText(saved) }
+        : turn
+    );
+    onEditResult((kept) =>
+      kept.note?.id === note.id ? liveNoteSaved(kept, made.navigateTo) : kept
+    );
+    for (const key of ['contact-notes', 'contact-recent-note']) {
+      void queryClient.invalidateQueries({ queryKey: [key, note.contactId] });
+    }
+    haptic.success();
+  };
   const createInvoice = async () => {
     if (!result?.invoice || invoicing) return;
     haptic.tap();
@@ -765,6 +866,7 @@ export function CopilotLive({
       style={[StyleSheet.absoluteFill, styles.layer]}
       testID="copilot-live"
     >
+      <AppDialog {...callLogProps} />
       <ContactPickerSheet
         visible={choosing}
         onClose={() => setShareFor(null)}
@@ -1065,61 +1167,87 @@ export function CopilotLive({
                           const href = liveAppHref(item.navigateTo);
                           const choice =
                             result.pick && item.ref ? item.ref : null;
+                          const callId = liveCallContactId(result, item);
                           return (
-                            <Pressable
-                              key={itemIndex}
-                              disabled={!href && !choice}
-                              onPress={() => {
-                                if (choice && result.pick) {
+                            <View key={itemIndex} style={styles.callRow}>
+                              <Pressable
+                                disabled={!href && !choice}
+                                onPress={() => {
+                                  if (choice && result.pick) {
+                                    haptic.tap();
+                                    runTurn(result.pick.task, false, choice);
+                                    return;
+                                  }
+                                  if (!href) return;
                                   haptic.tap();
-                                  runTurn(result.pick.task, false, choice);
-                                  return;
-                                }
-                                if (!href) return;
-                                haptic.tap();
-                                setShown(null);
-                                router.push(href as Href);
-                              }}
-                              accessibilityRole="button"
-                              style={[
-                                styles.item,
-                                {
-                                  borderColor: colors.border,
-                                  backgroundColor: colors.surfaceSunken,
-                                },
-                              ]}
-                            >
-                              <View style={styles.flex}>
-                                <Text
-                                  numberOfLines={1}
-                                  style={{
-                                    color: colors.text,
-                                    fontFamily: f.semibold,
-                                    fontSize: 14,
-                                  }}
-                                >
-                                  {item.label}
-                                </Text>
-                                {item.subtitle ? (
+                                  setShown(null);
+                                  router.push(href as Href);
+                                }}
+                                accessibilityRole="button"
+                                style={[
+                                  styles.item,
+                                  styles.flex,
+                                  {
+                                    borderColor: colors.border,
+                                    backgroundColor: colors.surfaceSunken,
+                                  },
+                                ]}
+                              >
+                                <View style={styles.flex}>
                                   <Text
-                                    numberOfLines={2}
-                                    style={[
-                                      type.caption,
-                                      { color: colors.textMuted },
-                                    ]}
+                                    numberOfLines={1}
+                                    style={{
+                                      color: colors.text,
+                                      fontFamily: f.semibold,
+                                      fontSize: 14,
+                                    }}
                                   >
-                                    {item.subtitle}
+                                    {item.label}
                                   </Text>
+                                  {item.subtitle ? (
+                                    <Text
+                                      numberOfLines={2}
+                                      style={[
+                                        type.caption,
+                                        { color: colors.textMuted },
+                                      ]}
+                                    >
+                                      {item.subtitle}
+                                    </Text>
+                                  ) : null}
+                                </View>
+                                {href || choice ? (
+                                  <Ionicons
+                                    name="chevron-forward"
+                                    size={16}
+                                    color={colors.textFaint}
+                                  />
                                 ) : null}
-                              </View>
-                              {href || choice ? (
-                                <Ionicons
-                                  name="chevron-forward"
-                                  size={16}
-                                  color={colors.textFaint}
-                                />
+                              </Pressable>
+                              {callId ? (
+                                <Pressable
+                                  onPress={() => void callContact(callId)}
+                                  disabled={calling !== null}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={liveCallLabel(item)}
+                                  hitSlop={4}
+                                  style={[
+                                    styles.callButton,
+                                    {
+                                      borderColor: colors.border,
+                                      backgroundColor: colors.surfaceSunken,
+                                      opacity: calling !== null ? 0.6 : 1,
+                                    },
+                                  ]}
+                                >
+                                  <Ionicons
+                                    name="call-outline"
+                                    size={18}
+                                    color={colors.primary}
+                                  />
+                                </Pressable>
                               ) : null}
-                            </Pressable>
+                            </View>
                           );
                         })}
                       </>
@@ -1316,6 +1444,70 @@ export function CopilotLive({
                         {invoicing
                           ? LIVE_INVOICE_CREATING
                           : LIVE_INVOICE_CREATE}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  {result.note ? (
+                    <Pressable
+                      onPress={() => void saveNote()}
+                      disabled={saving}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: saving, busy: saving }}
+                      style={[
+                        styles.action,
+                        {
+                          borderColor: colors.primary,
+                          backgroundColor: colors.primary,
+                          opacity: saving ? 0.6 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="checkmark"
+                        size={14}
+                        color={colors.onPrimary}
+                      />
+                      <Text
+                        style={{
+                          color: colors.onPrimary,
+                          fontFamily: f.bold,
+                          fontSize: 12.5,
+                        }}
+                      >
+                        {saving ? LIVE_NOTE_SAVING : LIVE_NOTE_SAVE}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  {result.command ? (
+                    <Pressable
+                      onPress={() => void confirmCommand()}
+                      disabled={saving}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: saving, busy: saving }}
+                      style={[
+                        styles.action,
+                        {
+                          borderColor: colors.primary,
+                          backgroundColor: colors.primary,
+                          opacity: saving ? 0.6 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="checkmark"
+                        size={14}
+                        color={colors.onPrimary}
+                      />
+                      <Text
+                        style={{
+                          color: colors.onPrimary,
+                          fontFamily: f.bold,
+                          fontSize: 12.5,
+                        }}
+                      >
+                        {saving
+                          ? LIVE_COMMAND_SAVING
+                          : result.command.confirmLabel}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -1753,6 +1945,15 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: 8,
+  },
+  callRow: { flexDirection: 'row', alignItems: 'stretch', gap: 6 },
+  callButton: {
+    width: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: radius.md,
   },
   seeAll: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   actions: {

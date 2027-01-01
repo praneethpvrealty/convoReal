@@ -6256,6 +6256,65 @@ describe('broadcast send list can be edited by name', () => {
     }
   });
 
+  it('[CPL-058] both apps save a drafted change from the Live card through the Helper endpoint', () => {
+    const web = webSource('components/copilot/copilot-live.tsx');
+    const mobile = mobileSource('components/copilot-live.tsx');
+    for (const live of [web, mobile]) {
+      expect(live).toContain('result.command.confirmLabel');
+      expect(live).toContain('LIVE_COMMAND_SAVING');
+      expect(live).toContain('liveCommandSaved(kept, made.navigateTo)');
+      expect(live).toContain('kept.command?.id === command.id');
+      expect(live).toContain('liveHistoryText(event.result)');
+      expect(live).toContain(
+        'draftRef.current = event.result.command?.id ?? null'
+      );
+      expect(live).toContain(
+        '...(draftRef.current ? { draft: draftRef.current } : {})'
+      );
+    }
+    expect(web).toContain("liveCommandConfirm(command, 'web')");
+    expect(mobileSource('lib/copilot-live-transport.ts')).toContain(
+      "liveCommandConfirm(command, 'mobile')"
+    );
+  });
+
+  it('[CPL-059] both apps save a drafted note from the Live card through one route', () => {
+    const web = webSource('components/copilot/copilot-live.tsx');
+    const mobile = mobileSource('components/copilot-live.tsx');
+    for (const live of [web, mobile]) {
+      expect(live).toContain('saving ? LIVE_NOTE_SAVING : LIVE_NOTE_SAVE');
+      expect(live).toContain('kept.note?.id === note.id');
+      expect(live).toContain('liveNoteSaved(kept, made.navigateTo)');
+    }
+    expect(web).toContain('fetch(LIVE_NOTE_PATH');
+    expect(web).toContain("queryKey: ['contact', note.contactId, 'notes']");
+    expect(mobile).toContain("['contact-notes', 'contact-recent-note']");
+    expect(web).toContain('JSON.stringify({ note })');
+    const transport = mobileSource('lib/copilot-live-transport.ts');
+    expect(transport).toContain('apiFetch<unknown>(LIVE_NOTE_PATH');
+    expect(transport).toContain('JSON.stringify({ note })');
+  });
+
+  it('[CPL-061] both apps put Call on a Live contact row and read the number only on the tap', () => {
+    const web = webSource('components/copilot/copilot-live.tsx');
+    const mobile = mobileSource('components/copilot-live.tsx');
+    for (const live of [web, mobile]) {
+      expect(live).toContain('liveCallContactId(result, item)');
+      expect(live).toContain('liveCallLabel(item)');
+      expect(live).toContain('void callContact(callId)');
+    }
+    expect(web).toContain(".select('id, name, phone')");
+    expect(web).toContain('<LogCallPrompt');
+    expect(web).toContain('window.location.assign(`tel:${contact.phone}`)');
+    expect(mobile).toContain('startCall(contact)');
+    expect(mobile).toContain('<AppDialog {...callLogProps} />');
+    const transport = mobileSource('lib/copilot-live-transport.ts');
+    expect(transport).toContain(".select('id, name, phone')");
+    expect(transport).toContain('readLiveCallContact(data)');
+    expect(webSource('lib/copilot/live/catalog.ts')).not.toMatch(
+      /select:[^\n]*phone/
+    );
+  });
   it('[CPL-038] both apps hold the Helper result card inside the Live bar', () => {
     const web = webSource('components/copilot/copilot-live.tsx');
     const mobile = mobileSource('components/copilot-live.tsx');

@@ -70,8 +70,8 @@ describe('[BIL-009] what the privacy page says about a refund reported later', (
 
   it.each([
     'is deleted with the workspace',
-    'we keep a record of it: Razorpay&#x27;s refund, payment and order IDs, the amounts, the date and whether it went through',
-    'holds no name or contact details and does not say which workspace paid, but the IDs can be matched to Razorpay&#x27;s own records',
+    'If Razorpay or Stripe reports a refund after that, we keep a record of it: which of the two made it, its refund, payment and order IDs, the amounts, the date and whether it went through',
+    'holds no name or contact details and does not say which workspace paid, but the IDs can be matched to Razorpay&#x27;s or Stripe&#x27;s own records',
   ])('says: %s', (phrase) => {
     expect(entry).toContain(phrase);
   });
@@ -108,6 +108,86 @@ describe('[BIL-009] what the privacy page says about a refund reported later', (
     expect(table).toContain(
       'account_id UUID REFERENCES public.accounts(id) ON DELETE CASCADE'
     );
+    const later = read(
+      'supabase/migrations/20261230182500_billing_payments.sql'
+    );
+    expect(
+      later.match(/ALTER TABLE public\.payment_refunds\s+ADD COLUMN[^;]*;/g)
+    ).toEqual([expect.stringContaining('gateway TEXT')]);
+  });
+});
+
+describe('[BIL-012] what the privacy page says about payments to us', () => {
+  const start = section.indexOf('id="payments-to-us"');
+  const entry = section
+    .slice(start, section.indexOf('</p>', start))
+    .replace(/<!-- -->/g, '');
+
+  it.each([
+    'we keep what it was for, the amount, the currency, the date, and the payment, order, subscription and invoice IDs that Razorpay or Stripe gave it',
+    'holds no card or bank details and is deleted with the workspace',
+    'Razorpay and Stripe keep their own records',
+  ])('says: %s', (phrase) => {
+    expect(entry).toContain(phrase);
+  });
+
+  it('matches what is stored', () => {
+    const sql = read('supabase/migrations/20261230182500_billing_payments.sql');
+    const table = sql.slice(
+      sql.indexOf('CREATE TABLE'),
+      sql.indexOf('CREATE INDEX')
+    );
+    expect(
+      [...table.matchAll(/^ {2}([a-z_]+) (?:UUID|TEXT|INTEGER|TIMESTAMPTZ)/gm)]
+        .map((match) => match[1])
+        .sort()
+    ).toEqual([
+      'account_id',
+      'amount',
+      'created_at',
+      'currency',
+      'gateway',
+      'id',
+      'invoice_id',
+      'kind',
+      'order_id',
+      'paid_at',
+      'payment_id',
+      'subscription_id',
+      'updated_at',
+    ]);
+    expect(table).toContain(
+      'account_id UUID NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE'
+    );
+  });
+});
+
+describe('[BIL-013] what the privacy page says about billing details', () => {
+  it('names every detail a workspace is billed under, and when it goes', () => {
+    expect(html).toContain(
+      'we store the billing details you enter for paying us: a billing name, address, State or country, and a GSTIN if you give one. They are deleted with the workspace.'
+    );
+    const sql = read('supabase/migrations/20270101103807_billing_details.sql');
+    const table = sql.slice(
+      sql.indexOf('CREATE TABLE'),
+      sql.indexOf('ALTER TABLE')
+    );
+    expect(
+      [...table.matchAll(/^ {2}([a-z_]+) (?:UUID|TEXT|TIMESTAMPTZ)/gm)]
+        .map((match) => match[1])
+        .sort()
+    ).toEqual([
+      'account_id',
+      'address_lines',
+      'billing_name',
+      'country',
+      'created_at',
+      'gstin',
+      'id',
+      'state_code',
+      'updated_at',
+    ]);
+    expect(table).toContain('REFERENCES public.accounts(id) ON DELETE CASCADE');
   });
 });
 

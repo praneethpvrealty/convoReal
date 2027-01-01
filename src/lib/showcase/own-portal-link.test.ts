@@ -26,14 +26,18 @@ describe('[PRP-088] own-portal sign-up link', () => {
   });
 
   it('is rendered in the portal footer', () => {
-    const view = readFileSync(
-      join(process.cwd(), 'src/components/showcase/showcase-view.tsx'),
-      'utf8'
+    const source = (file: string) =>
+      readFileSync(
+        join(process.cwd(), 'src/components/showcase', file),
+        'utf8'
+      );
+    const shared = source('showcase-footer.tsx');
+    const footer = shared.slice(
+      shared.indexOf('<footer'),
+      shared.indexOf('</footer>')
     );
-    const footer = view.slice(
-      view.indexOf('<footer'),
-      view.indexOf('</footer>')
-    );
+    expect(source('showcase-view.tsx')).toContain('<ShowcaseFooter');
+    expect(source('public-site-shell.tsx')).toContain('<ShowcaseFooter');
     expect(footer).toContain('href={ownPortalSignupUrl()}');
     expect(footer).toContain('{OWN_PORTAL_LINK_LABEL}');
     expect(footer).toContain('rel="noopener"');

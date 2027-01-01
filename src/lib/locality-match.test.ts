@@ -82,6 +82,58 @@ describe('textContainsLocality', () => {
     ).toBe(true);
   });
 
+  it('[INB-003] takes the plain name only from the start of a word', () => {
+    expect(textContainsLocality('Bommanahalli', 'HAL')).toBe(false);
+    expect(textContainsLocality('Vijayanagara', 'Agara')).toBe(false);
+    expect(textContainsLocality('Vijayanagar, Attiguppe', 'Jayanagar')).toBe(
+      false
+    );
+    expect(textContainsLocality('HAL 3rd Stage', 'HAL')).toBe(true);
+    expect(textContainsLocality('Agara, HSR Layout', 'Agara')).toBe(true);
+    expect(textContainsLocality('Jayanagar 4th Block', 'Jayanagar')).toBe(true);
+  });
+
+  it('[INB-003] lets only a name of five letters or more run on into an ending', () => {
+    expect(textContainsLocality('Sarjapura, Kodathi', 'Sarjapur')).toBe(true);
+    expect(textContainsLocality('Chikkaballapura', 'Chikkaballapur')).toBe(
+      true
+    );
+    expect(textContainsLocality('Domluru', 'Domlur')).toBe(true);
+    expect(textContainsLocality('Halasuru', 'HAL')).toBe(false);
+    expect(textContainsLocality('Bellandur', 'BEL')).toBe(false);
+    expect(textContainsLocality('Off BEL Road (New BEL Road)', 'BEL')).toBe(
+      true
+    );
+  });
+
+  it('[INB-003] does not read a name into a longer one that shares its stem', () => {
+    expect(textContainsLocality('Vijaya Bank Layout', 'Vijayanagar')).toBe(
+      false
+    );
+    expect(
+      textContainsLocality(
+        'near Vijaya Bank Layout, Bannerghatta road, Bilekahalli',
+        'Vijaya Nagar'
+      )
+    ).toBe(false);
+    expect(textContainsLocality('HSR Teachers Colony', 'HSR Layout')).toBe(
+      true
+    );
+    expect(textContainsLocality('KR Puram', 'KR Road')).toBe(false);
+    expect(textContainsLocality('Vijaya Nagar 2nd Stage', 'Vijayanagar')).toBe(
+      true
+    );
+    expect(
+      textContainsLocality('Vijayanagara, Bengaluru', 'Vijaya Nagar')
+    ).toBe(true);
+    expect(
+      textContainsLocality('Vijaya Bank Layout', 'Vijaya Bank Colony')
+    ).toBe(true);
+    expect(textContainsLocality('Suryanagar Anekal Taluk', 'Surya City')).toBe(
+      true
+    );
+  });
+
   it('matches Suryanagar against a Surya City address', () => {
     expect(
       textContainsLocality('Surya City Layout, Chandapura', 'Suryanagar')
@@ -238,6 +290,104 @@ describe('rowMatchesBengaluruZone', () => {
     ).toBe(false);
   });
 
+  it('[INB-003] does not read a short locality name inside a longer one', () => {
+    for (const halli of [
+      'Bommanahalli',
+      'Uttarahalli',
+      'Dasarahalli',
+      'Nayandahalli',
+      'Bilekahalli',
+    ]) {
+      expect(
+        rowMatchesBengaluruZone({ sublocality: halli }, 'East Bengaluru')
+      ).toBe(false);
+      expect(rowMatchesBengaluruZone({ sublocality: halli }, 'SBD')).toBe(
+        false
+      );
+    }
+    expect(
+      rowMatchesBengaluruZone(
+        { sublocality: 'Bommanahalli' },
+        'South-East Bengaluru'
+      )
+    ).toBe(true);
+    expect(
+      rowMatchesBengaluruZone(
+        { location: 'HAL 2nd Stage, Bengaluru' },
+        'East Bengaluru'
+      )
+    ).toBe(true);
+    expect(
+      rowMatchesBengaluruZone({ title: '2 BHK flat near HAL' }, 'SBD')
+    ).toBe(true);
+  });
+
+  it('[INB-003] keeps a locality inside its own zone under another ending', () => {
+    expect(
+      rowMatchesBengaluruZone(
+        { sublocality: 'Sarjapura' },
+        'South-East Bengaluru'
+      )
+    ).toBe(true);
+    expect(
+      rowMatchesBengaluruZone({ sublocality: 'Vijayanagar' }, 'South Bengaluru')
+    ).toBe(false);
+    expect(
+      rowMatchesBengaluruZone({ sublocality: 'Vijayanagar' }, 'West Bengaluru')
+    ).toBe(true);
+  });
+
+  it('[INB-003] does not read a nagar into a landmark that shares its name', () => {
+    const address = 'R V Road, Adjacent to Vijaya College, Jayanagar 2nd Block';
+    expect(textContainsLocality(address, 'Vijayanagar')).toBe(false);
+    expect(textContainsLocality(address, 'Vijaya Nagar')).toBe(false);
+    expect(textNamesLocality(address, 'Vijayanagar')).toBe(false);
+    expect(textNamesLocality('near Vijay College', 'Vijayanagar')).toBe(false);
+    expect(textNamesLocality('Ashoka Pillar', 'Ashok Nagar')).toBe(false);
+    expect(textContainsLocality(address, 'Jayanagar')).toBe(true);
+    expect(
+      rowMatchesBengaluruZone({ location: address }, 'West Bengaluru')
+    ).toBe(false);
+    expect(
+      rowMatchesBengaluruZone({ location: address }, 'South Bengaluru')
+    ).toBe(true);
+
+    for (const inside of [
+      'Vijaya College Road, Vijaya Nagar',
+      'Vijayanagar Hospital',
+      'Vijaya Nagar College',
+      'Vijaya, College Road',
+    ]) {
+      expect(textContainsLocality(inside, 'Vijayanagar')).toBe(true);
+    }
+    expect(textContainsLocality('HSR Club Road', 'HSR Layout')).toBe(true);
+    expect(textContainsLocality('Koramangala Park', 'Koramangala')).toBe(true);
+  });
+
+  it('[INB-003] keeps Vijaya Bank Layout out of the zone Vijayanagar is in', () => {
+    expect(
+      rowMatchesBengaluruZone(
+        { sublocality: 'Vijaya Bank Layout' },
+        'West Bengaluru'
+      )
+    ).toBe(false);
+    expect(
+      rowMatchesBengaluruZone({ sublocality: 'Vijaya Nagar' }, 'West Bengaluru')
+    ).toBe(true);
+    expect(
+      rowMatchesBengaluruZone(
+        { sublocality: 'Vijaya Bank Layout' },
+        'South Bengaluru'
+      )
+    ).toBe(true);
+    expect(
+      rowMatchesBengaluruZone(
+        { sublocality: 'Vijaya Nagar' },
+        'South Bengaluru'
+      )
+    ).toBe(false);
+  });
+
   it('does not apply Bengaluru zones to another city with the same locality name', () => {
     expect(
       rowMatchesBengaluruZone(
@@ -272,6 +422,19 @@ describe('textNamesLocality', () => {
       true
     );
     expect(textNamesLocality('Vijayanbank layout', 'Vijayabank Layout')).toBe(
+      true
+    );
+  });
+
+  it('[INB-004] does not read a name into a longer one that shares its stem', () => {
+    expect(textNamesLocality('Vijaya Bank Layout', 'Vijayanagar')).toBe(false);
+    expect(textNamesLocality('Vijayanbank layout', 'Vijayanagar')).toBe(false);
+    expect(textNamesLocality('Vijay Bank Layout', 'Vijay Nagar')).toBe(false);
+    expect(textNamesLocality('Vijay Nagar, Bengaluru', 'Vijayanagar')).toBe(
+      true
+    );
+    expect(textNamesLocality('HSR Teachers Colony', 'HSR Layout')).toBe(true);
+    expect(textNamesLocality('Koramangala East', 'Koramangala J Block')).toBe(
       true
     );
   });

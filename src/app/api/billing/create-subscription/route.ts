@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { billingDetailsRequired } from '@/lib/billing/billing-details-gate';
 import { PLAN_CONFIG, isUpgrade } from '@/lib/billing/plan-config';
 import { getPlanLimits } from '@/lib/billing/gates';
 import type { Plan, BillingCycle } from '@/lib/billing/types';
@@ -147,6 +148,9 @@ export async function POST(request: NextRequest) {
         { status: 503 }
       );
     }
+
+    const missingDetails = await billingDetailsRequired(ctx);
+    if (missingDetails) return missingDetails;
 
     const priceConfig = PLAN_CONFIG[plan];
     const totalCount =
