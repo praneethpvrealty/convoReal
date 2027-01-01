@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import Script from 'next/script';
-import { Analytics } from '@vercel/analytics/react';
 import './globals.css';
 import { ThemeProvider } from '@/hooks/useTheme';
 import { QueryProvider } from '@/components/layout/query-provider';
@@ -15,6 +14,7 @@ import {
 import { ThemedToaster } from '@/components/layout/themed-toaster';
 import { DeploymentCheck } from '@/components/deployment-check';
 import { PerformanceInsights } from '@/components/performance-insights';
+import { WebAnalytics } from '@/components/web-analytics';
 
 const inter = Inter({
   variable: '--font-sans',
@@ -100,7 +100,7 @@ export default function RootLayout({
           <QueryProvider>
             <DeploymentCheck />
             {children}
-            <Analytics />
+            <WebAnalytics />
             {process.env.VERCEL_ENV === 'production' && <PerformanceInsights />}
             <ThemedToaster />
           </QueryProvider>

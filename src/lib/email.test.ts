@@ -74,3 +74,33 @@ it('reports the reason when Resend refuses an email', async () => {
     })
   ).toEqual({ success: false, error: 'Domain not verified' });
 });
+
+it('[ACC-046] keeps the reason out of the log, whether Resend refuses or the send throws', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { sendTransactionalEmail } = await import('./email');
+  const send = (html: string) =>
+    sendTransactionalEmail({ to: 'buyer@example.com', subject: 'Hi', html });
+
+  fetchMock.mockResolvedValue(
+    Response.json(
+      {
+        name: 'validation_error',
+        message: 'buyer@example.com is not a test address',
+        statusCode: 403,
+      },
+      { status: 403 }
+    )
+  );
+  expect((await send('<p>Hi</p>')).error).toContain('buyer@example.com');
+  expect(log.mock.calls).toEqual([
+    ['[Email] Resend error:', 'validation_error', 403],
+  ]);
+
+  log.mockClear();
+  const { Resend } = await import('resend');
+  vi.spyOn(Resend.prototype, 'post').mockRejectedValue(
+    new TypeError('no route for buyer@example.com')
+  );
+  expect((await send('<p>Hi</p>')).error).toContain('buyer@example.com');
+  expect(log.mock.calls).toEqual([['[Email] Send failed:', 'TypeError']]);
+});

@@ -38,6 +38,10 @@ than a written entry. Newest first.
   reset email could not be sent, the log kept the person's email address and a
   link that worked for an hour. A server with no email service now shows an error
   instead of saying the email was sent.
+  The link now keeps its token in a part of the address that browsers do not send
+  to the server, so opening it leaves no token in request logs or page analytics.
+  The shared email code now logs only the provider's error name and status, not
+  its message.
 
 - **Pulse and enquiries now show who passed a listing on.** When someone opens
   the link you sent them and taps Share on a listing, the new link remembers

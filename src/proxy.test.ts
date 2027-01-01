@@ -267,3 +267,50 @@ describe('proxy — skips the auth round-trip when no session cookie is present'
     expect(getUserCalls).toBe(0);
   });
 });
+
+describe('proxy — opening and using a password-reset link [ACC-046]', () => {
+  const visit = (path: string, cookie?: string) =>
+    proxy(
+      new NextRequest(`https://example.com${path}`, {
+        headers: cookie ? { cookie } : {},
+      })
+    );
+
+  beforeEach(() => {
+    mockUser = null;
+    mockError = null;
+  });
+
+  it.each<[string, () => void, string | undefined]>([
+    ['signed out', () => {}, undefined],
+    [
+      'signed in',
+      () => {
+        mockUser = { id: 'user-1' };
+      },
+      `${SESSION_COOKIE}=session-value`,
+    ],
+    [
+      'holding a session that has ended',
+      () => {
+        mockError = staleRefreshTokenError();
+      },
+      `${SESSION_COOKIE}=session-value`,
+    ],
+  ])(
+    'leaves a visitor who is %s on the page, with the address unchanged',
+    async (_, arrange, cookie) => {
+      arrange();
+      for (const path of [
+        '/reset-password',
+        '/reset-password?token=made-up-old-link',
+        '/api/auth/reset-password/confirm',
+      ]) {
+        const res = await visit(path, cookie);
+        expect(res.status).toBe(200);
+        expect(res.headers.get('location')).toBeNull();
+        expect(res.headers.get('x-middleware-rewrite')).toBeNull();
+      }
+    }
+  );
+});

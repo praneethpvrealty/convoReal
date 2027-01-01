@@ -108,6 +108,14 @@ describe('[ACC-047] forging a reset link', () => {
     });
   });
 
+  it('does not work with a link in the format sent before, signed without the state', async () => {
+    const payload = `${USER}.${Date.now() + 60_000}`;
+    const before = Buffer.from(
+      `${payload}.${createHmac('sha256', SECRET).update(payload).digest('hex')}`
+    ).toString('base64url');
+    expect(await resolveResetToken(before)).toBeNull();
+  });
+
   it('makes and accepts nothing when the server has no key', async () => {
     const token = createResetToken({ userId: USER, state: login.state });
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');

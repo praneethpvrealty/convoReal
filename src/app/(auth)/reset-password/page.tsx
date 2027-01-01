@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useState, useSyncExternalStore } from 'react';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,15 +15,26 @@ import {
 import { Lock, CheckCircle, AlertCircle, LinkIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
+function watchLink(onChange: () => void) {
+  window.addEventListener('hashchange', onChange);
+  return () => window.removeEventListener('hashchange', onChange);
+}
+
+const linkToken = () =>
+  new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '';
+
 export default function ResetPasswordPage() {
+  const token = useSyncExternalStore(watchLink, linkToken, () => null);
+  return token === null ? null : <ResetPassword key={token} token={token} />;
+}
+
+function ResetPassword({ token }: { token: string }) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const token = searchParams.get('token');
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();

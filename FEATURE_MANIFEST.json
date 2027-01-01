@@ -10319,14 +10319,43 @@
         },
         {
           "id": "ACC-046",
-          "rule": "A password-reset request never writes the reset link, its token or the email address to the server log. When the email cannot be sent, the log says only that it was not sent. The one exception is a local development server with no email service set up, which prints the link so a developer can use it.",
+          "rule": "A password-reset request never writes the reset link, its token or the email address to the server log. When the email cannot be sent, the log says only that it was not sent and, from the email code, the provider's error name and status, never the provider's own text. The one exception is a local development server with no email service set up, which prints the link so a developer can use it. The link carries its token after a #, which a browser never sends to a server, so opening the link does not put the token in a request log or a referrer, and page analytics drop that part of every address. The link opens in a browser, signed in or not, and never in the phone app; a second link opened in the same tab starts the page afresh.",
           "tests": [
             {
               "file": "src/app/api/auth/reset-password/request/route.test.ts",
               "case": "[ACC-046]"
+            },
+            {
+              "file": "src/app/api/auth/reset-password/request/server-log.test.ts",
+              "case": "[ACC-046]"
+            },
+            {
+              "file": "src/app/(auth)/reset-password/page.test.tsx",
+              "case": "[ACC-046]"
+            },
+            {
+              "file": "src/lib/email.test.ts",
+              "case": "[ACC-046]"
+            },
+            {
+              "file": "src/components/web-analytics.test.tsx",
+              "case": "[ACC-046]"
+            },
+            {
+              "file": "src/proxy.test.ts",
+              "case": "[ACC-046]"
+            },
+            {
+              "file": "src/lib/auth/reset-link-app-links.test.ts",
+              "case": "[ACC-046]"
             }
           ],
-          "guards": ["src/app/api/auth/reset-password/request/route.ts"]
+          "guards": [
+            "src/app/api/auth/reset-password/request/route.ts",
+            "src/app/(auth)/reset-password/page.tsx",
+            "src/lib/email.ts",
+            "src/components/web-analytics.tsx"
+          ]
         },
         {
           "id": "ACC-047",

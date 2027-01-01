@@ -1,3 +1,5 @@
+import { inspect } from 'node:util';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const EMAIL = 'member@example.com';
@@ -41,6 +43,11 @@ import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { POST } from './route';
 
 const METHODS = ['log', 'info', 'warn', 'error', 'debug'] as const;
+const EVERYTHING = {
+  depth: null,
+  maxStringLength: null,
+  maxArrayLength: null,
+};
 let logged: string;
 
 const answer = (address = EMAIL, ip = '10.0.0.1') =>
@@ -59,7 +66,7 @@ const request = async (address?: string, ip?: string) => {
 };
 
 const emailedLink = () =>
-  /href="([^"]+\/reset-password\?token=[^"]+)"/.exec(
+  /href="([^"]+\/reset-password#token=[^"]+)"/.exec(
     sendTransactionalEmail.mock.calls[0][0].html
   )![1];
 
@@ -76,7 +83,7 @@ beforeEach(() => {
   logged = '';
   for (const method of METHODS) {
     vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
-      logged += `${args.map(String).join(' ')}\n`;
+      logged += `${args.map((arg) => inspect(arg, EVERYTHING)).join(' ')}\n`;
     });
   }
 });
@@ -90,7 +97,7 @@ const expectNothingSecretLogged = () => {
   const link = emailedLink();
   expect(logged).not.toContain(EMAIL);
   expect(logged).not.toContain(link);
-  expect(logged).not.toContain(new URL(link).searchParams.get('token'));
+  expect(logged).not.toContain(link.split('#token=')[1]);
 };
 
 describe('[ACC-046] POST /api/auth/reset-password/request', () => {
@@ -126,9 +133,38 @@ describe('[ACC-046] POST /api/auth/reset-password/request', () => {
     email.configured = false;
 
     expect(await (await request()).json()).toEqual({ success: true });
-    expect(logged).toMatch(/Reset link: \S+\/reset-password\?token=\S+/);
+    expect(logged).toMatch(/Reset link: \S+\/reset-password#token=\S+/);
     expect(logged).not.toContain(EMAIL);
     expect(sendTransactionalEmail).not.toHaveBeenCalled();
+  });
+
+  it.each(['production', 'test', ''])(
+    'never prints the link when NODE_ENV is %j, even if the email service goes missing after the answer',
+    async (environment) => {
+      vi.stubEnv('NODE_ENV', environment);
+      sendTransactionalEmail.mockResolvedValue({
+        success: false,
+        error: 'Email service not configured',
+      });
+
+      expect((await answer()).status).toBe(200);
+      email.configured = false;
+      await deferred[0]();
+
+      expect(logged).toContain('Reset email was not sent');
+      expectNothingSecretLogged();
+    }
+  );
+
+  it('keeps the token out of the part of the link a browser sends to a server', async () => {
+    sendTransactionalEmail.mockResolvedValue({ success: true });
+    await request();
+    const { pathname, search, hash } = new URL(emailedLink());
+    expect({ pathname, search }).toEqual({
+      pathname: '/reset-password',
+      search: '',
+    });
+    expect(hash).toMatch(/^#token=[\w-]{80,}$/);
   });
 
   it('writes no part of an unreadable request to the log', async () => {
@@ -358,7 +394,7 @@ describe('[ACC-047] which site the link opens', () => {
           'x-forwarded-host': 'other.example.net',
           origin: 'https://other.example.net',
         })
-      ).toMatch(/^https:\/\/site\.example\.com\/reset-password\?token=[\w-]+$/);
+      ).toMatch(/^https:\/\/site\.example\.com\/reset-password#token=[\w-]+$/);
       expect(sendTransactionalEmail.mock.calls[0][0].html).not.toContain(
         'other.example.net'
       );
@@ -373,7 +409,7 @@ describe('[ACC-047] which site the link opens', () => {
         await linkFor('http://localhost:3000', {
           'x-forwarded-host': 'other.example.net',
         })
-      ).toMatch(/^http:\/\/localhost:3000\/reset-password\?token=/);
+      ).toMatch(/^http:\/\/localhost:3000\/reset-password#token=/);
     }
   );
 });

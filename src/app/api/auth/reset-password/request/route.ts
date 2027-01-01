@@ -26,7 +26,7 @@ async function sendResetEmail(
   siteUrl: string
 ) {
   const token = createResetToken(login);
-  const resetLink = `${siteUrl}/reset-password?token=${token}`;
+  const resetLink = `${siteUrl}/reset-password#token=${token}`;
 
   // Build the email template
   const appName = process.env.NEXT_PUBLIC_DEFAULT_WEBSITE_NAME || 'ConvoReal';
@@ -55,7 +55,7 @@ async function sendResetEmail(
       </div>
     `;
 
-  if (!isEmailConfigured()) {
+  if (process.env.NODE_ENV === 'development' && !isEmailConfigured()) {
     console.log(`[reset-password] Reset link: ${resetLink}`);
     return;
   }
