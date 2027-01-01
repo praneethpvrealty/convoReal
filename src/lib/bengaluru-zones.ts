@@ -223,6 +223,40 @@ const ZONE_ALIASES: Record<string, BengaluruZone> = {
   northwest: 'North-West Bengaluru',
 };
 
+const ZONE_WORDS: Record<string, string[]> = {
+  cbd: ['cbd'],
+  offcbd: ['offcbd'],
+  cbdoffcbd: [],
+  sbd: ['sbd'],
+  orr: ['orr'],
+  outerringroad: ['outer ring road'],
+  pbdeast: ['pbd east', 'pbdeast'],
+  pbdsouth: ['pbd south', 'pbdsouth'],
+  pbdnorth: ['pbd north', 'pbdnorth'],
+};
+
+const ZONES_WITHIN: Partial<Record<BengaluruZone, BengaluruZone[]>> = {
+  'South Bengaluru': ['South-East Bengaluru', 'South-West Bengaluru'],
+  'North Bengaluru': ['North-East Bengaluru', 'North-West Bengaluru'],
+};
+
+/** A zone with the zones inside it: the north takes in the north-east and
+ *  the north-west. */
+export function bengaluruZonesWithin(zone: BengaluruZone): BengaluruZone[] {
+  return [zone, ...(ZONES_WITHIN[zone] ?? [])];
+}
+
+/** How a zone is written, as lower-case words with a compound direction
+ *  joined ("northeast bengaluru", "cbd"), to look for as whole words in
+ *  text put the same way. */
+export function bengaluruZonePhrases(zone: BengaluruZone): string[] {
+  return Object.entries(ZONE_ALIASES)
+    .filter(([, named]) => named === zone)
+    .flatMap(
+      ([key]) => ZONE_WORDS[key] ?? [`${key} bengaluru`, `${key} bangalore`]
+    );
+}
+
 function zoneKey(value: string): string {
   return value
     .toLowerCase()
@@ -238,21 +272,7 @@ export function bengaluruZoneLocalities(value: string): readonly string[] {
   const zone = canonicalBengaluruZone(value);
   if (!zone) return [];
 
-  if (zone === 'South Bengaluru') {
-    return [
-      ...BENGALURU_ZONES[zone],
-      ...BENGALURU_ZONES['South-East Bengaluru'],
-      ...BENGALURU_ZONES['South-West Bengaluru'],
-    ];
-  }
-  if (zone === 'North Bengaluru') {
-    return [
-      ...BENGALURU_ZONES[zone],
-      ...BENGALURU_ZONES['North-East Bengaluru'],
-      ...BENGALURU_ZONES['North-West Bengaluru'],
-    ];
-  }
-  return BENGALURU_ZONES[zone];
+  return bengaluruZonesWithin(zone).flatMap((each) => BENGALURU_ZONES[each]);
 }
 
 const ZONE_PHRASE =
@@ -289,12 +309,11 @@ export function extractBengaluruZones(text: string): BengaluruZone[] {
   return [...new Set(zones)];
 }
 
-/** The zones a search names, the words used for them, and the text left
- *  once every mention of a zone is taken out, a ruled-out one ("not South
- *  Bangalore") with its negating word. */
+/** The zones a search names and the text left once every mention of a zone
+ *  is taken out, a ruled-out one ("not South Bangalore") with its negating
+ *  word. */
 export function splitBengaluruZones(text: string): {
   zones: BengaluruZone[];
-  said: string[];
   rest: string;
 } {
   const mentions = zoneMentions(text).filter((mention) =>
@@ -313,7 +332,6 @@ export function splitBengaluruZones(text: string): {
         )
       ),
     ],
-    said: [...new Set(named.map((mention) => mention.phrase.toLowerCase()))],
     rest: rest.replace(/\s+/g, ' ').trim(),
   };
 }

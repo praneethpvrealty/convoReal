@@ -6,6 +6,7 @@ import { bengaluruZoneLocalities } from '../../bengaluru-zones';
 import {
   findLiveRecords,
   liveSearchTerms,
+  liveAreaText,
   liveSearchZones,
   liveZoneRowMatches,
 } from './records';
@@ -138,12 +139,14 @@ describe('Helper Live records', () => {
     });
     expect(args.p_places).toEqual(
       expect.arrayContaining([
-        '|hebbal',
-        '|yelahanka',
-        '|rt',
-        '|kalyan',
-        'north bangalore|',
-        'north bengaluru|',
+        '|hebbal|',
+        '|yelahanka|',
+        '|rt|',
+        '|kalyan|',
+        'airport road||old airport road',
+        'north bangalore||',
+        'northeast bengaluru||',
+        'northwest bangalore||',
       ])
     );
     expect(args.p_places.join(' ')).not.toContain('whitefield');
@@ -200,9 +203,59 @@ describe('Helper Live records', () => {
     );
 
     expect(east.places).toEqual(
-      expect.arrayContaining(['|hal', '|indira', 'east bangalore|'])
+      expect.arrayContaining(['|hal|', '|indira|', 'east bangalore||'])
     );
-    expect(east.places.every((place) => place.includes('|'))).toBe(true);
+    expect(east.places.every((place) => place.split('|').length === 3)).toBe(
+      true
+    );
+  });
+
+  it('[CPL-060] keeps a part of the city apart from the parts beside it', () => {
+    const zoned = (text: string) => liveSearchZones('contacts', text)!;
+    const east = zoned('east bangalore');
+    const west = zoned('west bengaluru');
+    const north = zoned('north bangalore');
+    expect(liveZoneRowMatches(east, ['East Bengaluru'])).toBe(true);
+    expect(liveZoneRowMatches(east, ['South-East Bangalore'])).toBe(false);
+    expect(liveZoneRowMatches(east, ['North East Bengaluru'])).toBe(false);
+    expect(liveZoneRowMatches(west, ['South West Bangalore'])).toBe(false);
+    expect(liveZoneRowMatches(north, ['North-East Bangalore'])).toBe(true);
+    expect(liveZoneRowMatches(north, ['North West Bengaluru'])).toBe(true);
+    expect(liveZoneRowMatches(north, ['South Bangalore'])).toBe(false);
+    expect(liveZoneRowMatches(zoned('cbd'), ['Off-CBD'])).toBe(true);
+    expect(liveZoneRowMatches(zoned('orr'), ['Outer Ring Rd'])).toBe(true);
+    expect(liveAreaText('North - East, M.G. Rd & Hosur Main Road')).toBe(
+      ' northeast mg road hosur road '
+    );
+  });
+
+  it('[CPL-060] reads a road only with the word road, and never inside a longer road', () => {
+    const zoned = (text: string) => liveSearchZones('properties', text)!;
+    const listing = (sublocality: string, project = '', title = '') => [
+      '',
+      sublocality,
+      '',
+      project,
+      title,
+    ];
+    const north = zoned('north bangalore');
+    const cbd = zoned('cbd');
+    const south = zoned('south bangalore');
+    expect(liveZoneRowMatches(north, listing('Airport Road'))).toBe(true);
+    expect(liveZoneRowMatches(north, listing('Old Airport Road'))).toBe(false);
+    expect(liveZoneRowMatches(zoned('sbd'), listing('Old Airport Rd'))).toBe(
+      true
+    );
+    expect(liveZoneRowMatches(cbd, listing('Brigade Road'))).toBe(true);
+    expect(liveZoneRowMatches(cbd, listing('M G Road'))).toBe(true);
+    expect(
+      liveZoneRowMatches(cbd, listing('Varthur', 'Brigade Cornerstone Utopia'))
+    ).toBe(false);
+    expect(liveZoneRowMatches(cbd, listing('MG Layout'))).toBe(false);
+    expect(liveZoneRowMatches(south, listing('Kanakapura Main Road'))).toBe(
+      true
+    );
+    expect(liveZoneRowMatches(south, listing('Kanakapura'))).toBe(false);
   });
 
   it('[CPL-060] says the count is a minimum when more rows than it can confirm were found', async () => {

@@ -1,6 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  BENGALURU_ZONES,
   bengaluruZoneLocalities,
+  bengaluruZonePhrases,
+  bengaluruZonesWithin,
   splitBengaluruZones,
   type BengaluruZone,
 } from '../../bengaluru-zones';
@@ -64,12 +67,20 @@ const STOP_WORDS =
 
 const ZONED_ENTITIES = new Set(['contacts', 'properties']);
 
+/** One way a row can name a part of the city: the part itself or a road,
+ *  as whole words (`phrase`, never inside one of the `longer` names), or any
+ *  other locality, as the matching engine's stems. */
+interface ZonePlace {
+  phrase: string;
+  stems: string[];
+  longer: string[];
+}
+
 export interface LiveSearchZones {
   zones: BengaluruZone[];
-  /** The zone as the member said it, for a row that names the part itself. */
-  said: string[];
-  /** What narrows the read, as "phrase|stems": a locality as the matching
-   *  engine's stems, and what was said as a phrase. */
+  /** What names the part: each locality it covers, and the part itself. */
+  named: ZonePlace[];
+  /** `named` as "phrase|stems|longer names", to narrow the read. */
   places: string[];
   rest: string;
 }
@@ -81,69 +92,106 @@ function plain(value: string): string {
     .trim();
 }
 
+/** Locality text as spaced lower-case words, the way it is searched: "Rd"
+ *  is "road", "Main Road" is "road", "M G Road" is "mg road" and "North-East"
+ *  is "northeast". The area search in the database puts its text the same
+ *  way. */
+export function liveAreaText(value: string): string {
+  return ` ${plain(value)} `
+    .replace(/\brd\b/g, 'road')
+    .replace(/ main road /g, ' road ')
+    .replace(/\b([a-z]) (?=[a-z]\b)/g, '$1')
+    .replace(/\b(north|south) (east|west)\b/g, '$1$2');
+}
+
+const ROADS = [
+  ...new Set(
+    Object.values(BENGALURU_ZONES)
+      .flat()
+      .map(liveAreaText)
+      .filter((name) => name.endsWith(' road '))
+  ),
+];
+
+/** A road is named only with the word "road": "Brigade" alone is a builder
+ *  and "Kanakapura" a town. "Old Airport Road" is not Airport Road. */
+function zonePlace(locality: string): ZonePlace {
+  const name = liveAreaText(locality);
+  if (name.endsWith(' road ')) {
+    return {
+      phrase: name.trim(),
+      stems: [],
+      longer: ROADS.filter(
+        (other) => other !== name && other.endsWith(name)
+      ).map((other) => other.trim()),
+    };
+  }
+  const stems = localityStems(name);
+  return stems.length
+    ? { phrase: '', stems, longer: [] }
+    : { phrase: name.trim(), stems: [], longer: [] };
+}
+
 /** A part of the city named in a search ("North Bangalore", "ORR"), as the
  *  localities it covers, with the rest of the words. Contacts and listings
- *  name a locality, never the part, so the words as said match nothing. */
+ *  name a locality, rarely the part, so the words as said match nothing. */
 export function liveSearchZones(
   entityKey: string,
   value: unknown
 ): LiveSearchZones | null {
   if (typeof value !== 'string' || !ZONED_ENTITIES.has(entityKey)) return null;
-  const { zones, said: phrases, rest } = splitBengaluruZones(value);
+  const { zones, rest } = splitBengaluruZones(value);
   if (!zones.length) return null;
-  const said = [
-    ...new Set(
-      [
-        ...zones,
-        ...phrases,
-        ...phrases.map((phrase) => phrase.replace(/bangalore/g, 'bengaluru')),
-      ].map(plain)
-    ),
-  ];
-  const localities = zones.flatMap((zone) => bengaluruZoneLocalities(zone));
+  const places = new Map<string, ZonePlace>();
+  for (const place of [
+    ...zones.flatMap(bengaluruZoneLocalities).map(zonePlace),
+    ...zones
+      .flatMap(bengaluruZonesWithin)
+      .flatMap(bengaluruZonePhrases)
+      .map((phrase) => ({ phrase, stems: [], longer: [] })),
+  ]) {
+    places.set(
+      `${place.phrase}|${place.stems.join(' ')}|${place.longer.join(';')}`,
+      place
+    );
+  }
   return {
     zones,
-    said,
-    places: [
-      ...new Set([
-        ...localities.map((locality) => {
-          const stems = localityStems(locality);
-          return stems.length ? `|${stems.join(' ')}` : `${plain(locality)}|`;
-        }),
-        ...said.map((phrase) => `${phrase}|`),
-      ]),
-    ],
+    named: [...places.values()],
+    places: [...places.keys()],
     rest,
   };
 }
 
-/** Whether a text names the locality, by the matching engine's stems
- *  ("Indira Nagar" is Indiranagar, "Electronics City Phase 1" is Electronic
- *  City). Every stem has to be a whole one of the text's: the engine also
- *  takes the bare name anywhere inside the text, which reads HAL into every
- *  "-halli" and is left out here. */
-function textNamesZoneLocality(text: string, locality: string): boolean {
-  const wanted = localityStems(locality);
-  if (!wanted.length)
-    return ` ${plain(text)} `.includes(` ${plain(locality)} `);
+/** Whether a text names the place. A phrase has to stand as whole words,
+ *  outside any longer name. Stems are the matching engine's ("Indira Nagar"
+ *  is Indiranagar, "Electronics City Phase 1" is Electronic City), and each
+ *  has to be a whole stem of the text: the engine also takes the bare name
+ *  anywhere inside the text, which reads HAL into every "-halli" and is left
+ *  out here. */
+function textNamesPlace(text: string, place: ZonePlace): boolean {
+  if (place.phrase) {
+    const spoken = place.longer.reduce(
+      (left, longer) => left.split(` ${longer} `).join(' | '),
+      text
+    );
+    return spoken.includes(` ${place.phrase} `);
+  }
   const have = new Set(localityStems(text));
-  return wanted.every((stem) => have.has(stem));
+  return place.stems.every((stem) => have.has(stem));
 }
 
 /** Whether a row the area search returned is inside the part of the city.
  *  `texts` is the row's locality text: a listing's locality fields, or every
  *  area a contact wants. One of them has to name a locality of the part, or
- *  the part itself as the member said it. */
+ *  the part itself. */
 export function liveZoneRowMatches(
-  zoned: Pick<LiveSearchZones, 'zones' | 'said'>,
+  zoned: Pick<LiveSearchZones, 'named'>,
   texts: string[]
 ): boolean {
-  const spoken = ` ${texts.map(plain).join(' | ')} `;
-  if (zoned.said.some((phrase) => spoken.includes(` ${phrase} `))) return true;
-  return zoned.zones.some((zone) =>
-    bengaluruZoneLocalities(zone).some((locality) =>
-      texts.some((text) => !!text && textNamesZoneLocality(text, locality))
-    )
+  const spoken = texts.filter(Boolean).map(liveAreaText);
+  return zoned.named.some((place) =>
+    spoken.some((text) => textNamesPlace(text, place))
   );
 }
 

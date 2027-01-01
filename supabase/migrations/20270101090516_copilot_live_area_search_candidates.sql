@@ -7,15 +7,23 @@
 -- Indiranagar, "Electronics City Phase 1" is Electronic City), so the
 -- two disagreed about the same listing.
 --
--- This form only narrows. Each place is given as "phrase|stems". A
--- locality comes as the engine's own stems ("|indira", "|electronic")
--- and a row is kept when every stem starts a word of its locality
--- text. What the member said ("north bangalore|") comes as a phrase
--- and must stand there as whole words. Neither is a bare substring:
--- "rt" (RT Nagar) must not pass every "apartment", nor "hal" (HAL)
--- every "-halli", or false rows would fill the list before it is cut.
--- The row's locality text comes back in `matched`, and the app
--- confirms each row by whole stems (src/lib/copilot/live/records.ts).
+-- This form only narrows. Each place is given as "phrase|stems|longer".
+-- A locality comes as the engine's own stems ("|indira|",
+-- "|electronic|") and a row is kept when every stem starts
+-- a word of its locality text. A road ("brigade road||") and the part
+-- itself ("northeast bengaluru||") come as a phrase that must stand
+-- there as whole words: "Brigade" alone is a builder. A phrase is not
+-- counted inside a longer name given with it ("airport road||old
+-- airport road"). Nothing is a bare substring: "rt" (RT Nagar) must not
+-- pass every "apartment", nor "hal" (HAL) every "-halli", or false rows
+-- would fill the list before it is cut.
+--
+-- The locality text is put the way the app puts it (liveAreaText in
+-- src/lib/copilot/live/records.ts): "rd" is "road", "main road" is
+-- "road", "m g road" is "mg road", "north east" is "northeast", so East
+-- Bengaluru is not read into "South-East Bengaluru". The row's locality
+-- text comes back in `matched`, and the app confirms each row by whole
+-- stems.
 --
 -- A contact's locality text is the areas they want: their own areas
 -- and the areas of each active requirement. An area they ruled out
@@ -50,7 +58,7 @@ SECURITY INVOKER
 SET search_path = public
 AS $$
   WITH places AS (
-    SELECT DISTINCT n.phrase, n.stems
+    SELECT DISTINCT n.phrase, n.stems, n.longer
     FROM UNNEST(COALESCE(p_places, '{}'::TEXT[])) AS p
     CROSS JOIN LATERAL (
       SELECT
@@ -60,7 +68,15 @@ AS $$
           SELECT s
           FROM REGEXP_SPLIT_TO_TABLE(LOWER(SPLIT_PART(p, '|', 2)), '[^a-z0-9]+') AS s
           WHERE s <> ''
-        ) AS stems
+        ) AS stems,
+        ARRAY_TO_STRING(ARRAY(
+          SELECT l.name
+          FROM UNNEST(STRING_TO_ARRAY(LOWER(SPLIT_PART(p, '|', 3)), ';')) AS raw
+          CROSS JOIN LATERAL (
+            SELECT BTRIM(REGEXP_REPLACE(raw, '[^a-z0-9]+', ' ', 'g')) AS name
+          ) AS l
+          WHERE l.name <> ''
+        ), '|') AS longer
     ) AS n
     WHERE LENGTH(n.phrase) >= 2 OR CARDINALITY(n.stems) > 0
     LIMIT 200
@@ -140,13 +156,21 @@ AS $$
     SELECT h.id, h.at, h.texts
     FROM hay h
     CROSS JOIN LATERAL (
-      SELECT ' ' || REGEXP_REPLACE(
-        LOWER(ARRAY_TO_STRING(h.texts, ' | ')), '[^a-z0-9]+', ' ', 'g') || ' ' AS area
+      SELECT REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(
+        ' ' || REGEXP_REPLACE(
+          LOWER(ARRAY_TO_STRING(h.texts, ' | ')), '[^a-z0-9]+', ' ', 'g') || ' ',
+        '\mrd\M', 'road', 'g'),
+        ' main road ', ' road ', 'g'),
+        '\m([a-z]) (?=[a-z]\M)', '\1', 'g'),
+        '\m(north|south) (east|west)\M', '\1\2', 'g') AS area
     ) AS a
     WHERE EXISTS (
         SELECT 1 FROM places n
         WHERE (LENGTH(n.phrase) >= 2
-            AND POSITION(' ' || n.phrase || ' ' IN a.area) > 0)
+            AND POSITION(' ' || n.phrase || ' ' IN CASE
+              WHEN n.longer = '' THEN a.area
+              ELSE REGEXP_REPLACE(a.area, ' (' || n.longer || ') ', ' | ', 'g')
+            END) > 0)
           OR (CARDINALITY(n.stems) > 0 AND NOT EXISTS (
             SELECT 1 FROM UNNEST(n.stems) AS stem
             WHERE POSITION(' ' || stem IN a.area) = 0)))
@@ -161,7 +185,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.copilot_live_area_search(UUID, TEXT, TEXT[], TEXT[], INT) IS
-  'Helper live mode: the contacts or listings whose locality text holds any given place, as a whole phrase or as every stem at the start of a word, and that hold every other given word, with that locality text in matched for the app to confirm. Places are given as phrase|stems. SECURITY INVOKER, so the caller''s RLS policies decide what is read.';
+  'Helper live mode: the contacts or listings whose locality text holds any given place, as a whole phrase or as every stem at the start of a word, and that hold every other given word, with that locality text in matched for the app to confirm. Places are given as phrase|stems|longer names. SECURITY INVOKER, so the caller''s RLS policies decide what is read.';
 
 REVOKE ALL ON FUNCTION public.copilot_live_area_search(UUID, TEXT, TEXT[], TEXT[], INT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.copilot_live_area_search(UUID, TEXT, TEXT[], TEXT[], INT) TO authenticated;
