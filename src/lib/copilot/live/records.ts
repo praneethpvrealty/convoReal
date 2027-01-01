@@ -5,7 +5,7 @@ import {
   bengaluruZonesWithin,
   splitBengaluruZones,
 } from '../../bengaluru-zones';
-import { localityStems } from '../../locality-match';
+import { localityStems, textNamesLocalityStems } from '../../locality-match';
 import { splitUnitNumber, unitNumberFilter } from '../../inventory/unit-number';
 import {
   liveEntity,
@@ -189,7 +189,9 @@ function withoutRuledOutZones(entityKey: string, value: unknown): unknown {
  *  is Indiranagar, "Electronics City Phase 1" is Electronic City), and each
  *  has to be a whole stem of the text: the engine also takes the bare name
  *  written from the start of a word ("Sarjapur" in "Sarjapura"), which is
- *  left out here. */
+ *  left out here. As in the engine, a text that carries a stem on into a
+ *  longer locality's name is that locality: Vijaya Bank Layout is not
+ *  Vijayanagar. */
 function textNamesPlace(text: string, place: ZonePlace): boolean {
   if (place.phrase) {
     const spoken = place.longer.reduce(
@@ -198,8 +200,7 @@ function textNamesPlace(text: string, place: ZonePlace): boolean {
     );
     return spoken.includes(` ${place.phrase} `);
   }
-  const have = new Set(localityStems(text));
-  return place.stems.every((stem) => have.has(stem));
+  return textNamesLocalityStems(text, place.stems);
 }
 
 /** Whether a row the area search returned is inside the part of the city.
