@@ -18,6 +18,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import {
   requireRole,
+  requireWriteRole,
   toErrorResponse,
   UserFacingError,
 } from '@/lib/auth/account';
@@ -93,7 +94,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const ctx = await requireRole('agent');
+    const ctx = await requireWriteRole('agent');
     const body = (await req.json().catch(() => null)) as {
       property_id?: string;
       match_event_id?: string;
