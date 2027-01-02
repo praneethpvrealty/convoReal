@@ -196,11 +196,8 @@ Before review can start:
   and iPad-correct layouts.
 - **Privacy Policy URL** — `https://www.convoreal.com/privacy` (page
   exists). Support URL and marketing URL as well.
-- **App Privacy questionnaire** — declare honestly what the app collects:
-  contacts (user-selected import), coarse/precise location (nearby
-  search), name/email/phone (account), photos (listing uploads), and
-  usage/diagnostics if any. Contacts and location need "linked to the
-  user" answers because they land in the CRM under the account.
+- **App Privacy questionnaire** — answer from the table in
+  [Privacy manifest](#privacy-manifest), once its open points are settled.
 - **Sign-in demo account** — review cannot receive a WhatsApp OTP.
   Provide an email/password staff login (the fallback path in
   `app/(auth)/login.tsx`) in App Review Information, with a workspace
@@ -229,6 +226,83 @@ re-fetch during testing.
 
 Submit for review from App Store Connect. First review is usually 24–48 h.
 Use phased release for the first public version.
+
+## Privacy manifest
+
+`app.json` → `ios.privacyManifests` becomes the app's root
+`PrivacyInfo.xcprivacy`. React Native's pod install then merges in the
+required-reason APIs of the installed pods, but never what they collect,
+so without this block the collected-data list ships empty. The widget is a
+separate executable and has its own `targets/widgets/PrivacyInfo.xcprivacy`.
+
+No tracking: the app has no advertising SDK and shares no data with
+advertising networks or data brokers. Every type below is linked to the
+user, because requests are signed in and rows are saved under the user or
+workspace.
+
+| Apple data type                       | What it is here                                                                   | Purpose                      |
+| ------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------- |
+| Name, email, phone                    | Sign-in and profile; people saved in the CRM                                      | App functionality            |
+| Physical address                      | Customer address on an invoice (`components/invoice-editor-sheet.tsx`)            | App functionality            |
+| Other financial info                  | Deal, token, TDS and brokerage amounts, invoices with GSTIN and PAN, lead budgets | App functionality            |
+| Precise location                      | "Near me" sends full coordinates (`app/(app)/(tabs)/properties.tsx`)              | App functionality            |
+| Contacts                              | Phone contacts the user picks (`lib/device-contacts.ts`)                          | App functionality            |
+| Emails or text messages               | WhatsApp conversations; some text is kept in the AI request log                   | App functionality, analytics |
+| Photos or videos                      | Listing, contact and chat media                                                   | App functionality            |
+| Audio data                            | Voice notes and Helper recordings                                                 | App functionality            |
+| Customer support                      | Helper support tickets (`support_tickets`)                                        | App functionality            |
+| Other user content                    | Listings, notes, deals, documents, Helper questions                               | App functionality, analytics |
+| Search history                        | Helper voice transcripts and some questions; search text in request URLs          | App functionality, analytics |
+| User ID                               | Saved with records and Helper usage                                               | App functionality, analytics |
+| Device ID                             | Expo push token (`notification_devices`)                                          | App functionality            |
+| Product interaction                   | Helper answers and tours (`copilot_events`)                                       | Analytics                    |
+| Crash, performance, other diagnostics | Sentry errors, crashes and a 10% sample of traces                                 | App functionality            |
+
+The diagnostic purpose is app functionality alone. Apple's definition of it
+includes "minimize app crashes" and "improve scalability and performance",
+Sentry's manifest uses the same purpose, and `/privacy` says the data is
+used to fix bugs. Add analytics if traces are ever used to study behaviour.
+
+Sentry's own manifest and guide mark the three diagnostic types as not
+linked. Here the SDK adds a per-install ID to events
+(`RNSentry.mm`, `fetchNativeDeviceContexts`), and upload paths in traces
+start with the workspace ID, so they are declared as linked.
+
+Required reasons: `UserDefaults` `CA92.1` and `1C8F.1`,
+`SystemBootTime` `35F9.1`, `FileTimestamp` `C617.1`. `1C8F.1` covers the
+app group shared with the widget: `@bacons/apple-targets` reads and writes
+it but ships no manifest. The rest match Sentry and React Native.
+
+**Settle before submitting:**
+
+- Precise location: treat as collected. Apple counts data kept longer than
+  needed to answer the request, and three or more decimal places as precise.
+  "Near me" sends full coordinates in the URL of `GET /api/properties`,
+  which then puts a box centred on them in its Supabase query. Vercel's
+  request logs keep query strings (seen on the Pro team, on a request
+  without coordinates; its docs give up to 14 days by plan). Supabase's
+  API logs held them for at least six days. No logged "Near me" request has
+  been seen, so this follows from how it works, not from a recorded example.
+  Drop the type only if neither log keeps coordinates.
+- No real Sentry event or project setting (IP storage, retention, data
+  scrubbing) was checked. Keep the diagnostic types linked unless they
+  show otherwise.
+- GSTIN and PAN: Apple has no tax ID type and does not say where one goes.
+  They are declared with the invoice as other financial info. The amounts
+  belong there either way ("any other financial information"). Uploaded ID
+  documents stay under photos and other user content.
+- Payment info is not declared: no screen asks for a card or bank account
+  number. The payment reference fields are free text, so one could be typed
+  in.
+- `expo-file-system` reasons (`0A2A.1`, `3B52.1`, `E174.1`, `85F4.1`) are not
+  in the root manifest of IPA 10 (`a4d97d9`). Expo installs a prebuilt
+  framework, so the pod install finds no manifest to merge. They are in
+  `ExpoFileSystem.framework/expo-file-system_ExpoFileSystem.bundle/`, while
+  Apple documents the framework root. Whether Apple's tools read the nested
+  file is not known: check the archive's privacy report and the upload email.
+  Do not copy `0A2A.1` into `app.json`; Apple reserves it for SDKs.
+- Check the generated `PrivacyInfo.xcprivacy` in the next build, in the app
+  and in the widget extension, and Xcode's privacy report.
 
 ## After launch
 
