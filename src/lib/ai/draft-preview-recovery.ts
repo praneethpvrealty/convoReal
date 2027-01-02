@@ -12,6 +12,7 @@ import {
   deferDraftPreviewDue,
   dropDraftPreviewDue,
   listStaleDraftPreviewDues,
+  recordDraftPreviewDue,
   type DraftPreviewDue,
 } from '@/lib/ai/draft-preview-dues';
 import { countDraftPhotosUploading } from '@/lib/ai/draft-photo-markers';
@@ -122,13 +123,23 @@ async function recoverOne(
     return 'dropped';
   }
 
-  const draft = await recordSellerQuestion(session);
-  if (!draft) {
-    await dropDraftPreviewDue(db, due);
-    return 'dropped';
-  }
-
   if (!(await claimDraftPreviewDue(db, due))) return 'waiting';
+
+  let draft: Awaited<ReturnType<typeof recordSellerQuestion>>;
+  try {
+    draft = await recordSellerQuestion(session);
+  } catch (err) {
+    await recordDraftPreviewDue(db, {
+      sessionId: due.session_id,
+      accountId: due.account_id,
+      conversationId: due.conversation_id,
+      phoneNumberId: due.phone_number_id,
+      header: due.header,
+      savedAt: due.saved_at,
+    });
+    throw err;
+  }
+  if (!draft) return 'dropped';
 
   await deliverPropertyDraftPreview(
     { ...session, draft_data: draft },

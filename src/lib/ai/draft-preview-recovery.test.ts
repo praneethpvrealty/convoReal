@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   claim: vi.fn(),
   drop: vi.fn(),
   defer: vi.fn(),
+  recordDue: vi.fn(),
   findSession: vi.fn(),
   leaseLive: vi.fn(),
   photosUploading: vi.fn(),
@@ -75,6 +76,7 @@ vi.mock('@/lib/ai/draft-preview-dues', async (orig) => ({
   claimDraftPreviewDue: mocks.claim,
   dropDraftPreviewDue: mocks.drop,
   deferDraftPreviewDue: mocks.defer,
+  recordDraftPreviewDue: mocks.recordDue,
 }));
 
 import { sendOverdueDraftPreviews } from './draft-preview-recovery';
@@ -145,9 +147,26 @@ describe('[INB-058] overdue draft cards are sent after a worker restart', () => 
     mocks.recordQuestion.mockRejectedValue(new Error('conflict'));
     const summary = await sendOverdueDraftPreviews(NOW);
     expect(summary.failed).toBe(1);
-    expect(mocks.claim).not.toHaveBeenCalled();
     expect(mocks.deliver).not.toHaveBeenCalled();
-    expect(mocks.defer).toHaveBeenCalled();
+    expect(mocks.recordDue).toHaveBeenCalledWith(expect.anything(), {
+      sessionId: due.session_id,
+      accountId: due.account_id,
+      conversationId: due.conversation_id,
+      phoneNumberId: due.phone_number_id,
+      header: due.header,
+      savedAt: due.saved_at,
+    });
+  });
+
+  it('[INB-077] counts no question for a card another sender has taken', async () => {
+    mocks.findSession.mockResolvedValue({
+      data: session('2026-12-09T12:49:50.000Z'),
+      error: null,
+    });
+    mocks.claim.mockResolvedValue(false);
+    const summary = await sendOverdueDraftPreviews(NOW);
+    expect(summary.waiting).toBe(1);
+    expect(mocks.recordQuestion).not.toHaveBeenCalled();
   });
 
   it('waits while the conversation is still being processed', async () => {
