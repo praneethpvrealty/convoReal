@@ -37,7 +37,7 @@ function chain(table: string) {
     return { data: null, error: null, count: 0 };
   };
   const q: Record<string, unknown> = {};
-  for (const m of ['select', 'eq', 'update', 'order', 'limit']) {
+  for (const m of ['select', 'eq', 'or', 'update', 'order', 'limit']) {
     q[m] = () => q;
   }
   q.insert = (row: Record<string, unknown>) => {

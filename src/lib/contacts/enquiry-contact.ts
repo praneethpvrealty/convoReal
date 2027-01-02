@@ -1,11 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 const COLUMNS =
-  'id, name, pref_areas, is_dead, dead_reason, do_not_contact, stop_asked_at, is_merged, merged_into_id';
+  'id, name, email, buyer_alerts_consent, pref_areas, is_dead, dead_reason, do_not_contact, stop_asked_at, is_merged, merged_into_id';
 
 export interface EnquiryContact {
   id: string;
   name: string | null;
+  email: string | null;
+  buyer_alerts_consent: string | null;
   pref_areas: string[] | null;
   is_dead: boolean | null;
   dead_reason: string | null;

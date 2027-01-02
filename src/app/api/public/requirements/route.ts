@@ -7,6 +7,10 @@ import {
   type ListingType,
 } from '@/lib/ai/preference-extraction';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import {
+  findEnquiryContact,
+  type EnquiryContact,
+} from '@/lib/contacts/enquiry-contact';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { assignTagsToContact } from '@/app/api/leads/email-webhook/db-utils';
@@ -153,13 +157,12 @@ export async function POST(request: Request) {
     }
 
     // 2. Check if contact exists under this account
-    const { data: existingContacts, error: findError } = await admin
-      .from('contacts')
-      .select('id, name, email, buyer_alerts_consent')
-      .eq('account_id', accountId)
-      .eq('phone', normalizedPhone);
-
-    if (findError) {
+    let existingContact: EnquiryContact | null;
+    try {
+      existingContact = await findEnquiryContact(admin, accountId, [
+        normalizedPhone,
+      ]);
+    } catch (findError) {
       console.error(
         '[POST /api/public/requirements] Contact lookup failed:',
         findError
@@ -170,10 +173,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const existingContact =
-      existingContacts && existingContacts.length > 0
-        ? existingContacts[0]
-        : null;
     let contactId: string;
 
     const resolvedMinBudget = resolveBudgetVal(minBudget);

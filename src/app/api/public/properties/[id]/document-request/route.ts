@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { findEnquiryContact } from '@/lib/contacts/enquiry-contact';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { notifyDocumentRequestOwner } from '@/lib/inventory/document-requests';
@@ -143,16 +144,9 @@ export async function POST(
     // 5. Find or create a contact for the requester so we can thread inbox messages
     let contactId: string | null = null;
     try {
-      const { data: existingContacts } = await admin
-        .from('contacts')
-        .select('id')
-        .eq('account_id', account_id)
-        .eq('phone', normalizedPhone);
-
-      const existingContact =
-        existingContacts && existingContacts.length > 0
-          ? existingContacts[0]
-          : null;
+      const existingContact = await findEnquiryContact(admin, account_id, [
+        normalizedPhone,
+      ]);
 
       if (existingContact) {
         contactId = existingContact.id;

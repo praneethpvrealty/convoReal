@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 2 January 2027
 
+- **A merged contact no longer comes back as a second chat.** When someone you
+  had merged asked for a location or documents, sent the requirements form or
+  re-shared a listing from your public pages, it could land on the old,
+  merged-away contact and open a second thread in the Inbox. It now goes to
+  the contact you kept.
 - **Tap a shortlist in Showcase Pulse to see every property that visitor
   saved.** Shortlists used to be one row per property, and tapping one opened
   the contact, which never showed the property. Each visitor now has one row
