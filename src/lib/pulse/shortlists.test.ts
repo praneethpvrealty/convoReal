@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { PulseEnquiryRow } from './enquiries';
+import { PULSE_ENQUIRY_PAGE_SIZE, type PulseEnquiryRow } from './enquiries';
 import {
+  PULSE_SHORTLIST_EVENT_PAGE,
   describePulseEnquiryGroup,
   groupPulseShortlists,
+  loadPulseShortlistEvents,
   pulseEnquiryGroupCode,
+  pulseEnquiryGroupRows,
   pulseShortlistItemDetail,
   pulseShortlistItems,
   pulseShortlistSummary,
@@ -102,6 +105,22 @@ describe('[PLS-024] shortlists grouped by visitor', () => {
 });
 
 describe('[PLS-024] the properties on a shortlist', () => {
+  it('reads every page of a long history', async () => {
+    const ranges: number[][] = [];
+    const events = await loadPulseShortlistEvents(async (from, to) => {
+      ranges.push([from, to]);
+      return Array.from(
+        { length: from ? 1 : PULSE_SHORTLIST_EVENT_PAGE },
+        (_, i) => saved(String(from + i), 'add')
+      );
+    });
+    expect(events).toHaveLength(PULSE_SHORTLIST_EVENT_PAGE + 1);
+    expect(ranges).toEqual([
+      [0, 499],
+      [500, 999],
+    ]);
+  });
+
   it('reads each property by its latest event and puts removed ones last', () => {
     const items = pulseShortlistItems([
       saved('1', 'remove'),
@@ -138,6 +157,30 @@ describe('[PLS-024] the properties on a shortlist', () => {
 });
 
 describe('[PLS-024] archiving a grouped row', () => {
+  it('reaches the visitor\u2019s older rows on pages that were never loaded', async () => {
+    const [group] = groupPulseShortlists([row({ id: 'newest' })]);
+    const pages = [
+      Array.from({ length: PULSE_ENQUIRY_PAGE_SIZE }, (_, i) =>
+        row({ id: `other${i}`, contact_id: 'c2' })
+      ),
+      [row({ id: 'older' })],
+    ];
+    const cursors: string[] = [];
+    const rows = await pulseEnquiryGroupRows(group, async (cursor) => {
+      cursors.push(cursor.beforeId);
+      return pages.shift() ?? [];
+    });
+    expect(rows.map((r) => r.id)).toEqual(['newest', 'older']);
+    expect(cursors).toEqual(['newest', `other${PULSE_ENQUIRY_PAGE_SIZE - 1}`]);
+  });
+
+  it('touches only the one row for any other kind', async () => {
+    const [group] = groupPulseShortlists([row({ id: 'r', kind: 'rating' })]);
+    await expect(
+      pulseEnquiryGroupRows(group, () => Promise.reject(new Error('unused')))
+    ).resolves.toEqual(group.rows);
+  });
+
   it('waits for every write before reporting a failure', async () => {
     let finished = false;
     const slow = new Promise<void>((resolve) =>

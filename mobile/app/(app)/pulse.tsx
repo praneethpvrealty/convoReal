@@ -77,12 +77,12 @@ import {
   pulseEnquiryVisitor,
   type PulseEnquiryCursor,
   type PulseEnquiryFilter,
-  type PulseEnquiryRow,
 } from '@shared/lib/pulse/enquiries';
 import {
   describePulseEnquiryGroup,
   groupPulseShortlists,
   pulseEnquiryGroupCode,
+  pulseEnquiryGroupRows,
   pulseShortlistTarget,
   settlePulseArchive,
   type PulseEnquiryGroup,
@@ -242,16 +242,20 @@ export default function PulseScreen() {
   const refreshEnquiries = () =>
     queryClient.invalidateQueries({ queryKey: ['pulse-enquiries-pages'] });
   const archiveOne = useMutation({
-    mutationFn: ({
-      rows,
+    mutationFn: async ({
+      group,
       archive,
     }: {
-      rows: PulseEnquiryRow[];
+      group: PulseEnquiryGroup;
       archive: boolean;
-    }) =>
-      settlePulseArchive(
+    }) => {
+      const rows = await pulseEnquiryGroupRows(group, (cursor) =>
+        fetchPulseEnquiries(accountId!, cursor, 'shortlist', !archive)
+      );
+      await settlePulseArchive(
         rows.map((row) => setPulseEnquiryArchived(accountId!, row, archive))
-      ),
+      );
+    },
     onSuccess: refreshEnquiries,
     onError: () => {
       void refreshEnquiries();
@@ -886,7 +890,7 @@ export default function PulseScreen() {
                   canArchive
                     ? () =>
                         archiveOne.mutate({
-                          rows: item.rows,
+                          group: item,
                           archive: !enquiriesArchived,
                         })
                     : undefined

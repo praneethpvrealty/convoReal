@@ -1,7 +1,12 @@
 import { formatInrCompact } from '../format/currency';
-import { describePulseEnquiry, type PulseEnquiryRow } from './enquiries';
+import {
+  describePulseEnquiry,
+  nextPulseEnquiryCursor,
+  type PulseEnquiryCursor,
+  type PulseEnquiryRow,
+} from './enquiries';
 
-export const PULSE_SHORTLIST_EVENT_LIMIT = 200;
+export const PULSE_SHORTLIST_EVENT_PAGE = 500;
 export const PULSE_SHORTLIST_SELECT =
   'id, created_at, metadata, property:properties(id, title, property_code, price, rent_per_month, status, images)';
 
@@ -68,6 +73,36 @@ export function groupPulseShortlists(
     if (visitor) byVisitor.set(visitor, group);
   }
   return groups;
+}
+
+export async function pulseEnquiryGroupRows(
+  group: PulseEnquiryGroup,
+  loadPage: (cursor: PulseEnquiryCursor) => Promise<PulseEnquiryRow[]>
+): Promise<PulseEnquiryRow[]> {
+  const visitor = shortlistVisitorKey(group.row);
+  if (!visitor) return group.rows;
+  const rows = [group.row];
+  let cursor: PulseEnquiryCursor | null = {
+    before: group.row.occurred_at,
+    beforeId: group.row.id,
+  };
+  while (cursor) {
+    const page: PulseEnquiryRow[] = await loadPage(cursor);
+    rows.push(...page.filter((row) => shortlistVisitorKey(row) === visitor));
+    cursor = nextPulseEnquiryCursor(page);
+  }
+  return rows;
+}
+
+export async function loadPulseShortlistEvents(
+  loadPage: (from: number, to: number) => Promise<PulseShortlistEvent[]>
+): Promise<PulseShortlistEvent[]> {
+  const events: PulseShortlistEvent[] = [];
+  for (let from = 0; ; from += PULSE_SHORTLIST_EVENT_PAGE) {
+    const page = await loadPage(from, from + PULSE_SHORTLIST_EVENT_PAGE - 1);
+    events.push(...page);
+    if (page.length < PULSE_SHORTLIST_EVENT_PAGE) return events;
+  }
 }
 
 function shortlistedProperties(group: PulseEnquiryGroup): PulseEnquiryRow[] {

@@ -19,7 +19,7 @@ function fakeDb(session: string | null) {
           data: session ? { session_key: session } : null,
           error: null,
         }),
-        limit: vi.fn(async () => ({ data: [], error: null })),
+        range: vi.fn(async () => ({ data: [], error: null })),
       };
       return query;
     },

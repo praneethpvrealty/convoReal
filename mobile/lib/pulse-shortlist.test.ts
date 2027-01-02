@@ -21,7 +21,7 @@ vi.mock('@/lib/supabase', () => ({
           data: state.session ? { session_key: state.session } : null,
           error: null,
         }),
-        limit: async () => ({ data: [], error: null }),
+        range: async () => ({ data: [], error: null }),
       };
       return query;
     },

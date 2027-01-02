@@ -17,8 +17,8 @@ import {
   type GateSurface,
 } from '@shared/lib/pulse/enquiries';
 import {
-  PULSE_SHORTLIST_EVENT_LIMIT,
   PULSE_SHORTLIST_SELECT,
+  loadPulseShortlistEvents,
   pulseShortlistItems,
   type PulseShortlistEvent,
   type PulseShortlistItem,
@@ -173,15 +173,19 @@ async function fetchPulseShortlistUnbounded(
     visitor = { column: 'session_key', value: data?.session_key ?? null };
     if (!visitor.value) return [];
   }
-  const { data, error } = await supabase
-    .from('showcase_events')
-    .select(PULSE_SHORTLIST_SELECT)
-    .eq('account_id', accountId)
-    .eq('event_type', 'shortlist')
-    .eq(visitor.column, visitor.value)
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: false })
-    .limit(PULSE_SHORTLIST_EVENT_LIMIT);
-  if (error) throw error;
-  return pulseShortlistItems((data ?? []) as unknown as PulseShortlistEvent[]);
+  const { column, value } = visitor;
+  const events = await loadPulseShortlistEvents(async (from, to) => {
+    const { data, error } = await supabase
+      .from('showcase_events')
+      .select(PULSE_SHORTLIST_SELECT)
+      .eq('account_id', accountId)
+      .eq('event_type', 'shortlist')
+      .eq(column, value)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, to);
+    if (error) throw error;
+    return (data ?? []) as unknown as PulseShortlistEvent[];
+  });
+  return pulseShortlistItems(events);
 }

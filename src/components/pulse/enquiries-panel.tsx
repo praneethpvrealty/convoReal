@@ -57,6 +57,7 @@ import {
   describePulseEnquiryGroup,
   groupPulseShortlists,
   pulseEnquiryGroupCode,
+  pulseEnquiryGroupRows,
   pulseShortlistTarget,
   settlePulseArchive,
 } from '@/lib/pulse/shortlists';
@@ -130,25 +131,29 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
   const refreshRows = () =>
     queryClient.invalidateQueries({ queryKey: ['pulse-enquiries', accountId] });
   const archiveOne = useMutation({
-    mutationFn: ({
-      rows,
+    mutationFn: async ({
+      rows: loadRows,
       archive,
     }: {
-      rows: PulseEnquiryRow[];
+      rows: () => Promise<PulseEnquiryRow[]>;
       archive: boolean;
-    }) =>
-      settlePulseArchive(
+    }) => {
+      const rows = await loadRows();
+      await settlePulseArchive(
         rows.map((row) =>
           setPulseEnquiryArchived(createClient(), accountId, row, archive)
         )
-      ),
-    onSuccess: async (_result, { rows, archive }) => {
+      );
+      return rows;
+    },
+    onSuccess: async (rows, { archive }) => {
       await refreshRows();
       if (archive)
         toast.success('Enquiry archived', {
           action: {
             label: 'Undo',
-            onClick: () => archiveOne.mutate({ rows, archive: false }),
+            onClick: () =>
+              archiveOne.mutate({ rows: async () => rows, archive: false }),
           },
         });
       else toast.success('Enquiry restored');
@@ -334,7 +339,16 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
                       title={archived ? 'Restore' : 'Archive'}
                       onClick={() =>
                         archiveOne.mutate({
-                          rows: group.rows,
+                          rows: () =>
+                            pulseEnquiryGroupRows(group, (cursor) =>
+                              loadPulseEnquiries(
+                                createClient(),
+                                accountId,
+                                cursor,
+                                'shortlist',
+                                archived
+                              )
+                            ),
                           archive: !archived,
                         })
                       }

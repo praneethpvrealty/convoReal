@@ -297,9 +297,11 @@ describe('[PLS-024] opening a shortlist from the web enquiries panel', () => {
       name === 'pulse_enquiry_feed'
         ? {
             data:
-              args.p_archived === archived
-                ? [shortlist('s1', '1'), shortlist('s2', '2')]
-                : [],
+              args.p_archived !== archived
+                ? []
+                : [shortlist('s1', '1'), shortlist('s2', '2')].slice(
+                    args.p_before_id === 's1' ? 1 : 0
+                  ),
             error: null,
           }
         : answer(name, args)
