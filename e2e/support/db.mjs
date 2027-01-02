@@ -9,6 +9,11 @@
 // ============================================================
 
 import { createClient } from '@supabase/supabase-js';
+import {
+  loadAccountUnderTest,
+  readRows,
+  trackCreatedTemplates,
+} from './account-under-test.mjs';
 
 const URL =
   process.env.E2E_SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -22,46 +27,37 @@ let cached = null;
 /** The profile + account behind E2E_EMAIL. */
 export async function context() {
   if (cached) return cached;
-  const { data: users } = await db.auth.admin.listUsers({ perPage: 1000 });
-  const user = users.users.find(
-    (u) => u.email?.toLowerCase() === process.env.E2E_EMAIL.toLowerCase()
-  );
-  if (!user) throw new Error('E2E_EMAIL has no auth user');
-  const { data: profile } = await db
-    .from('profiles')
-    .select('id, account_id')
-    .eq('user_id', user.id)
-    .single();
-  const { data: account } = await db
-    .from('accounts')
-    .select('id, default_language')
-    .eq('id', profile.account_id)
-    .single();
-  cached = {
-    userId: user.id,
-    profileId: profile.id,
-    accountId: account.id,
-    account,
-  };
+  cached = await loadAccountUnderTest(db, process.env);
   return cached;
 }
 
 export async function readLocale() {
   const { profileId } = await context();
-  const { data } = await db
-    .from('profiles')
-    .select('ui_languages, active_ui_language')
-    .eq('id', profileId)
-    .single();
-  return data;
+  const [row] = await readRows(
+    db
+      .from('profiles')
+      .select('ui_languages, active_ui_language')
+      .eq('id', profileId),
+    'the display language'
+  );
+  if (!row) throw new Error('the test profile was not found');
+  return row;
 }
 
 export async function resetLocale() {
-  const { profileId } = await context();
-  await db
-    .from('profiles')
-    .update({ ui_languages: ['en'], active_ui_language: 'en' })
-    .eq('id', profileId);
+  const { profileId, userId } = await context();
+  const updated = await readRows(
+    db
+      .from('profiles')
+      .update({ ui_languages: ['en'], active_ui_language: 'en' })
+      .eq('id', profileId)
+      .eq('user_id', userId)
+      .select('id'),
+    'the display language reset'
+  );
+  if (updated.length !== 1) {
+    throw new Error('the display language was not reset');
+  }
 }
 
 const META_CODES = {
@@ -86,35 +82,43 @@ export async function expectedLanguageUsage() {
   const { accountId, account } = await context();
   const fallback = account.default_language ?? 'en';
 
-  const { data: contacts } = await db
-    .from('contacts')
-    .select('preferred_language, is_merged, chain_only')
-    .eq('account_id', accountId);
-  const { data: profiles } = await db
-    .from('profiles')
-    .select('active_ui_language')
-    .eq('account_id', accountId);
-  const { data: templates } = await db
-    .from('message_templates')
-    .select('language, status, translation_reviewed_at')
-    .eq('account_id', accountId);
+  const contacts = await readRows(
+    db
+      .from('contacts')
+      .select('preferred_language, is_merged, chain_only')
+      .eq('account_id', accountId),
+    'contacts'
+  );
+  const profiles = await readRows(
+    db
+      .from('profiles')
+      .select('active_ui_language')
+      .eq('account_id', accountId),
+    'profiles'
+  );
+  const templates = await readRows(
+    db
+      .from('message_templates')
+      .select('language, status, translation_reviewed_at')
+      .eq('account_id', accountId),
+    'templates'
+  );
 
   const rows = {};
   for (const code of Object.keys(META_CODES)) {
-    const inLang = (templates ?? []).filter((t) =>
+    const inLang = templates.filter((t) =>
       META_CODES[code].includes(t.language)
     );
     rows[code] = {
-      agents: (profiles ?? []).filter(
-        (p) => (p.active_ui_language ?? 'en') === code
-      ).length,
-      contacts: (contacts ?? []).filter(
+      agents: profiles.filter((p) => (p.active_ui_language ?? 'en') === code)
+        .length,
+      contacts: contacts.filter(
         (c) =>
           c.is_merged === false &&
           (c.chain_only ?? false) === false &&
           (c.preferred_language ?? fallback) === code
       ).length,
-      contactsExplicit: (contacts ?? []).filter(
+      contactsExplicit: contacts.filter(
         (c) =>
           c.is_merged === false &&
           (c.chain_only ?? false) === false &&
@@ -137,25 +141,18 @@ export async function expectedLanguageUsage() {
 
 export async function templatesInLanguage(metaCode) {
   const { accountId } = await context();
-  const { data } = await db
-    .from('message_templates')
-    .select(
-      'id, name, language, status, translation_reviewed_at, body_text, meta_template_id'
-    )
-    .eq('account_id', accountId)
-    .eq('language', metaCode);
-  return data ?? [];
+  return readRows(
+    db
+      .from('message_templates')
+      .select(
+        'id, name, language, status, translation_reviewed_at, body_text, meta_template_id'
+      )
+      .eq('account_id', accountId)
+      .eq('language', metaCode),
+    `${metaCode} templates`
+  );
 }
 
-export async function deleteTemplates(ids) {
-  if (ids.length) await db.from('message_templates').delete().in('id', ids);
-}
-
-export async function templateCount() {
-  const { accountId } = await context();
-  const { count } = await db
-    .from('message_templates')
-    .select('id', { count: 'exact', head: true })
-    .eq('account_id', accountId);
-  return count;
+export async function trackTemplates(metaCode) {
+  return trackCreatedTemplates(db, await context(), metaCode);
 }

@@ -16,9 +16,16 @@ npx tsx --env-file=.env.local e2e/provision.ts   # mints a beta invite, creates 
 
 Reads Supabase credentials from `.env.local`, so pass `--env-file` unless
 they are already exported. Writes `.env.e2e.local` (gitignored) with the
-credentials it generates. Re-running it deletes the previous test user and
-starts clean — a lost password is recovered by re-running, not by hunting
+credentials it generates. Re-running it deletes the previous test workspace,
+then its login (a login that owns a workspace cannot be deleted), and starts
+clean — a lost password is recovered by re-running, not by hunting
 for the old one.
+
+The scripts delete a login and workspace only through
+`support/test-login.mjs`, which stops with an error unless the email, phone,
+name and invite are all the test ones and the workspace has the test name, no
+other member and no WhatsApp number. If it refuses, look at the login it names
+before removing anything by hand.
 
 The account it creates has a pre-confirmed phone and the setup wizard
 dismissed. Both are load-bearing: without them every screen redirects to
@@ -63,11 +70,11 @@ npm run dev                       # in one shell
 npm run test:e2e                  # in another
 ```
 
-| File                          | Covers                                                                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `language-switcher.mjs`       | All seven languages, the two-language cap, the header toggle, persistence to `profiles` and across a reload.              |
-| `template-languages.mjs`      | Per-language template tabs and their `n/7` counts; the language-usage card and its API. Read-only.                        |
-| `translation-review-gate.mjs` | Draft → review → submit, both refusals, and that rewording withdraws a sign-off. Creates rows, deletes them in `finally`. |
+| File                          | Covers                                                                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `language-switcher.mjs`       | All seven languages, the two-language cap, the header toggle, persistence to `profiles` and across a reload.               |
+| `template-languages.mjs`      | Per-language template tabs and their `n/7` counts; the language-usage card and its API. Read-only.                         |
+| `translation-review-gate.mjs` | Draft → review → submit, both refusals, and that rewording withdraws a sign-off. Creates one draft, deletes only that one. |
 
 Unlike `drive.ts` these read `E2E_EMAIL` / `E2E_PASSWORD` from `.env.local`
 rather than `.env.e2e.local`, so they can be pointed at any account. The
@@ -84,10 +91,15 @@ That is what caught the `template_language_coverage` phantom-row count
 fixed in migration 250.
 
 Point these at a throwaway account (`provision.ts`) where you can. Run
-against a live one they will still clean up after themselves, but the
-review-gate suite writes and deletes `message_templates` rows, and a
-concurrent user drafting a translation at the same moment would have it
-deleted by the cleanup.
+against a live one, the language suites reset that agent's display language to
+English. The review-gate suite stops before writing if the workspace already
+has a Kannada template, and deletes only the draft it created: a draft someone
+else adds meanwhile, or an edit someone makes to the suite's own draft, is left
+in place and reported as a failure. Remove what is left before the next run.
+
+The lookup reads every page of logins and stops unless exactly one login, one
+profile and one workspace match `E2E_EMAIL`. `E2E_USER_ID` and `E2E_ACCOUNT_ID`
+must agree with it when they are set.
 
 ## Contact follow-up regressions
 

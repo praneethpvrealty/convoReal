@@ -1,15 +1,19 @@
-import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 import { createClient } from '@supabase/supabase-js';
 import { chromium } from 'playwright';
 
+import {
+  prepareSmokeAccount,
+  resetSmokeWallet,
+  smokeIdentity,
+  smokeLedgerSince,
+} from './support/ai-smoke-account.mjs';
+
 const baseUrl = required('E2E_BASE_URL').replace(/\/$/, '');
 const supabaseUrl = required('NEXT_PUBLIC_SUPABASE_URL');
 const serviceRoleKey = required('SUPABASE_SERVICE_ROLE_KEY');
-const smokeEmail =
-  process.env.AI_SMOKE_EMAIL || 'daily-ai-smoke@convoreal.test';
-const smokePhone = process.env.AI_SMOKE_PHONE || '+919000000099';
+const identity = smokeIdentity(process.env);
 const evidenceDir =
   process.env.AI_SMOKE_ARTIFACT_DIR || 'test-results/ai-billing-smoke';
 
@@ -27,142 +31,6 @@ function expect(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-function randomPassword() {
-  return `Smoke-${randomBytes(24).toString('base64url')}`;
-}
-
-async function findUserByEmail(email) {
-  for (let page = 1; page <= 100; page += 1) {
-    const { data, error } = await admin.auth.admin.listUsers({
-      page,
-      perPage: 1000,
-    });
-    if (error) throw new Error(`Could not list smoke users: ${error.message}`);
-    const found = data.users.find(
-      (user) => user.email?.toLowerCase() === email.toLowerCase()
-    );
-    if (found) return found;
-    if (data.users.length < 1000) return null;
-  }
-  throw new Error('Smoke user was not found after paging through Auth users');
-}
-
-async function createSmokeUser(password) {
-  const invite = `daily-ai-smoke-${randomBytes(18).toString('base64url')}`;
-  const { data: hash, error: hashError } = await admin.rpc('hash_beta_token', {
-    p_token: invite,
-  });
-  if (hashError || !hash)
-    throw new Error(
-      `Could not create smoke invite: ${hashError?.message ?? 'empty hash'}`
-    );
-
-  const { error: inviteError } = await admin.from('beta_invites').insert({
-    code: invite,
-    token_hash: hash,
-    label: 'Daily production AI billing smoke',
-    expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
-  });
-  if (inviteError)
-    throw new Error(`Could not insert smoke invite: ${inviteError.message}`);
-
-  const { data, error } = await admin.auth.admin.createUser({
-    email: smokeEmail,
-    password,
-    email_confirm: true,
-    phone: smokePhone,
-    phone_confirm: true,
-    user_metadata: {
-      beta_invite: invite,
-      full_name: 'Daily AI Billing Smoke',
-    },
-  });
-  if (error || !data.user)
-    throw new Error(
-      `Could not create smoke user: ${error?.message ?? 'no user returned'}`
-    );
-  return data.user;
-}
-
-async function ensureSmokeContext() {
-  const password = randomPassword();
-  let user = await findUserByEmail(smokeEmail);
-  if (user) {
-    const { data, error } = await admin.auth.admin.updateUserById(user.id, {
-      password,
-    });
-    if (error || !data.user)
-      throw new Error(
-        `Could not rotate smoke password: ${error?.message ?? 'no user returned'}`
-      );
-    user = data.user;
-  } else {
-    user = await createSmokeUser(password);
-  }
-
-  const { data: profile, error: profileError } = await admin
-    .from('profiles')
-    .select('account_id')
-    .eq('user_id', user.id)
-    .maybeSingle();
-  if (profileError || !profile?.account_id) {
-    throw new Error(
-      `Smoke user has no account profile: ${profileError?.message ?? 'missing account_id'}`
-    );
-  }
-
-  const accountId = profile.account_id;
-  const now = new Date();
-  const { error: subscriptionError } = await admin.from('subscriptions').upsert(
-    {
-      account_id: accountId,
-      plan: 'solo_pro',
-      status: 'active',
-      billing_cycle: 'monthly',
-      current_period_start: now.toISOString(),
-      current_period_end: new Date(
-        now.getTime() + 32 * 86_400_000
-      ).toISOString(),
-      billing_currency: 'INR',
-      billing_gateway: 'razorpay',
-    },
-    { onConflict: 'account_id' }
-  );
-  if (subscriptionError)
-    throw new Error(
-      `Could not configure smoke subscription: ${subscriptionError.message}`
-    );
-
-  return { accountId, password };
-}
-
-async function resetWallet(accountId, credits) {
-  const { error: clearLedgerError } = await admin
-    .from('credit_transactions')
-    .delete()
-    .eq('account_id', accountId);
-  if (clearLedgerError)
-    throw new Error(
-      `Could not clear smoke ledger: ${clearLedgerError.message}`
-    );
-
-  const { error: walletError } = await admin
-    .from('credit_wallets')
-    .update({
-      monthly_credits: credits,
-      bonus_credits: 0,
-      referral_credits: 0,
-      purchased_credits: 0,
-      promo_credits: 0,
-      pending_referral_credits: 0,
-      total_credits: credits,
-      monthly_reset_at: new Date(Date.now() + 32 * 86_400_000).toISOString(),
-    })
-    .eq('account_id', accountId);
-  if (walletError)
-    throw new Error(`Could not reset smoke wallet: ${walletError.message}`);
-}
-
 async function wallet(accountId) {
   const { data, error } = await admin
     .from('credit_wallets')
@@ -176,22 +44,16 @@ async function wallet(accountId) {
   return data.total_credits;
 }
 
-async function ledger(accountId) {
-  const { data, error } = await admin
-    .from('credit_transactions')
-    .select('type, amount, ai_feature, description, balance_after')
-    .eq('account_id', accountId)
-    .order('created_at', { ascending: true });
-  if (error) throw new Error(`Could not read smoke ledger: ${error.message}`);
-  return data ?? [];
-}
+let ledgerBefore = new Set();
+
+const ledger = (accountId) => smokeLedgerSince(admin, accountId, ledgerBefore);
 
 async function login(password) {
   const chromiumBrowser = await chromium.launch({ headless: true });
   const context = await chromiumBrowser.newContext({ ignoreHTTPSErrors: true });
   const page = await context.newPage();
   await page.goto(`${baseUrl}/login`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel(/email/i).first().fill(smokeEmail);
+  await page.getByLabel(/email/i).first().fill(identity.email);
   await page.locator('input[type="password"]').first().fill(password);
   await page.locator('button[type="submit"]').first().click();
   await page.waitForURL((url) => !url.pathname.includes('/login'), {
@@ -282,9 +144,10 @@ async function main() {
 
   let browser;
   try {
-    const { accountId, password } = await ensureSmokeContext();
-    await resetWallet(accountId, 16);
-    browser = await login(password);
+    const smoke = await prepareSmokeAccount(admin, identity);
+    const { accountId } = smoke;
+    ledgerBefore = await resetSmokeWallet(admin, identity, smoke, 16);
+    browser = await login(smoke.password);
 
     const description = await post(
       browser.page,
@@ -347,7 +210,7 @@ async function main() {
       'burn/refund pair returned wallet to the starting balance'
     );
 
-    await resetWallet(accountId, 0);
+    ledgerBefore = await resetSmokeWallet(admin, identity, smoke, 0);
     const insufficient = await post(
       browser.page,
       '/api/ai/generate-description',

@@ -1,6 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
+import {
+  assertTestPhoneUnused,
+  deleteTestLogin,
+  findOwnTestWorkspace,
+  findTestLogin,
+} from './support/test-login.mjs';
 
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const admin = createClient(URL, process.env.SUPABASE_SERVICE_ROLE_KEY!);
@@ -10,18 +16,29 @@ const EMAIL = 'claude-e2e-harness@convoreal.com';
 const PHONE = '+919000000001';
 const PASSWORD = `Test-${randomBytes(12).toString('base64url')}`;
 const INVITE = `e2e-${randomBytes(9).toString('base64url')}`;
+const NAME = 'Claude E2E';
+const INVITE_LABEL = 'Claude E2E harness';
+const TEST_LOGIN = {
+  email: EMAIL,
+  phone: PHONE,
+  name: NAME,
+  invitePrefix: 'e2e-',
+};
 
 async function main() {
   // Clean any prior run so this is repeatable.
-  const { data: existing } = await admin.auth.admin.listUsers({
-    perPage: 1000,
-  });
-  const prior = existing?.users.find((u) => u.email === EMAIL);
+  const prior = await findTestLogin(admin, TEST_LOGIN);
   if (prior) {
     console.log('removing prior test user', prior.id);
-    await admin.auth.admin.deleteUser(prior.id);
+    await deleteTestLogin(admin, prior.id, TEST_LOGIN);
   }
-  await admin.from('beta_invites').delete().like('code', 'e2e-%');
+  await assertTestPhoneUnused(admin, PHONE);
+  const { error: oldInviteError } = await admin
+    .from('beta_invites')
+    .delete()
+    .eq('label', INVITE_LABEL)
+    .like('code', 'e2e-%');
+  if (oldInviteError) throw oldInviteError;
 
   // Mint a real invite rather than bypassing the gate — the signup
   // trigger is what builds profile + account, and we want its output.
@@ -35,7 +52,7 @@ async function main() {
   const { error: insErr } = await admin.from('beta_invites').insert({
     code: INVITE,
     token_hash: hashed,
-    label: 'Claude E2E harness',
+    label: INVITE_LABEL,
     expires_at: new Date(Date.now() + 365 * 864e5).toISOString(),
   });
   if (insErr) throw insErr;
@@ -53,7 +70,7 @@ async function main() {
     email_confirm: true,
     phone: PHONE,
     phone_confirm: true,
-    user_metadata: { beta_invite: INVITE, full_name: 'Claude E2E' },
+    user_metadata: { beta_invite: INVITE, full_name: NAME },
   });
   if (suErr) throw suErr;
   const userId = created.user!.id;
@@ -73,6 +90,10 @@ async function main() {
   console.log('profile:', JSON.stringify(profile));
   if (!profile?.account_id)
     throw new Error('trigger did not bootstrap an account');
+  const workspace = await findOwnTestWorkspace(admin, userId, TEST_LOGIN);
+  if (workspace?.id !== profile.account_id) {
+    throw new Error('the test login did not get a workspace of its own');
+  }
 
   const { data: account } = await admin
     .from('accounts')
