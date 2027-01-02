@@ -388,10 +388,15 @@ const showcaseContentVersion = cache(async (accountId: string) => {
   ].join('|');
 });
 
+type WhatsAppContact = Pick<
+  ShowcaseData,
+  'engineWhatsAppPhone' | 'takesSellerListings'
+>;
+
 const fetchShowcaseData = async (
   accountId: string,
   isAgentMode: boolean
-): Promise<ShowcaseData> => {
+): Promise<Omit<ShowcaseData, keyof WhatsAppContact>> => {
   const admin = supabaseAdmin();
 
   if (isAgentMode) {
@@ -436,7 +441,6 @@ const fetchShowcaseData = async (
     );
     return {
       settings: settingsResult.data || null,
-      ...(await whatsAppContact(admin, accountId)),
       accountName: accountResult.data?.name || null,
       properties,
       underContract,
@@ -501,7 +505,6 @@ const fetchShowcaseData = async (
 
   return {
     settings: settingsResult.data || null,
-    ...(await whatsAppContact(admin, accountId)),
     accountName: accountResult.data?.name || null,
     properties,
     underContract,
@@ -515,7 +518,7 @@ const fetchShowcaseData = async (
 async function whatsAppContact(
   admin: ReturnType<typeof supabaseAdmin>,
   accountId: string
-): Promise<Pick<ShowcaseData, 'engineWhatsAppPhone' | 'takesSellerListings'>> {
+): Promise<WhatsAppContact> {
   const [phone, intake] = await Promise.all([
     engineWhatsAppPhone(admin, accountId),
     findSellerIntakeIntro(admin, accountId),
@@ -556,10 +559,16 @@ export async function cachedFetchShowcaseData(
   accountId: string,
   isAgentMode: boolean
 ): Promise<ShowcaseData> {
-  const version = await showcaseContentVersion(accountId);
-  return unstable_cache(fetchShowcaseData, ['showcase-data-v4', version], {
-    revalidate: 3600,
-  })(accountId, isAgentMode);
+  const [version, contact] = await Promise.all([
+    showcaseContentVersion(accountId),
+    whatsAppContact(supabaseAdmin(), accountId),
+  ]);
+  const data = await unstable_cache(
+    fetchShowcaseData,
+    ['showcase-data-v4', version],
+    { revalidate: 3600 }
+  )(accountId, isAgentMode);
+  return { ...data, ...contact };
 }
 
 // Attach agent details and reduce each row to the public whitelist.
