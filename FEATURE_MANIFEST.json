@@ -1385,6 +1385,10 @@
             {
               "file": "src/app/api/public/surviving-contact.test.ts",
               "case": "[INB-075]"
+            },
+            {
+              "file": "src/lib/contacts/enquiry-contact.test.ts",
+              "case": "[INB-075]"
             }
           ],
           "guards": [
