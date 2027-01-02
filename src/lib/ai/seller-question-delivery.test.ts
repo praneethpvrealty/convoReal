@@ -25,6 +25,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 import { deliverPropertyDraftPreview } from './chatbot-engine';
+import { recordSellerQuestion } from './seller-question-record';
 import type { ParsedPropertyDraft } from './gemini';
 import { photosAddedHeader } from './draft-photo-reading';
 
@@ -43,8 +44,12 @@ const intake = {
 };
 
 async function deliver(draft: object, header = '📝 *Draft Listing Updated:*') {
+  const asked = await recordSellerQuestion({
+    id: 's-1',
+    draft_data: draft as ParsedPropertyDraft,
+  });
   await deliverPropertyDraftPreview(
-    { id: 's-1', draft_data: draft as ParsedPropertyDraft },
+    { draft_data: asked! },
     header,
     'pn-1',
     'token',
@@ -114,23 +119,18 @@ describe('[INB-077] the seller sees one question, then the preview', () => {
     expect(sent.buttons.map((b) => b.id)).toContain('confirm_property');
   });
 
-  it('says nothing about a draft that was cancelled meanwhile', async () => {
+  it('gives nothing to send once the draft is gone, and fails when the question was not saved', async () => {
+    const session = {
+      id: 's-1',
+      draft_data: {
+        ...details,
+        seller_intake: intake,
+      } as unknown as ParsedPropertyDraft,
+    };
     mocks.mutate.mockResolvedValue({ status: 'gone' });
-    await deliverPropertyDraftPreview(
-      {
-        id: 's-1',
-        draft_data: {
-          ...details,
-          seller_intake: intake,
-        } as unknown as ParsedPropertyDraft,
-      },
-      'x',
-      'pn-1',
-      'token',
-      '919800000001',
-      'conv-1'
-    );
-    expect(mocks.buttons).not.toHaveBeenCalled();
+    await expect(recordSellerQuestion(session)).resolves.toBeNull();
+    mocks.mutate.mockResolvedValue({ status: 'conflict' });
+    await expect(recordSellerQuestion(session)).rejects.toThrow('not saved');
   });
 
   it("keeps the staff's own draft card as it was", async () => {

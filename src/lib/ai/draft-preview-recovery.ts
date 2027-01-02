@@ -16,6 +16,7 @@ import {
 } from '@/lib/ai/draft-preview-dues';
 import { countDraftPhotosUploading } from '@/lib/ai/draft-photo-markers';
 import { deliverPropertyDraftPreview } from '@/lib/ai/chatbot-engine';
+import { recordSellerQuestion } from '@/lib/ai/seller-question-record';
 
 export interface DraftPreviewSweepSummary {
   due: number;
@@ -121,10 +122,16 @@ async function recoverOne(
     return 'dropped';
   }
 
+  const draft = await recordSellerQuestion(session);
+  if (!draft) {
+    await dropDraftPreviewDue(db, due);
+    return 'dropped';
+  }
+
   if (!(await claimDraftPreviewDue(db, due))) return 'waiting';
 
   await deliverPropertyDraftPreview(
-    session,
+    { ...session, draft_data: draft },
     due.header,
     due.phone_number_id,
     accessToken,

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   leaseLive: vi.fn(),
   photosUploading: vi.fn(),
   deliver: vi.fn(),
+  recordQuestion: vi.fn(),
   configRow: { access_token: 'enc-token' } as { access_token: string } | null,
   contactRow: { phone: '919900000000' } as { phone: string } | null,
   lookupError: null as { message: string } | null,
@@ -61,6 +62,9 @@ vi.mock('@/lib/ai/draft-photo-markers', () => ({
 vi.mock('@/lib/ai/chatbot-engine', () => ({
   deliverPropertyDraftPreview: mocks.deliver,
 }));
+vi.mock('@/lib/ai/seller-question-record', () => ({
+  recordSellerQuestion: mocks.recordQuestion,
+}));
 vi.mock('@/lib/ai/draft-sessions', async (orig) => ({
   ...(await orig<typeof import('@/lib/ai/draft-sessions')>()),
   findPropertyDraftSessionById: mocks.findSession,
@@ -110,6 +114,7 @@ beforeEach(() => {
   mocks.leaseLive.mockResolvedValue(false);
   mocks.photosUploading.mockResolvedValue(0);
   mocks.deliver.mockResolvedValue(undefined);
+  mocks.recordQuestion.mockImplementation(async (row) => row.draft_data);
   mocks.defer.mockResolvedValue(undefined);
 });
 
@@ -130,6 +135,19 @@ describe('[INB-058] overdue draft cards are sent after a worker restart', () => 
       '919900000000',
       'conv-1'
     );
+  });
+
+  it('[INB-077] keeps the card due when the question could not be recorded', async () => {
+    mocks.findSession.mockResolvedValue({
+      data: session('2026-12-09T12:49:50.000Z'),
+      error: null,
+    });
+    mocks.recordQuestion.mockRejectedValue(new Error('conflict'));
+    const summary = await sendOverdueDraftPreviews(NOW);
+    expect(summary.failed).toBe(1);
+    expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.deliver).not.toHaveBeenCalled();
+    expect(mocks.defer).toHaveBeenCalled();
   });
 
   it('waits while the conversation is still being processed', async () => {
