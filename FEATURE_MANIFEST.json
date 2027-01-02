@@ -7871,6 +7871,36 @@
           ]
         },
         {
+          "id": "PLS-024",
+          "rule": "Showcase Pulse opens on Enquiries & requests on web and mobile: it is the first view, its list comes before the 30-day counts and the popup funnel, and it does not wait for the visitor statistics. In that list the shortlist rows of one visitor (the contact when known, else the guest session) are one row naming how many properties were shortlisted, and archiving or restoring it applies to every row it stands for. Opening the row lists every property that visitor has shortlisted, archived rows included, newest first with its photo, code, price and time, each opening the property; one they later took off is shown last as removed. An identified visitor's contact opens from the same place. The list is read under the member's own access and is scoped to the account.",
+          "tests": [
+            {
+              "file": "src/lib/pulse/shortlists.test.ts",
+              "case": "[PLS-024]"
+            },
+            {
+              "file": "src/lib/pulse/enquiries-queries.test.ts",
+              "case": "[PLS-024]"
+            },
+            {
+              "file": "src/components/pulse/enquiries-panel.test.tsx",
+              "case": "[PLS-024]"
+            },
+            {
+              "file": "src/app/(dashboard)/pulse/pulse-content.test.tsx",
+              "case": "[PLS-024]"
+            },
+            {
+              "file": "mobile/lib/pulse-shortlist.test.ts",
+              "case": "[PLS-024]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[PLS-024]"
+            }
+          ]
+        },
+        {
           "id": "PLS-014",
           "rule": "When the showcase gate or its Share dialog files a new gate lead (PLS-013), the listing's agent is alerted once through the notification event 'showcase_gate_lead' (Showcase group, app and WhatsApp on by default, switchable in Settings → Notifications on web and mobile): the alert names the visitor, gives their number, says whether they gave their details to keep viewing or to share and names the listing by its stored title and code, never the title the browser sent; it links to the contact and waits out the agent's quiet hours. No alert is sent for a repeat by the same contact on the same listing, for a listing that is not the account's, for an ordinary enquiry, or when the guest-of-a-shared-link notice already covers the enquiry.",
           "tests": [

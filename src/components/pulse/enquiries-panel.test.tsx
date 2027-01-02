@@ -11,7 +11,11 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EnquiriesPanel } from './enquiries-panel';
 
-const state = vi.hoisted(() => ({ rpc: vi.fn(), canArchive: true }));
+const state = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  canArchive: true,
+  loadPulseShortlist: vi.fn(),
+}));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 vi.mock('sonner', () => ({ toast }));
@@ -19,6 +23,10 @@ vi.mock('sonner', () => ({ toast }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({ rpc: state.rpc }),
+}));
+vi.mock('@/lib/pulse/enquiries-queries', async (original) => ({
+  ...(await original<typeof import('@/lib/pulse/enquiries-queries')>()),
+  loadPulseShortlist: state.loadPulseShortlist,
 }));
 vi.mock('@/hooks/useCan', () => ({ useCan: () => state.canArchive }));
 
@@ -259,5 +267,91 @@ describe('[PLS-023] archiving from the web enquiries panel', () => {
       )
     ).toBeTruthy();
     expect(screen.queryByText(/No active enquiries/)).toBeNull();
+  });
+});
+
+describe('[PLS-024] opening a shortlist from the web enquiries panel', () => {
+  const shortlist = (id: string, property: string) => ({
+    ...lead,
+    kind: 'shortlist',
+    id,
+    property_id: property,
+    property_title: `Plot ${property}`,
+    property_code: `PROP-${property}`,
+    detail: { action: 'add', session_key: 'abcd1234' },
+  });
+  const item = {
+    propertyId: '1',
+    title: 'Plot 1',
+    code: 'PROP-1',
+    price: '₹2 Cr',
+    status: 'Available',
+    image: null,
+    at: new Date().toISOString(),
+    removed: false,
+  };
+
+  beforeEach(() => {
+    const answer = state.rpc.getMockImplementation()!;
+    state.rpc.mockImplementation(async (name: string, args) =>
+      name === 'pulse_enquiry_feed'
+        ? {
+            data:
+              args.p_archived === archived
+                ? [shortlist('s1', '1'), shortlist('s2', '2')]
+                : [],
+            error: null,
+          }
+        : answer(name, args)
+    );
+    state.loadPulseShortlist.mockReset();
+  });
+
+  it('shows one row per visitor and lists every property, each linked', async () => {
+    state.loadPulseShortlist.mockResolvedValue([
+      item,
+      { ...item, propertyId: '2', title: 'Plot 2' },
+      { ...item, propertyId: '3', title: 'Plot 3', removed: true },
+    ]);
+    mount();
+    expect(await screen.findAllByText('Asha Rao')).toHaveLength(1);
+    expect(
+      screen.getByText('Shortlisted 2 properties: Plot 1 and Plot 2.')
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'See shortlist of Asha Rao' })
+    );
+    const link = await screen.findByRole('link', { name: /Plot 1/ });
+    expect(link.getAttribute('href')).toBe('/inventory?propertyId=1');
+    expect(
+      screen.getByText(/2 properties shortlisted · 1 removed/)
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Open contact' }).getAttribute('href')
+    ).toBe('/contacts?contactId=c1');
+    expect(state.loadPulseShortlist.mock.calls[0].slice(1)).toEqual([
+      'a1',
+      expect.objectContaining({ contactId: 'c1', eventId: 's1' }),
+    ]);
+  });
+
+  it('offers a retry when the shortlist cannot load', async () => {
+    state.loadPulseShortlist.mockRejectedValueOnce(new Error('offline'));
+    state.loadPulseShortlist.mockResolvedValue([item]);
+    mount();
+    fireEvent.click(await screen.findByText('See shortlist'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('link', { name: /Plot 1/ })).toBeTruthy();
+  });
+
+  it('archives every row of the visitor together', async () => {
+    mount();
+    fireEvent.click(
+      await screen.findByLabelText('Archive enquiry from Asha Rao')
+    );
+    await waitFor(() => expect(screen.queryByText('Asha Rao')).toBeNull());
+    expect(
+      callsTo('set_pulse_enquiry_archived').map(([, args]) => args.p_id)
+    ).toEqual(['s1', 's2']);
   });
 });

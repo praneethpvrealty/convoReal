@@ -138,6 +138,7 @@ export const MENU_SECTIONS: { title: string; ids: readonly MenuRouteId[] }[] = [
     title: 'Daily work',
     ids: [
       'focus',
+      'pulse',
       'gaps',
       'requirements',
       'projects',
@@ -155,7 +156,6 @@ export const MENU_SECTIONS: { title: string; ids: readonly MenuRouteId[] }[] = [
       'voiceCampaigns',
       'announcements',
       'greetings',
-      'pulse',
       'automations',
     ],
   },

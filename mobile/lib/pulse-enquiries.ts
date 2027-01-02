@@ -16,6 +16,14 @@ import {
   type GateFunnelRow,
   type GateSurface,
 } from '@shared/lib/pulse/enquiries';
+import {
+  PULSE_SHORTLIST_EVENT_LIMIT,
+  PULSE_SHORTLIST_SELECT,
+  pulseShortlistItems,
+  type PulseShortlistEvent,
+  type PulseShortlistItem,
+  type PulseShortlistTarget,
+} from '@shared/lib/pulse/shortlists';
 
 export async function fetchGateFunnel(
   accountId: string
@@ -137,4 +145,43 @@ async function fetchPulseEnquiryCountsUnbounded(
   return tallyPulseEnquiryCounts(
     (data ?? []) as Array<{ kind: string; total: number | string }>
   );
+}
+
+export async function fetchPulseShortlist(
+  accountId: string,
+  target: PulseShortlistTarget
+): Promise<PulseShortlistItem[]> {
+  return withAnalyticsTimeout(
+    fetchPulseShortlistUnbounded(accountId, target),
+    'Showcase Pulse shortlist'
+  );
+}
+
+async function fetchPulseShortlistUnbounded(
+  accountId: string,
+  target: PulseShortlistTarget
+): Promise<PulseShortlistItem[]> {
+  let visitor = { column: 'contact_id', value: target.contactId };
+  if (!visitor.value) {
+    const { data, error } = await supabase
+      .from('showcase_events')
+      .select('session_key')
+      .eq('account_id', accountId)
+      .eq('id', target.eventId)
+      .maybeSingle();
+    if (error) throw error;
+    visitor = { column: 'session_key', value: data?.session_key ?? null };
+    if (!visitor.value) return [];
+  }
+  const { data, error } = await supabase
+    .from('showcase_events')
+    .select(PULSE_SHORTLIST_SELECT)
+    .eq('account_id', accountId)
+    .eq('event_type', 'shortlist')
+    .eq(visitor.column, visitor.value)
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(PULSE_SHORTLIST_EVENT_LIMIT);
+  if (error) throw error;
+  return pulseShortlistItems((data ?? []) as unknown as PulseShortlistEvent[]);
 }
