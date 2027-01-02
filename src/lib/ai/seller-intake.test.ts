@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ParsedPropertyDraft } from '@/lib/ai/gemini';
 import {
+  askSellerQuestion,
   carriesPropertyDetails,
   completeSellerDraft,
   newSellerDraft,
@@ -22,7 +23,7 @@ function draft(
 ): ParsedPropertyDraft {
   return {
     ...newSellerDraft({}),
-    seller_intake: { name, name_asks: 0, size_skipped: false },
+    seller_intake: { name, asked: null, name_asks: 0, size_asked: false },
     ...fields,
   };
 }
@@ -170,7 +171,10 @@ describe('[INB-077] the seller is asked for what is missing, one thing at a time
     expect(sellerIntakeIntro('Welcome', unknown)).toContain(
       'may I have your name?'
     );
-    expect(sellerIntakeIntro('Welcome', unknown, true)).toBe('Welcome');
+    expect(unknown.seller_intake?.name_asks).toBe(1);
+    expect(sellerIntakeIntro('Welcome', newSellerDraft({}, true))).toBe(
+      'Welcome'
+    );
     expect(sellerIntakeIntro('Welcome', draft())).toBe('Welcome');
     expect(sellerIntakeIntro(null, draft())).toContain('List Your Property');
   });
@@ -190,7 +194,10 @@ describe('[INB-077] the seller is asked for what is missing, one thing at a time
   });
 
   it('keeps the name without asking the model to read it', () => {
-    const answer = readSellerAnswer(draft({}, null), 'My name is Ramesh');
+    const answer = readSellerAnswer(
+      askSellerQuestion(draft({}, null)),
+      'My name is Ramesh'
+    );
     expect(answer.request).toBeNull();
     expect(answer.draft.seller_intake?.name).toBe('Ramesh');
   });
@@ -198,7 +205,9 @@ describe('[INB-077] the seller is asked for what is missing, one thing at a time
   it('reads details sent in place of a name, and stops asking after three tries', () => {
     let current = draft({}, null);
     for (let i = 0; i < 3; i++) {
-      const answer = readSellerAnswer(current, '30x40 plot in HSR for 1.5 cr');
+      const asked = askSellerQuestion(current);
+      expect(asked.seller_intake?.asked).toBe('name');
+      const answer = readSellerAnswer(asked, '30x40 plot in HSR for 1.5 cr');
       expect(answer.request).toBe('30x40 plot in HSR for 1.5 cr');
       current = answer.draft;
     }
@@ -206,7 +215,7 @@ describe('[INB-077] the seller is asked for what is missing, one thing at a time
   });
 
   it('says which question a short answer belongs to', () => {
-    const asked = draft({ type: 'Villa', location: 'HSR' });
+    const asked = askSellerQuestion(draft({ type: 'Villa', location: 'HSR' }));
     expect(readSellerAnswer(asked, '1.5 cr').request).toBe(
       'expected price: 1.5 cr'
     );
@@ -215,19 +224,45 @@ describe('[INB-077] the seller is asked for what is missing, one thing at a time
       location: 'HSR',
       listing_type: 'Rent',
     });
-    expect(readSellerAnswer(rental, '45000').request).toBe(
+    expect(readSellerAnswer(askSellerQuestion(rental), '45000').request).toBe(
       'monthly rent: 45000'
     );
   });
 
   it('never asks for the size twice, and takes skip for an answer', () => {
-    const asked = draft({ type: 'Villa', location: 'HSR', price: 1 });
+    const asked = askSellerQuestion(
+      draft({ type: 'Villa', location: 'HSR', price: 1 })
+    );
     const skipped = readSellerAnswer(asked, 'skip');
     expect(skipped.request).toBeNull();
     expect(nextSellerQuestion(skipped.draft)).toBeNull();
     const vague = readSellerAnswer(asked, 'will measure and tell');
     expect(vague.request).toBe('size: will measure and tell');
     expect(nextSellerQuestion(vague.draft)).toBeNull();
+  });
+
+  it('counts a question each time it is sent, whatever the seller sends back', () => {
+    let current = draft({}, null);
+    const sent = Array.from({ length: 4 }, () => {
+      current = askSellerQuestion(current);
+      return current.seller_intake?.asked;
+    });
+    expect(sent).toEqual(['name', 'name', 'name', 'type']);
+
+    const sized = askSellerQuestion(
+      draft({ type: 'Villa', location: 'HSR', price: 1 })
+    );
+    expect(sized.seller_intake?.asked).toBe('size');
+    expect(askSellerQuestion(sized).seller_intake?.asked).toBeNull();
+  });
+
+  it('still takes the name after the last time it was asked', () => {
+    const last = askSellerQuestion(
+      askSellerQuestion(askSellerQuestion(draft({}, null)))
+    );
+    expect(readSellerAnswer(last, 'Ramesh').draft.seller_intake?.name).toBe(
+      'Ramesh'
+    );
   });
 
   it('writes the title the seller was never asked for', () => {
@@ -255,6 +290,15 @@ describe('[INB-077] the seller is asked for what is missing, one thing at a time
 });
 
 describe('[INB-078] the seller is saved as an owner', () => {
+  it('never takes a name read from a forwarded listing for the sender', () => {
+    const forwarded = completeSellerDraft(
+      draft({ owner_contact_name: 'Ramesh' }, null),
+      draft({}, null).seller_intake
+    );
+    expect(forwarded.seller_intake?.name).toBeNull();
+    expect(nextSellerQuestion(forwarded)).toBe('name');
+  });
+
   it('files an unclassified contact as an owner under the name they gave', () => {
     expect(
       sellerContactUpdate({ name: '~r🏡', classification: 'Others' }, 'Ramesh')

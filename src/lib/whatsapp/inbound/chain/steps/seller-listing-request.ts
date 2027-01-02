@@ -61,8 +61,8 @@ async function startSellerIntake(
     return true;
   }
 
-  const draft = newSellerDraft(contactRecord);
   const detailsGiven = isTextMessage && carriesPropertyDetails(contentText);
+  const draft = newSellerDraft(contactRecord, detailsGiven);
   const { data, error } = await insertPropertyDraftSession(db, {
     account_id: accountId,
     contact_id: contactRecord.id,
@@ -77,7 +77,7 @@ async function startSellerIntake(
   }
 
   try {
-    await send(sellerIntakeIntro(introText, draft, detailsGiven));
+    await send(sellerIntakeIntro(introText, draft));
   } catch (err) {
     await deletePropertyDraftSession(db, session.id);
     throw err;
@@ -133,7 +133,7 @@ export async function sellerListingRequest(
   if (!offers && !advertises) return 'continue';
 
   const db = supabaseAdmin();
-  const intro = await findSellerIntakeIntro(db, accountId);
+  const intro = await findSellerIntakeIntro(db, accountId, contactRecord.id);
   if (!intro.available) return 'continue';
   if (
     advertises &&

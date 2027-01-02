@@ -63,7 +63,7 @@ import {
 import { applyListingDerivations } from '@/lib/ai/listing-derivations';
 import {
   completeSellerDraft,
-  nextSellerQuestion,
+  askSellerQuestion,
   readSellerAnswer,
   sellerQuestionText,
 } from '@/lib/ai/seller-intake';
@@ -748,15 +748,33 @@ function brochureDroppedNote(bytes: number | null): string {
   );
 }
 
+async function recordSellerQuestion(
+  session: Pick<PropertyDraftSessionRow, 'id' | 'draft_data'>
+): Promise<ParsedPropertyDraft | null> {
+  if (!session.draft_data.seller_intake) return session.draft_data;
+  const saved = await mutatePropertyDraft(
+    supabaseAdmin(),
+    session.id,
+    (row) => ({
+      draft_data: askSellerQuestion(row.draft_data),
+      status: row.status,
+    })
+  );
+  if (saved.status === 'ok') return saved.row.draft_data;
+  if (saved.status === 'gone') return null;
+  return askSellerQuestion(session.draft_data);
+}
+
 export async function deliverPropertyDraftPreview(
-  session: Pick<PropertyDraftSessionRow, 'draft_data'>,
+  session: Pick<PropertyDraftSessionRow, 'id' | 'draft_data'>,
   header: string,
   phoneNumberId: string,
   accessToken: string,
   to: string,
   conversationId: string
 ): Promise<void> {
-  const latestDraft = session.draft_data;
+  const latestDraft = await recordSellerQuestion(session);
+  if (!latestDraft) return;
   const validation = validateDraft(latestDraft);
   const nextStatus = validation.isValid
     ? 'awaiting_confirmation'
@@ -798,7 +816,7 @@ export async function deliverPropertyDraftPreview(
       note;
   }
 
-  const question = nextSellerQuestion(latestDraft);
+  const question = latestDraft.seller_intake?.asked;
   if (question) {
     const acknowledgement = header.startsWith('📝')
       ? '👍 Got it.'

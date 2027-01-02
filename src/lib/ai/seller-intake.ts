@@ -4,8 +4,9 @@ export type SellerQuestion = 'name' | 'type' | 'location' | 'price' | 'size';
 
 export type SellerIntakeState = {
   name: string | null;
+  asked: SellerQuestion | null;
   name_asks: number;
-  size_skipped: boolean;
+  size_asked: boolean;
 };
 
 const DEFAULT_LISTING_INTAKE_PROMPT =
@@ -118,32 +119,33 @@ export function carriesPropertyDetails(
     .some((word) => word && !SELLING_FILLER.has(word));
 }
 
-export function newSellerDraft(contact: {
-  name?: string | null;
-  classification?: string | null;
-}): ParsedPropertyDraft {
+export function newSellerDraft(
+  contact: { name?: string | null; classification?: string | null },
+  detailsGiven = false
+): ParsedPropertyDraft {
   const name = contact.name?.trim() || null;
   const known =
     !!name && !UNKNOWN_CLASSIFICATIONS.has(contact.classification ?? '');
+  const asksName = !known && !detailsGiven;
   return {
     images: [],
     seller_intake: {
       name: known ? name : null,
-      name_asks: 0,
-      size_skipped: false,
+      asked: asksName ? 'name' : null,
+      name_asks: asksName ? 1 : 0,
+      size_asked: false,
     },
   } as unknown as ParsedPropertyDraft;
 }
 
 export function sellerIntakeIntro(
   introText: string | null | undefined,
-  draft: ParsedPropertyDraft,
-  detailsGiven = false
+  draft: ParsedPropertyDraft
 ): string {
   const intro = introText || DEFAULT_LISTING_INTAKE_PROMPT;
-  return detailsGiven || draft.seller_intake?.name
-    ? intro
-    : `${intro}\n\n${SELLER_NAME_OPENER}`;
+  return draft.seller_intake?.asked === 'name'
+    ? `${intro}\n\n${SELLER_NAME_OPENER}`
+    : intro;
 }
 
 function hasSize(draft: ParsedPropertyDraft): boolean {
@@ -168,7 +170,7 @@ export function nextSellerQuestion(
 ): SellerQuestion | null {
   const intake = draft.seller_intake;
   if (!intake) return null;
-  const sizeOpen = !hasSize(draft) && !intake.size_skipped;
+  const sizeOpen = !hasSize(draft) && !intake.size_asked;
   if (!intake.name && intake.name_asks < NAME_ASK_LIMIT) return 'name';
   if (!draft.type && !draft.title?.trim()) return 'type';
   if (!draft.location?.trim()) return 'location';
@@ -176,6 +178,23 @@ export function nextSellerQuestion(
     return draft.price_per_sqft && sizeOpen ? 'size' : 'price';
   }
   return sizeOpen ? 'size' : null;
+}
+
+export function askSellerQuestion(
+  draft: ParsedPropertyDraft
+): ParsedPropertyDraft {
+  const intake = draft.seller_intake;
+  if (!intake) return draft;
+  const asked = nextSellerQuestion(draft);
+  return {
+    ...draft,
+    seller_intake: {
+      ...intake,
+      asked,
+      name_asks: intake.name_asks + (asked === 'name' ? 1 : 0),
+      size_asked: intake.size_asked || asked === 'size',
+    },
+  };
 }
 
 export function sellerQuestionText(
@@ -247,7 +266,7 @@ export function readSellerAnswer(
   text: string
 ): SellerAnswer {
   const intake = draft.seller_intake;
-  const question = nextSellerQuestion(draft);
+  const question = intake?.asked;
   if (!intake || !question) return { draft, request: text };
 
   if (question === 'name') {
@@ -258,32 +277,23 @@ export function readSellerAnswer(
         request: null,
       };
     }
-    const declined = SKIP_ANSWER.test(text.trim());
+    if (!SKIP_ANSWER.test(text.trim())) return { draft, request: text };
     return {
       draft: {
         ...draft,
-        seller_intake: {
-          ...intake,
-          name_asks: declined ? NAME_ASK_LIMIT : intake.name_asks + 1,
-        },
+        seller_intake: { ...intake, name_asks: NAME_ASK_LIMIT },
       },
-      request: declined ? null : text,
-    };
-  }
-
-  if (question === 'size' && SKIP_ANSWER.test(text.trim())) {
-    return {
-      draft: { ...draft, seller_intake: { ...intake, size_skipped: true } },
       request: null,
     };
   }
 
+  if (question === 'size' && SKIP_ANSWER.test(text.trim())) {
+    return { draft, request: null };
+  }
+
   const short = text.trim().split(/\s+/).length <= SHORT_ANSWER_WORDS;
   return {
-    draft:
-      question === 'size'
-        ? { ...draft, seller_intake: { ...intake, size_skipped: true } }
-        : draft,
+    draft,
     request: short
       ? `${question === 'price' && draft.listing_type === 'Rent' ? 'monthly rent' : ANSWER_LABEL[question]}: ${text}`
       : text,
@@ -309,11 +319,10 @@ export function completeSellerDraft(
   intake: SellerIntakeState | null | undefined
 ): ParsedPropertyDraft {
   if (!intake) return draft;
-  const name = intake.name || readSellerName(draft.owner_contact_name);
   return {
     ...draft,
     title: draft.title?.trim() || sellerTitle(draft),
-    seller_intake: { ...intake, name },
+    seller_intake: intake,
   };
 }
 
