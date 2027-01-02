@@ -14,6 +14,7 @@ import {
   ArchiveRestore,
   Bookmark,
   ChevronDown,
+  ChevronRight,
   FileText,
   Flame,
   Inbox,
@@ -34,7 +35,6 @@ import {
   PULSE_ENQUIRY_FILTERS,
   PULSE_ENQUIRY_KINDS,
   PULSE_ENQUIRY_KIND_LABELS,
-  describePulseEnquiry,
   filterPulseEnquiries,
   nextPulseEnquiryCursor,
   pulseEnquiryArchiveOldPrompt,
@@ -53,6 +53,18 @@ import {
   GATE_SURFACE_LABELS,
   gateConversion,
 } from '@/lib/pulse/enquiries';
+import {
+  describePulseEnquiryGroup,
+  groupPulseShortlists,
+  pulseEnquiryGroupCode,
+  pulseEnquiryGroupRows,
+  pulseShortlistTarget,
+  settlePulseArchive,
+} from '@/lib/pulse/shortlists';
+import {
+  ShortlistDialog,
+  type PulseShortlistVisitor,
+} from '@/components/pulse/shortlist-dialog';
 import { loadGateFunnel } from '@/lib/pulse/enquiries-queries';
 import {
   archiveOldPulseEnquiries,
@@ -91,6 +103,8 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
   const router = useRouter();
   const [filter, setFilter] = useState<PulseEnquiryFilter>('all');
   const [archived, setArchived] = useState(false);
+  const [shortlistFor, setShortlistFor] =
+    useState<PulseShortlistVisitor | null>(null);
   const canArchive = useCan('make-changes');
   const queryClient = useQueryClient();
 
@@ -117,20 +131,29 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
   const refreshRows = () =>
     queryClient.invalidateQueries({ queryKey: ['pulse-enquiries', accountId] });
   const archiveOne = useMutation({
-    mutationFn: ({
-      row,
+    mutationFn: async ({
+      rows: loadRows,
       archive,
     }: {
-      row: PulseEnquiryRow;
+      rows: () => Promise<PulseEnquiryRow[]>;
       archive: boolean;
-    }) => setPulseEnquiryArchived(createClient(), accountId, row, archive),
-    onSuccess: async (_result, { row, archive }) => {
+    }) => {
+      const rows = await loadRows();
+      await settlePulseArchive(
+        rows.map((row) =>
+          setPulseEnquiryArchived(createClient(), accountId, row, archive)
+        )
+      );
+      return rows;
+    },
+    onSuccess: async (rows, { archive }) => {
       await refreshRows();
       if (archive)
         toast.success('Enquiry archived', {
           action: {
             label: 'Undo',
-            onClick: () => archiveOne.mutate({ row, archive: false }),
+            onClick: () =>
+              archiveOne.mutate({ rows: async () => rows, archive: false }),
           },
         });
       else toast.success('Enquiry restored');
@@ -154,92 +177,12 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
   const archiving = archiveOne.isPending || archiveOld.isPending;
 
   const rows = rowsQuery.data?.pages.flat() ?? [];
-  const visible = filterPulseEnquiries(rows, filter);
+  const visible = groupPulseShortlists(filterPulseEnquiries(rows, filter));
   const counts = countsQuery.data;
   const loadingOlder = rowsQuery.isFetchingNextPage;
 
   return (
     <div className="space-y-4" data-pulse-enquiries>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
-        {PULSE_ENQUIRY_KINDS.map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            onClick={() => setFilter(filter === kind ? 'all' : kind)}
-            aria-pressed={filter === kind}
-            className={`flex cursor-pointer items-center justify-between rounded-xl border p-3.5 text-left transition-all ${
-              filter === kind
-                ? 'border-primary bg-primary/10'
-                : 'border-slate-800 bg-slate-900 hover:border-slate-700'
-            }`}
-          >
-            <div>
-              <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                {PULSE_ENQUIRY_KIND_LABELS[kind]}
-              </p>
-              <p className="mt-1 text-xl font-black text-white">
-                {counts ? counts[kind] : '…'}
-              </p>
-            </div>
-            <span className="shrink-0">{KIND_ICONS[kind]}</span>
-          </button>
-        ))}
-      </div>
-      <p className="text-[11px] text-slate-500">
-        Last {PULSE_ENQUIRY_COUNT_DAYS} days, archived ones included. Tap a tile
-        to filter the list below.
-      </p>
-
-      <div
-        className="rounded-xl border border-slate-800 bg-slate-900 p-5"
-        data-gate-funnel
-      >
-        <h2 className="flex items-center gap-2 text-sm font-black tracking-wider text-white uppercase">
-          <UserCheck className="size-4 text-rose-400" />
-          Popup funnel
-          <InfoHint text="Visitors who met the showcase popup, counted once each: how many saw it, started typing, submitted, typed and left, or left it blank. Counting began when this panel shipped." />
-        </h2>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-xs">
-            <thead>
-              <tr className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                <th className="py-1.5 pr-3 font-bold">Last 30 days</th>
-                {GATE_FUNNEL_COLUMNS.map((column) => (
-                  <th key={column.key} className="px-3 py-1.5 font-bold">
-                    {column.label}
-                  </th>
-                ))}
-                <th className="py-1.5 pl-3 font-bold">Conversion</th>
-              </tr>
-            </thead>
-            <tbody>
-              {GATE_SURFACES.map((surface) => (
-                <tr key={surface} className="border-t border-slate-800">
-                  <td className="py-2 pr-3 font-bold text-slate-300">
-                    {GATE_SURFACE_LABELS[surface]}
-                  </td>
-                  {GATE_FUNNEL_COLUMNS.map((column) => (
-                    <td
-                      key={column.key}
-                      className="px-3 py-2 text-base font-black text-white"
-                    >
-                      {funnelQuery.data
-                        ? funnelQuery.data[surface][column.key]
-                        : '…'}
-                    </td>
-                  ))}
-                  <td className="py-2 pl-3 text-base font-black text-white">
-                    {funnelQuery.data
-                      ? gateConversion(funnelQuery.data[surface])
-                      : '…'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
       <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -323,12 +266,15 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
           </div>
         ) : (
           <ul className="max-h-[600px] space-y-2 overflow-y-auto pr-2">
-            {visible.map((row) => {
+            {visible.map((group) => {
+              const { row } = group;
+              const shortlist = pulseShortlistTarget(row);
+              const code = pulseEnquiryGroupCode(group);
               const visitor = pulseEnquiryVisitor(row);
               const hot = !archived && pulseEnquiryIsHot(row);
               return (
                 <li
-                  key={`${row.kind}:${row.id}`}
+                  key={group.key}
                   className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/20 p-3.5"
                 >
                   <span className="mt-0.5 shrink-0">
@@ -357,16 +303,32 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
                       )}
                     </p>
                     <p className="mt-1 text-[11px] leading-relaxed font-medium text-slate-400">
-                      {describePulseEnquiry(row)}
-                      {row.property_code ? (
+                      {describePulseEnquiryGroup(group)}
+                      {code ? (
                         <span className="ml-1.5 font-mono text-[10px] text-slate-500">
-                          {row.property_code}
+                          {code}
                         </span>
                       ) : null}
                     </p>
                     <p className="mt-1 text-[10px] font-bold text-slate-500">
                       {timeAgo(row.occurred_at)}
                     </p>
+                    {shortlist && (
+                      <button
+                        type="button"
+                        aria-label={`See shortlist of ${visitor.label}`}
+                        onClick={() =>
+                          setShortlistFor({
+                            ...shortlist,
+                            label: visitor.label,
+                          })
+                        }
+                        className="text-primary mt-1.5 flex cursor-pointer items-center gap-0.5 text-xs font-bold hover:underline"
+                      >
+                        See shortlist
+                        <ChevronRight className="size-3.5" />
+                      </button>
+                    )}
                   </div>
                   {canArchive && (
                     <Button
@@ -376,7 +338,19 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
                       aria-label={`${archived ? 'Restore' : 'Archive'} enquiry from ${visitor.label}`}
                       title={archived ? 'Restore' : 'Archive'}
                       onClick={() =>
-                        archiveOne.mutate({ row, archive: !archived })
+                        archiveOne.mutate({
+                          rows: () =>
+                            pulseEnquiryGroupRows(group, (cursor) =>
+                              loadPulseEnquiries(
+                                createClient(),
+                                accountId,
+                                cursor,
+                                'shortlist',
+                                archived
+                              )
+                            ),
+                          archive: !archived,
+                        })
                       }
                       className="shrink-0 cursor-pointer text-slate-400 hover:text-white"
                     >
@@ -411,6 +385,93 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
           </Button>
         )}
       </div>
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+        {PULSE_ENQUIRY_KINDS.map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            onClick={() => setFilter(filter === kind ? 'all' : kind)}
+            aria-pressed={filter === kind}
+            className={`flex cursor-pointer items-center justify-between rounded-xl border p-3.5 text-left transition-all ${
+              filter === kind
+                ? 'border-primary bg-primary/10'
+                : 'border-slate-800 bg-slate-900 hover:border-slate-700'
+            }`}
+          >
+            <div>
+              <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                {PULSE_ENQUIRY_KIND_LABELS[kind]}
+              </p>
+              <p className="mt-1 text-xl font-black text-white">
+                {counts ? counts[kind] : '…'}
+              </p>
+            </div>
+            <span className="shrink-0">{KIND_ICONS[kind]}</span>
+          </button>
+        ))}
+      </div>
+      <p className="text-[11px] text-slate-500">
+        Last {PULSE_ENQUIRY_COUNT_DAYS} days, archived ones included. Tap a tile
+        to filter the list above.
+      </p>
+
+      <div
+        className="rounded-xl border border-slate-800 bg-slate-900 p-5"
+        data-gate-funnel
+      >
+        <h2 className="flex items-center gap-2 text-sm font-black tracking-wider text-white uppercase">
+          <UserCheck className="size-4 text-rose-400" />
+          Popup funnel
+          <InfoHint text="Visitors who met the showcase popup, counted once each: how many saw it, started typing, submitted, typed and left, or left it blank. Counting began when this panel shipped." />
+        </h2>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[560px] text-left text-xs">
+            <thead>
+              <tr className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                <th className="py-1.5 pr-3 font-bold">Last 30 days</th>
+                {GATE_FUNNEL_COLUMNS.map((column) => (
+                  <th key={column.key} className="px-3 py-1.5 font-bold">
+                    {column.label}
+                  </th>
+                ))}
+                <th className="py-1.5 pl-3 font-bold">Conversion</th>
+              </tr>
+            </thead>
+            <tbody>
+              {GATE_SURFACES.map((surface) => (
+                <tr key={surface} className="border-t border-slate-800">
+                  <td className="py-2 pr-3 font-bold text-slate-300">
+                    {GATE_SURFACE_LABELS[surface]}
+                  </td>
+                  {GATE_FUNNEL_COLUMNS.map((column) => (
+                    <td
+                      key={column.key}
+                      className="px-3 py-2 text-base font-black text-white"
+                    >
+                      {funnelQuery.data
+                        ? funnelQuery.data[surface][column.key]
+                        : '…'}
+                    </td>
+                  ))}
+                  <td className="py-2 pl-3 text-base font-black text-white">
+                    {funnelQuery.data
+                      ? gateConversion(funnelQuery.data[surface])
+                      : '…'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <ShortlistDialog
+        accountId={accountId}
+        visitor={shortlistFor}
+        timeAgo={timeAgo}
+        onClose={() => setShortlistFor(null)}
+      />
     </div>
   );
 }

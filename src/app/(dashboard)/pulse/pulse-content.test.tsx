@@ -45,6 +45,10 @@ vi.mock('@/lib/pulse/queries', () => ({
   loadPulseViewedListings: pulse.loadPulseViewedListings,
 }));
 
+vi.mock('@/components/pulse/enquiries-panel', () => ({
+  EnquiriesPanel: () => <p>Enquiries list</p>,
+}));
+
 vi.mock('@/components/pulse/property-viewers-dialog', () => ({
   PropertyViewersDialog: (props: { propertyId: string | null }) => {
     pulse.viewersDialog(props.propertyId);
@@ -92,12 +96,14 @@ function newClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
 }
 
-function renderPulse(client: QueryClient) {
-  return render(
+function renderPulse(client: QueryClient, view = 'Visitor activity') {
+  const result = render(
     <QueryClientProvider client={client}>
       <PulseContent />
     </QueryClientProvider>
   );
+  fireEvent.click(screen.getByRole('tab', { name: view }));
+  return result;
 }
 
 afterEach(() => {
@@ -109,6 +115,21 @@ afterEach(() => {
   pulse.loadPulseViewedListings.mockResolvedValue([]);
   pulse.viewersDialog.mockReset();
   pulse.loadPulseSharedLinks.mockReset();
+});
+
+describe('[PLS-024] Pulse opens on Enquiries & requests', () => {
+  it('lists it first and shows it without waiting for the visitor statistics', () => {
+    render(
+      <QueryClientProvider client={newClient()}>
+        <PulseContent />
+      </QueryClientProvider>
+    );
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs[0].textContent).toBe('Enquiries & requests');
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText('Enquiries list')).toBeTruthy();
+    expect(pulse.loadPulseStats).not.toHaveBeenCalled();
+  });
 });
 
 describe('Showcase Pulse tab loading', () => {

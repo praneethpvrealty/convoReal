@@ -31,6 +31,22 @@ createRoot(document.getElementById('root')).render(
   </QueryClientProvider>
 );`;
 
+const saved = (n: number, action = 'add') => ({
+  id: `event-${n}`,
+  created_at: new Date(Date.now() - n * 3_600_000).toISOString(),
+  metadata: { action },
+  property: {
+    id: `property-${n}`,
+    title: `Fixture Shortlisted Plot ${n}`,
+    property_code: `FIX-${n}`,
+    price: n * 10_000_000,
+    rent_per_month: null,
+    status: 'Available',
+    images: [],
+  },
+});
+const SHORTLIST = [saved(1), saved(2), saved(3, 'remove')];
+
 const STUBS: Record<string, string> = {
   '@/hooks/useAuth': 'export const useAuth = () => window.fixture.auth;',
   'next/navigation':
@@ -112,6 +128,15 @@ async function serve(page: Page, assets: { js: string; css: string }) {
       });
     if (url.pathname === '/app.css')
       return route.fulfill({ contentType: 'text/css', body: assets.css });
+    if (url.pathname === '/rest/v1/showcase_events')
+      return route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify(
+          url.searchParams.get('select') === 'session_key'
+            ? { session_key: 'fixture-session' }
+            : SHORTLIST
+        ),
+      });
     const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/)?.[1];
     if (!rpc)
       return route.fulfill({
@@ -222,6 +247,24 @@ async function main() {
     );
     await tab(page, 'Active');
     await shows(page, 'restoring returns it to Active', 12);
+
+    await page
+      .getByRole('button', { name: /^See shortlist of/ })
+      .first()
+      .click();
+    await appears(
+      page,
+      'a shortlist row opens the shortlist',
+      '2 properties shortlisted · 1 removed'
+    );
+    check(
+      'and each property on it opens its listing',
+      (await page
+        .getByRole('link', { name: /Fixture Shortlisted Plot 2/ })
+        .getAttribute('href')) === '/inventory?propertyId=property-2'
+    );
+    await page.screenshot({ path: `${SHOTS}/pulse-shortlist.png` });
+    await page.keyboard.press('Escape');
 
     let prompt = '';
     page.once('dialog', (dialog) => {

@@ -17,6 +17,20 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 2 January 2027
+
+- **Tap a shortlist in Showcase Pulse to see every property that visitor
+  saved.** Shortlists used to be one row per property, and tapping one opened
+  the contact, which never showed the property. Each visitor now has one row
+  for their shortlist; opening it lists the properties with photo, code, price
+  and time, each opening the listing, along with any they later removed and a
+  link to the contact. Properties from rows you archived are listed too. Pulse
+  now opens on Enquiries & requests, with the list at the top and the 30-day
+  counts and popup funnel below it, and the link statistics have moved to
+  Visitor activity. Archiving a visitor's row archives all the shortlist rows
+  it stands for. On the phone, Showcase Pulse is second under Daily work in
+  the More menu. Web and mobile.
+
 #### 1 January 2027
 
 - **Choosing Jayanagar on a showcase no longer lists Vijayanagar.** The

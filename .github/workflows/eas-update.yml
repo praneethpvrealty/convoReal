@@ -137,6 +137,7 @@ on:
       - 'src/lib/pulse/viewed-listings.ts'
       - 'src/lib/pulse/enquiries.ts'
       - 'src/lib/pulse/shared-links.ts'
+      - 'src/lib/pulse/shortlists.ts'
       - 'src/lib/people-stack.ts'
       - 'src/lib/radar/alert-defaults.ts'
       - 'src/lib/radar/send-refusal.ts'

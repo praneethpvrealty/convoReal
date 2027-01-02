@@ -12,6 +12,14 @@ import {
   type PulseEnquiryKind,
   type PulseEnquiryRow,
 } from './enquiries';
+import {
+  PULSE_SHORTLIST_SELECT,
+  loadPulseShortlistEvents,
+  pulseShortlistItems,
+  type PulseShortlistEvent,
+  type PulseShortlistItem,
+  type PulseShortlistTarget,
+} from './shortlists';
 
 export async function loadPulseEnquiries(
   db: SupabaseClient,
@@ -85,4 +93,38 @@ export async function loadGateFunnel(
   });
   if (error) throw error;
   return tallyGateFunnel((data ?? []) as GateFunnelRow[]);
+}
+
+export async function loadPulseShortlist(
+  db: SupabaseClient,
+  accountId: string,
+  target: PulseShortlistTarget
+): Promise<PulseShortlistItem[]> {
+  let visitor = { column: 'contact_id', value: target.contactId };
+  if (!visitor.value) {
+    const { data, error } = await db
+      .from('showcase_events')
+      .select('session_key')
+      .eq('account_id', accountId)
+      .eq('id', target.eventId)
+      .maybeSingle();
+    if (error) throw error;
+    visitor = { column: 'session_key', value: data?.session_key ?? null };
+    if (!visitor.value) return [];
+  }
+  const { column, value } = visitor;
+  const events = await loadPulseShortlistEvents(async (from, to) => {
+    const { data, error } = await db
+      .from('showcase_events')
+      .select(PULSE_SHORTLIST_SELECT)
+      .eq('account_id', accountId)
+      .eq('event_type', 'shortlist')
+      .eq(column, value)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, to);
+    if (error) throw error;
+    return (data ?? []) as unknown as PulseShortlistEvent[];
+  });
+  return pulseShortlistItems(events);
 }

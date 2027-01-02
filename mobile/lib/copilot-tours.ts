@@ -88,7 +88,7 @@ export const MOBILE_TOURS: MobileTour[] = [
         screen: '/(app)/pulse',
         target: 'pulse-feed',
         title: 'Your visitor activity',
-        body: 'Every time someone opens your property links on WhatsApp, it shows here — total views, time spent, and your most popular properties. \u{1F440}',
+        body: 'Enquiries, requests and shortlists come first. Open **Visitor activity** to see who viewed your property links, for how long, and your most popular properties. \u{1F440}',
         advanceOn: 'next',
       },
     ],

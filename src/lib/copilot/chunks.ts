@@ -273,8 +273,16 @@ export const CHUNKS: KnowledgeChunk[] = [
     route: '/pulse',
     title: 'Pulse',
     kind: 'page',
-    body: 'Engagement feed for your public showcase: who viewed your property links, which properties, how many times, and for how long. Use it to spot which listings and buyers are heating up. Also available as the Pulse tab on the Dashboard.',
-    keywords: ['views', 'visitors', 'engagement', 'link tracking'],
+    body: 'Opens on Enquiries & requests: what showcase visitors asked for, rated and shortlisted. Tap a shortlist to see every property that visitor saved. Visitor activity shows who viewed your property links, which properties, how many times, and for how long. Use it to spot which listings and buyers are heating up. Also available as the Pulse tab on the Dashboard.',
+    keywords: [
+      'views',
+      'visitors',
+      'engagement',
+      'link tracking',
+      'shortlist',
+      'shortlisted properties',
+      'enquiries',
+    ],
   },
 
   // ---- concepts ----------------------------------------------

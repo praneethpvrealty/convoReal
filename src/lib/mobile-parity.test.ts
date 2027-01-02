@@ -5478,7 +5478,9 @@ describe('[PLS-009] mobile Showcase Pulse enquiries view reads the shared rules'
     const screen = read('mobile/app/(app)/pulse.tsx');
     const panel = read('src/components/pulse/enquiries-panel.tsx');
     for (const symbol of [
-      'describePulseEnquiry',
+      'describePulseEnquiryGroup',
+      'groupPulseShortlists',
+      'pulseShortlistTarget',
       'pulseEnquiryIsHot',
       'pulseEnquiryVisitor',
       'filterPulseEnquiries',
@@ -5493,6 +5495,29 @@ describe('[PLS-009] mobile Showcase Pulse enquiries view reads the shared rules'
     expect(read('src/app/(dashboard)/pulse/pulse-content.tsx')).toContain(
       "'Enquiries & requests'"
     );
+  });
+
+  it('[PLS-024] opens on the enquiries list ahead of the statistics, with the same shortlist sheet as web', () => {
+    const screen = read('mobile/app/(app)/pulse.tsx');
+    const web = read('src/app/(dashboard)/pulse/pulse-content.tsx');
+    for (const source of [screen, web]) {
+      expect(source).toContain("useState<PulseView>('enquiries')");
+      expect(source.indexOf("key: 'enquiries'")).toBeLessThan(
+        source.indexOf("key: 'activity'")
+      );
+    }
+    expect(screen.indexOf('GATE_SURFACES.map')).toBeGreaterThan(
+      screen.indexOf('ListFooterComponent')
+    );
+    for (const source of [
+      read('mobile/components/pulse-shortlist-sheet.tsx'),
+      read('src/components/pulse/shortlist-dialog.tsx'),
+    ]) {
+      expect(source).toContain('pulseShortlistSummary(shortlist.data)');
+      expect(source).toContain('pulseShortlistItemDetail(item)');
+      expect(source).toContain('(item.propertyId)');
+      expect(source).toContain('Open contact');
+    }
   });
 
   it('describes a shortlist removal as a removal on both surfaces', () => {

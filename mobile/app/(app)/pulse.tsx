@@ -7,7 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { Stack, router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -25,6 +25,10 @@ import { TourTarget } from '@/components/copilot-tour';
 import { EnterRow, PressScale } from '@/components/motion';
 import { PropertyViewersSheet } from '@/components/property-viewers-sheet';
 import { PulseSharedLinkCard } from '@/components/pulse-shared-link';
+import {
+  PulseShortlistSheet,
+  type PulseShortlistVisitor,
+} from '@/components/pulse-shortlist-sheet';
 import {
   Avatar,
   EmptyState,
@@ -64,7 +68,6 @@ import {
   PULSE_ENQUIRY_FILTERS,
   PULSE_ENQUIRY_KINDS,
   PULSE_ENQUIRY_KIND_LABELS,
-  describePulseEnquiry,
   filterPulseEnquiries,
   nextPulseEnquiryCursor,
   pulseEnquiryArchiveOldPrompt,
@@ -74,8 +77,16 @@ import {
   pulseEnquiryVisitor,
   type PulseEnquiryCursor,
   type PulseEnquiryFilter,
-  type PulseEnquiryRow,
 } from '@shared/lib/pulse/enquiries';
+import {
+  describePulseEnquiryGroup,
+  groupPulseShortlists,
+  pulseEnquiryGroupCode,
+  pulseEnquiryGroupRows,
+  pulseShortlistTarget,
+  settlePulseArchive,
+  type PulseEnquiryGroup,
+} from '@shared/lib/pulse/shortlists';
 import { usePulseListingsHidden } from '@/lib/pulse-listings-preference';
 import {
   DEFAULT_PULSE_LISTING_PERIOD,
@@ -126,9 +137,9 @@ type FeedFilter = 'all' | 'property_views' | 'identified';
 type PulseView = 'activity' | 'shares' | 'enquiries';
 
 const PULSE_VIEWS: { key: PulseView; label: string }[] = [
+  { key: 'enquiries', label: 'Enquiries & requests' },
   { key: 'activity', label: 'Visitor activity' },
   { key: 'shares', label: 'Shared links' },
-  { key: 'enquiries', label: 'Enquiries & requests' },
 ];
 
 const FEED_FILTERS: { key: FeedFilter; label: string }[] = [
@@ -147,7 +158,10 @@ export default function PulseScreen() {
   const { width } = useWindowDimensions();
   const accountId = useAuthStore((s) => s.profile?.account_id);
   const [filter, setFilter] = useState<FeedFilter>('all');
-  const [view, setView] = useState<PulseView>('activity');
+  const [view, setView] = useState<PulseView>('enquiries');
+  const listRef = useRef<FlatList>(null);
+  const [shortlistFor, setShortlistFor] =
+    useState<PulseShortlistVisitor | null>(null);
   const canArchive = useAuthStore(
     (s) =>
       Boolean(s.profile) &&
@@ -173,7 +187,7 @@ export default function PulseScreen() {
 
   const stats = useQuery({
     queryKey: ['pulse-stats'],
-    enabled: Boolean(accountId),
+    enabled: Boolean(accountId) && view === 'activity',
     queryFn: () => fetchPulseStats(accountId!),
     retry: retryAnalyticsRequest,
   });
@@ -184,7 +198,7 @@ export default function PulseScreen() {
   const listingsShown = listingsHidden === false;
   const top = useQuery({
     queryKey: ['pulse-viewed-listings', listingSort, listingPeriod],
-    enabled: Boolean(accountId) && listingsShown,
+    enabled: Boolean(accountId) && listingsShown && view === 'activity',
     queryFn: () =>
       fetchPulseViewedListings(accountId!, listingSort, listingPeriod),
     placeholderData: keepPreviousData,
@@ -192,7 +206,7 @@ export default function PulseScreen() {
   });
   const feed = useInfiniteQuery({
     queryKey: ['pulse-feed-pages'],
-    enabled: Boolean(accountId),
+    enabled: Boolean(accountId) && view === 'activity',
     queryFn: ({ pageParam }) => fetchPulseFeed(pageParam),
     initialPageParam: null as PulseFeedCursor | null,
     getNextPageParam: (last) => nextPulseFeedCursor(last) ?? undefined,
@@ -228,13 +242,20 @@ export default function PulseScreen() {
   const refreshEnquiries = () =>
     queryClient.invalidateQueries({ queryKey: ['pulse-enquiries-pages'] });
   const archiveOne = useMutation({
-    mutationFn: ({
-      row,
+    mutationFn: async ({
+      group,
       archive,
     }: {
-      row: PulseEnquiryRow;
+      group: PulseEnquiryGroup;
       archive: boolean;
-    }) => setPulseEnquiryArchived(accountId!, row, archive),
+    }) => {
+      const rows = await pulseEnquiryGroupRows(group, (cursor) =>
+        fetchPulseEnquiries(accountId!, cursor, 'shortlist', !archive)
+      );
+      await settlePulseArchive(
+        rows.map((row) => setPulseEnquiryArchived(accountId!, row, archive))
+      );
+    },
     onSuccess: refreshEnquiries,
     onError: () => {
       void refreshEnquiries();
@@ -274,7 +295,9 @@ export default function PulseScreen() {
     });
   const enquiryRows = useMemo(
     () =>
-      filterPulseEnquiries(enquiries.data?.pages.flat() ?? [], enquiryFilter),
+      groupPulseShortlists(
+        filterPulseEnquiries(enquiries.data?.pages.flat() ?? [], enquiryFilter)
+      ),
     [enquiries.data, enquiryFilter]
   );
 
@@ -308,19 +331,19 @@ export default function PulseScreen() {
     anonymous / total >= ANONYMOUS_NUDGE_THRESHOLD;
 
   const pull = usePullRefresh(() =>
-    Promise.all([
-      stats.refetch(),
-      listingsShown ? top.refetch() : null,
-      view === 'enquiries'
-        ? Promise.all([
-            enquiryCounts.refetch(),
-            gateFunnel.refetch(),
-            enquiries.refetch(),
+    view === 'enquiries'
+      ? Promise.all([
+          enquiryCounts.refetch(),
+          gateFunnel.refetch(),
+          enquiries.refetch(),
+        ])
+      : view === 'shares'
+        ? shares.refetch()
+        : Promise.all([
+            stats.refetch(),
+            listingsShown ? top.refetch() : null,
+            feed.refetch(),
           ])
-        : view === 'shares'
-          ? shares.refetch()
-          : feed.refetch(),
-    ])
   );
   const statWidth = width < 500 ? '47%' : '30%';
   const anyLoading =
@@ -331,7 +354,8 @@ export default function PulseScreen() {
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ headerShown: true, title: 'Showcase Pulse' }} />
 
-      <FlatList<VisitorActivityGroup | PulseEnquiryRow | PulseSharedLinkRow>
+      <FlatList<VisitorActivityGroup | PulseEnquiryGroup | PulseSharedLinkRow>
+        ref={listRef}
         data={
           view === 'enquiries'
             ? enquiryRows
@@ -339,9 +363,7 @@ export default function PulseScreen() {
               ? shareRows
               : events
         }
-        keyExtractor={(item) =>
-          'kind' in item ? `${item.kind}:${item.id}` : item.id
-        }
+        keyExtractor={(item) => ('rows' in item ? item.key : item.id)}
         contentContainerStyle={styles.container}
         refreshControl={
           <RefreshControl
@@ -352,130 +374,28 @@ export default function PulseScreen() {
         }
         ListHeaderComponent={
           <View style={{ gap: spacing.md, marginBottom: spacing.md }}>
-            <Text
-              style={{ fontSize: 13, lineHeight: 19, color: colors.textMuted }}
-            >
-              Live visitor analytics for the showcase links you share over
-              WhatsApp — opens, searches, image swipes, map taps and dwell
-              times.
-            </Text>
-
             <TourTarget id="pulse-feed">
-              <View style={styles.grid}>
-                <StatCard
-                  icon="link-outline"
-                  label="Link opens"
-                  value={stats.data ? String(stats.data.totalViews) : '…'}
-                  width={statWidth}
-                />
-                <StatCard
-                  icon="phone-portrait-outline"
-                  label="Unique sessions"
-                  value={stats.data ? String(stats.data.uniqueSessions) : '…'}
-                  width={statWidth}
-                />
-                <StatCard
-                  icon="time-outline"
-                  label="Avg dwell"
-                  value={stats.data ? `${stats.data.avgDwellTimeSec}s` : '…'}
-                  width={statWidth}
-                />
+              <View style={styles.filters} accessibilityRole="tablist">
+                {PULSE_VIEWS.map((opt) => (
+                  <FilterChip
+                    key={opt.key}
+                    label={opt.label}
+                    active={view === opt.key}
+                    onPress={() => setView(opt.key)}
+                  />
+                ))}
               </View>
             </TourTarget>
 
-            <View style={styles.filters} accessibilityRole="tablist">
-              {PULSE_VIEWS.map((opt) => (
-                <FilterChip
-                  key={opt.key}
-                  label={opt.label}
-                  active={view === opt.key}
-                  onPress={() => setView(opt.key)}
-                />
-              ))}
-            </View>
-
             {view === 'enquiries' ? (
               <>
-                <View style={styles.grid}>
-                  {PULSE_ENQUIRY_KINDS.map((kind) => (
-                    <Pressable
-                      key={kind}
-                      onPress={() =>
-                        setEnquiryFilter(enquiryFilter === kind ? 'all' : kind)
-                      }
-                      accessibilityRole="button"
-                      accessibilityLabel={PULSE_ENQUIRY_KIND_LABELS[kind]}
-                      accessibilityState={{ selected: enquiryFilter === kind }}
-                      style={[
-                        styles.countTile,
-                        {
-                          width: statWidth,
-                          borderColor:
-                            enquiryFilter === kind
-                              ? colors.primary
-                              : colors.border,
-                          backgroundColor: colors.surface,
-                        },
-                      ]}
-                    >
-                      <Ionicons
-                        name={ENQUIRY_KIND_ICONS[kind]}
-                        size={15}
-                        color={colors.primary}
-                      />
-                      <Text
-                        style={{
-                          fontSize: 18,
-                          fontFamily: f.extrabold,
-                          color: colors.text,
-                        }}
-                      >
-                        {enquiryCounts.data
-                          ? String(enquiryCounts.data[kind])
-                          : '…'}
-                      </Text>
-                      <Text style={{ fontSize: 11, color: colors.textMuted }}>
-                        {PULSE_ENQUIRY_KIND_LABELS[kind]}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-                <Text style={{ fontSize: 11.5, color: colors.textFaint }}>
-                  Last {PULSE_ENQUIRY_COUNT_DAYS} days, archived ones included.
-                  Form and portal enquiries reach the Inbox and Today as well;
-                  everything else is only here.
-                </Text>
-                <SectionLabel
-                  text="Popup funnel"
-                  style={{ marginTop: spacing.sm }}
-                />
-                {GATE_SURFACES.map((surface) => (
-                  <View key={surface} style={{ gap: 4 }}>
-                    <Text
-                      style={{
-                        fontSize: 12.5,
-                        fontWeight: '700',
-                        color: colors.text,
-                      }}
-                    >
-                      {GATE_SURFACE_LABELS[surface]}
-                      {gateFunnel.data
-                        ? ` · ${gateConversion(gateFunnel.data[surface])} submitted`
-                        : ''}
-                    </Text>
-                    <Text style={{ fontSize: 12, color: colors.textMuted }}>
-                      {GATE_FUNNEL_COLUMNS.map(
-                        (column) =>
-                          `${column.label} ${gateFunnel.data ? gateFunnel.data[surface][column.key] : '…'}`
-                      ).join(' · ')}
-                    </Text>
-                  </View>
-                ))}
-                <SectionLabel
-                  text="Enquiries & requests"
-                  style={{ marginTop: spacing.sm }}
-                />
-                <View style={styles.filters}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  accessibilityLabel="Filter enquiries"
+                  style={styles.filterStrip}
+                  contentContainerStyle={styles.filterStripContent}
+                >
                   {PULSE_ENQUIRY_FILTERS.map((opt) => (
                     <FilterChip
                       key={opt.key}
@@ -484,7 +404,7 @@ export default function PulseScreen() {
                       onPress={() => setEnquiryFilter(opt.key)}
                     />
                   ))}
-                </View>
+                </ScrollView>
                 <View style={styles.filters}>
                   <FilterChip
                     label="Active"
@@ -530,6 +450,37 @@ export default function PulseScreen() {
               </Text>
             ) : (
               <>
+                <Text
+                  style={{
+                    fontSize: 13,
+                    lineHeight: 19,
+                    color: colors.textMuted,
+                  }}
+                >
+                  Live visitor analytics for the showcase links you share over
+                  WhatsApp — opens, searches, image swipes, map taps and dwell
+                  times.
+                </Text>
+                <View style={styles.grid}>
+                  <StatCard
+                    icon="link-outline"
+                    label="Link opens"
+                    value={stats.data ? String(stats.data.totalViews) : '…'}
+                    width={statWidth}
+                  />
+                  <StatCard
+                    icon="phone-portrait-outline"
+                    label="Unique sessions"
+                    value={stats.data ? String(stats.data.uniqueSessions) : '…'}
+                    width={statWidth}
+                  />
+                  <StatCard
+                    icon="time-outline"
+                    label="Avg dwell"
+                    value={stats.data ? `${stats.data.avgDwellTimeSec}s` : '…'}
+                    width={statWidth}
+                  />
+                </View>
                 {anyLoading ? (
                   <InlineStatus text="Loading engagement data…" loading />
                 ) : anyError ? (
@@ -771,29 +722,114 @@ export default function PulseScreen() {
         }
         ListFooterComponent={
           view === 'enquiries' ? (
-            enquiries.hasNextPage ? (
-              <Pressable
-                onPress={() => enquiries.fetchNextPage()}
-                disabled={enquiries.isFetchingNextPage}
-                accessibilityRole="button"
-                accessibilityLabel="Load older enquiries"
-                style={[styles.loadOlder, { borderColor: colors.border }]}
-              >
-                {enquiries.isFetchingNextPage ? (
-                  <ActivityIndicator size="small" color={colors.primary} />
-                ) : (
+            <View style={{ gap: spacing.md }}>
+              {enquiries.hasNextPage ? (
+                <Pressable
+                  onPress={() => enquiries.fetchNextPage()}
+                  disabled={enquiries.isFetchingNextPage}
+                  accessibilityRole="button"
+                  accessibilityLabel="Load older enquiries"
+                  style={[styles.loadOlder, { borderColor: colors.border }]}
+                >
+                  {enquiries.isFetchingNextPage ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : (
+                    <Text
+                      style={{
+                        fontSize: 13.5,
+                        fontFamily: f.bold,
+                        color: colors.primary,
+                      }}
+                    >
+                      Load older enquiries
+                    </Text>
+                  )}
+                </Pressable>
+              ) : null}
+              <SectionLabel
+                text={`Last ${PULSE_ENQUIRY_COUNT_DAYS} days`}
+                style={{ marginTop: spacing.lg }}
+              />
+              <View style={styles.grid}>
+                {PULSE_ENQUIRY_KINDS.map((kind) => (
+                  <Pressable
+                    key={kind}
+                    onPress={() => {
+                      setEnquiryFilter(enquiryFilter === kind ? 'all' : kind);
+                      listRef.current?.scrollToOffset({
+                        offset: 0,
+                        animated: true,
+                      });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={PULSE_ENQUIRY_KIND_LABELS[kind]}
+                    accessibilityState={{ selected: enquiryFilter === kind }}
+                    style={[
+                      styles.countTile,
+                      {
+                        width: statWidth,
+                        borderColor:
+                          enquiryFilter === kind
+                            ? colors.primary
+                            : colors.border,
+                        backgroundColor: colors.surface,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={ENQUIRY_KIND_ICONS[kind]}
+                      size={15}
+                      color={colors.primary}
+                    />
+                    <Text
+                      style={{
+                        fontSize: 18,
+                        fontFamily: f.extrabold,
+                        color: colors.text,
+                      }}
+                    >
+                      {enquiryCounts.data
+                        ? String(enquiryCounts.data[kind])
+                        : '…'}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: colors.textMuted }}>
+                      {PULSE_ENQUIRY_KIND_LABELS[kind]}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={{ fontSize: 11.5, color: colors.textFaint }}>
+                Archived ones included. Tap a count to filter the list. Form and
+                portal enquiries reach the Inbox and Today as well; everything
+                else is only here.
+              </Text>
+              <SectionLabel
+                text="Popup funnel"
+                style={{ marginTop: spacing.sm }}
+              />
+              {GATE_SURFACES.map((surface) => (
+                <View key={surface} style={{ gap: 4 }}>
                   <Text
                     style={{
-                      fontSize: 13.5,
-                      fontFamily: f.bold,
-                      color: colors.primary,
+                      fontSize: 12.5,
+                      fontWeight: '700',
+                      color: colors.text,
                     }}
                   >
-                    Load older enquiries
+                    {GATE_SURFACE_LABELS[surface]}
+                    {gateFunnel.data
+                      ? ` · ${gateConversion(gateFunnel.data[surface])} submitted`
+                      : ''}
                   </Text>
-                )}
-              </Pressable>
-            ) : undefined
+                  <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                    {GATE_FUNNEL_COLUMNS.map(
+                      (column) =>
+                        `${column.label} ${gateFunnel.data ? gateFunnel.data[surface][column.key] : '…'}`
+                    ).join(' · ')}
+                  </Text>
+                </View>
+              ))}
+            </View>
           ) : view === 'shares' ? (
             shares.hasNextPage ? (
               <Pressable
@@ -844,16 +880,17 @@ export default function PulseScreen() {
         }
         renderItem={({ item, index }) => (
           <EnterRow index={index}>
-            {'kind' in item ? (
+            {'rows' in item ? (
               <EnquiryRow
-                row={item}
+                group={item}
+                onOpenShortlist={setShortlistFor}
                 archived={enquiriesArchived}
                 disabled={archiving}
                 onToggleArchive={
                   canArchive
                     ? () =>
                         archiveOne.mutate({
-                          row: item,
+                          group: item,
                           archive: !enquiriesArchived,
                         })
                     : undefined
@@ -883,6 +920,10 @@ export default function PulseScreen() {
         propertyId={viewersFor?.id ?? null}
         propertyTitle={viewersFor?.title ?? ''}
         onClose={() => setViewersFor(null)}
+      />
+      <PulseShortlistSheet
+        visitor={shortlistFor}
+        onClose={() => setShortlistFor(null)}
       />
     </View>
   );
@@ -1205,18 +1246,23 @@ function ContactCapsule({
 }
 
 function EnquiryRow({
-  row,
+  group,
+  onOpenShortlist,
   archived,
   disabled,
   onToggleArchive,
 }: {
-  row: PulseEnquiryRow;
+  group: PulseEnquiryGroup;
+  onOpenShortlist: (visitor: PulseShortlistVisitor) => void;
   archived: boolean;
   disabled: boolean;
   onToggleArchive?: () => void;
 }) {
   const { colors, fonts: f } = useTheme();
+  const { row } = group;
   const visitor = pulseEnquiryVisitor(row);
+  const shortlist = pulseShortlistTarget(row);
+  const code = pulseEnquiryGroupCode(group);
   const hot = !archived && pulseEnquiryIsHot(row);
   const body = (
     <View
@@ -1248,12 +1294,26 @@ function EnquiryRow({
         <Text
           style={{ fontSize: 12.5, lineHeight: 17, color: colors.textMuted }}
         >
-          {describePulseEnquiry(row)}
-          {row.property_code ? ` · ${row.property_code}` : ''}
+          {describePulseEnquiryGroup(group)}
+          {code ? ` · ${code}` : ''}
         </Text>
         <Text style={{ fontSize: 11, color: colors.textFaint }}>
           {formatTimeAgo(row.occurred_at)}
         </Text>
+        {shortlist ? (
+          <View style={styles.shortlistLink}>
+            <Text
+              style={{
+                fontSize: 12.5,
+                fontFamily: f.bold,
+                color: colors.primary,
+              }}
+            >
+              See shortlist
+            </Text>
+            <Ionicons name="chevron-forward" size={14} color={colors.primary} />
+          </View>
+        ) : null}
       </View>
       {onToggleArchive ? (
         <Pressable
@@ -1273,6 +1333,16 @@ function EnquiryRow({
       ) : null}
     </View>
   );
+  if (shortlist)
+    return (
+      <PressScale
+        onPress={() => onOpenShortlist({ ...shortlist, label: visitor.label })}
+        accessibilityRole="button"
+        accessibilityLabel={`See shortlist of ${visitor.label}`}
+      >
+        {body}
+      </PressScale>
+    );
   if (!row.contact_id) return body;
   return (
     <PressScale
@@ -1459,6 +1529,14 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  filterStrip: { marginHorizontal: -spacing.lg, flexGrow: 0 },
+  filterStripContent: { gap: spacing.sm, paddingHorizontal: spacing.lg },
+  shortlistLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingTop: 2,
+  },
   sectionHead: {
     flexDirection: 'row',
     alignItems: 'center',

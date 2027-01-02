@@ -38,10 +38,29 @@ vi.mock('@/components/app-dialog', () => ({
 vi.mock('@/components/copilot-tour', () => ({ TourTarget: passthrough }));
 vi.mock('@/components/motion', () => ({
   EnterRow: passthrough,
-  PressScale: passthrough,
+  PressScale: ({
+    children,
+    onPress,
+    accessibilityLabel,
+  }: {
+    children?: ReactNode;
+    onPress?: () => void;
+    accessibilityLabel?: string;
+  }) => (
+    <div aria-label={accessibilityLabel} onClick={onPress}>
+      {children}
+    </div>
+  ),
 }));
 vi.mock('@/components/property-viewers-sheet', () => ({
   PropertyViewersSheet: () => null,
+}));
+vi.mock('@/components/pulse-shortlist-sheet', () => ({
+  PulseShortlistSheet: ({
+    visitor,
+  }: {
+    visitor: { label: string; contactId: string | null } | null;
+  }) => (visitor ? `Sheet for ${visitor.label} ${visitor.contactId}` : null),
 }));
 vi.mock('@/components/contact-photo', () => ({ ContactPhoto: () => null }));
 vi.mock('expo-linear-gradient', () => ({ LinearGradient: passthrough }));
@@ -82,7 +101,7 @@ const lead = {
 
 let archived = false;
 
-async function openEnquiries() {
+async function openPulse() {
   const screenPath = '../mobile/app/(app)/pulse.tsx';
   const { default: PulseScreen } = (await import(
     /* @vite-ignore */ screenPath
@@ -95,7 +114,6 @@ async function openEnquiries() {
       <PulseScreen />
     </QueryClientProvider>
   );
-  fireEvent.click(screen.getByText('Enquiries & requests'));
 }
 
 const lastDialog = () => state.showAppDialog.mock.lastCall![0] as Dialog;
@@ -129,7 +147,7 @@ afterEach(cleanup);
 
 describe('[PLS-023] the mobile Pulse screen', () => {
   it('archives a row, lists it under Archived and restores it', async () => {
-    await openEnquiries();
+    await openPulse();
     fireEvent.click(await screen.findByLabelText(/^Archive enquiry/));
     await waitFor(() =>
       expect(screen.queryByText('Fixture Visitor')).toBeNull()
@@ -142,7 +160,7 @@ describe('[PLS-023] the mobile Pulse screen', () => {
   });
 
   it('archives in bulk only after its dialog is confirmed', async () => {
-    await openEnquiries();
+    await openPulse();
     fireEvent.click(await screen.findByText(/Archive older than/));
     expect(lastDialog().title).toBe('Archive old enquiries?');
     expect(lastDialog().message).toContain('awaiting approval stay');
@@ -159,17 +177,17 @@ describe('[PLS-023] the mobile Pulse screen', () => {
 
   it('shows a row in Active again once it has new activity', async () => {
     archived = true;
-    await openEnquiries();
+    await openPulse();
     expect(await screen.findByText(/No active enquiries/)).toBeTruthy();
     archived = false;
     cleanup();
-    await openEnquiries();
+    await openPulse();
     expect(await screen.findByText('Fixture Visitor')).toBeTruthy();
   });
 
   it('keeps the row and allows a retry when an archive fails', async () => {
     state.setPulseEnquiryArchived.mockRejectedValueOnce(new Error('offline'));
-    await openEnquiries();
+    await openPulse();
     fireEvent.click(await screen.findByLabelText(/^Archive enquiry/));
     await waitFor(() =>
       expect(lastDialog().title).toBe('Could not update the enquiry')
@@ -189,7 +207,7 @@ describe('[PLS-023] the mobile Pulse screen', () => {
       archived = true;
       throw new Error('timed out');
     });
-    await openEnquiries();
+    await openPulse();
     await screen.findByText('Fixture Visitor');
     fireEvent.click(
       screen.queryByLabelText(control) ?? screen.getByText(control)
@@ -203,7 +221,7 @@ describe('[PLS-023] the mobile Pulse screen', () => {
 
   it('says so when the bulk archive fails', async () => {
     state.archiveOldPulseEnquiries.mockRejectedValue(new Error('offline'));
-    await openEnquiries();
+    await openPulse();
     fireEvent.click(await screen.findByText(/Archive older than/));
     choose('Archive');
     await waitFor(() =>
@@ -217,7 +235,7 @@ describe('[PLS-023] the mobile Pulse screen', () => {
     ['viewer', { account_role: 'viewer' }],
   ])('offers a %s no archive control', async (_label, limits) => {
     Object.assign(state.profile, limits);
-    await openEnquiries();
+    await openPulse();
     await screen.findByText('Fixture Visitor');
     expect(screen.queryByLabelText(/^Archive enquiry/)).toBeNull();
     expect(screen.queryByText(/Archive older than/)).toBeNull();
@@ -225,5 +243,27 @@ describe('[PLS-023] the mobile Pulse screen', () => {
     fireEvent.click(screen.getByText('Archived'));
     await screen.findByText('Fixture Visitor');
     expect(screen.queryByLabelText(/^Restore enquiry/)).toBeNull();
+  });
+});
+
+describe('[PLS-024] the mobile Pulse screen', () => {
+  it('opens on enquiries and shows a visitor\u2019s shortlist from one row', async () => {
+    const saved = (id: string, title: string) => ({
+      ...lead,
+      kind: 'shortlist',
+      id,
+      property_id: id,
+      property_title: title,
+      detail: { action: 'add', session_key: 'abcd1234' },
+    });
+    state.fetchPulseEnquiries.mockResolvedValue([
+      saved('s1', 'Plot A'),
+      saved('s2', 'Plot B'),
+    ]);
+    await openPulse();
+    expect(await screen.findAllByText('Fixture Visitor')).toHaveLength(1);
+    screen.getByText('Shortlisted 2 properties: Plot A and Plot B.');
+    fireEvent.click(screen.getByLabelText('See shortlist of Fixture Visitor'));
+    expect(screen.getByText('Sheet for Fixture Visitor c1')).toBeTruthy();
   });
 });
