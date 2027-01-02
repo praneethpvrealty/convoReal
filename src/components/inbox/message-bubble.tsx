@@ -245,7 +245,7 @@ function MessageContent({
     case 'text':
       return (
         <p className="text-sm break-words whitespace-pre-wrap">
-          <FormattedText text={displayText} />
+          <FormattedText links text={displayText} />
         </p>
       );
 
@@ -259,7 +259,7 @@ function MessageContent({
           )}
           {displayText && (
             <p className="mt-1 text-sm break-words whitespace-pre-wrap">
-              <FormattedText text={displayText} />
+              <FormattedText links text={displayText} />
             </p>
           )}
         </div>
@@ -279,7 +279,7 @@ function MessageContent({
           )}
           {displayText && (
             <p className="mt-1 text-sm break-words whitespace-pre-wrap">
-              <FormattedText text={displayText} />
+              <FormattedText links text={displayText} />
             </p>
           )}
         </div>
@@ -321,7 +321,7 @@ function MessageContent({
           </span>
           {displayText && (
             <p className="mt-1 text-sm break-words whitespace-pre-wrap">
-              <FormattedText text={displayText} />
+              <FormattedText links text={displayText} />
             </p>
           )}
           <TemplateButtons buttons={templateButtons} />
@@ -349,7 +349,7 @@ function MessageContent({
             Button reply
           </span>
           <p className="text-sm break-words whitespace-pre-wrap">
-            <FormattedText text={displayText || '[Interactive reply]'} />
+            <FormattedText links text={displayText || '[Interactive reply]'} />
           </p>
         </div>
       );
@@ -358,7 +358,10 @@ function MessageContent({
     default:
       return (
         <p className="text-sm break-words whitespace-pre-wrap">
-          <FormattedText text={displayText || '[Unsupported message type]'} />
+          <FormattedText
+            links
+            text={displayText || '[Unsupported message type]'}
+          />
         </p>
       );
   }

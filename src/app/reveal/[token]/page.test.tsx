@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from '@testing-library/react';
+import { mintMemberViewToken } from '@/lib/pulse/member-view';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const TOKEN = 'k'.repeat(48);
@@ -30,8 +31,13 @@ vi.mock('@/lib/supabase/admin', () => ({
 
 import RevealPage from './page';
 
-const open = async () =>
-  render(await RevealPage({ params: Promise.resolve({ token: TOKEN }) }));
+const open = async (member?: string) =>
+  render(
+    await RevealPage({
+      params: Promise.resolve({ token: TOKEN }),
+      searchParams: Promise.resolve({ member }),
+    })
+  );
 
 beforeEach(() => {
   state.updates = 0;
@@ -58,6 +64,19 @@ describe('[MED-010] /reveal/[token]', () => {
     await open();
     expect(screen.getByText('Quiet Villa')).toBeTruthy();
     expect(screen.getByText('12 Hidden Lane')).toBeTruthy();
+  });
+
+  it('[INB-075] still counts an open that only claims to be a member', async () => {
+    await open('1');
+    expect(state.updates).toBe(1);
+    await open(mintMemberViewToken('account-2'));
+    expect(state.updates).toBe(2);
+  });
+
+  it('[INB-075] does not count a member opening it from the chat', async () => {
+    await open(mintMemberViewToken('account-1'));
+    expect(screen.getByText('Quiet Villa')).toBeTruthy();
+    expect(state.updates).toBe(0);
   });
 
   it('shows nothing of a listing in another workspace', async () => {

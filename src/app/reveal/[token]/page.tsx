@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { isMemberView } from '@/lib/pulse/member-view';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { propertySlug } from '@/lib/showcase/property-slug';
 import { storagePublicUrl } from '@/lib/storage/url';
@@ -15,10 +16,11 @@ export const metadata: Metadata = {
 
 interface PageProps {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ member?: string }>;
 }
 
-export default async function RevealPage({ params }: PageProps) {
-  const { token } = await params;
+export default async function RevealPage({ params, searchParams }: PageProps) {
+  const [{ token }, { member }] = await Promise.all([params, searchParams]);
 
   if (!token || token.length < 20) {
     return <ErrorState reason="invalid" />;
@@ -57,7 +59,7 @@ export default async function RevealPage({ params }: PageProps) {
     ) as Parameters<typeof propertySlug>[0] | null;
     if (!target) return <ErrorState reason="invalid" />;
     redirect(
-      `/property/${propertySlug(target)}?g=${encodeURIComponent(token)}`
+      `/property/${propertySlug(target)}?g=${encodeURIComponent(token)}${member ? `&internal=1&member=${encodeURIComponent(member)}` : ''}`
     );
   }
 
@@ -85,13 +87,14 @@ export default async function RevealPage({ params }: PageProps) {
     return <ErrorState reason="expired" />;
   }
 
-  await admin
-    .from('property_location_requests')
-    .update({
-      view_count: (locRequest.view_count ?? 0) + 1,
-      last_viewed_at: new Date().toISOString(),
-    })
-    .eq('id', locRequest.id);
+  if (!isMemberView(locRequest.account_id, member))
+    await admin
+      .from('property_location_requests')
+      .update({
+        view_count: (locRequest.view_count ?? 0) + 1,
+        last_viewed_at: new Date().toISOString(),
+      })
+      .eq('id', locRequest.id);
 
   const pin = propertyMapPin(property);
   const mapLink = pin?.mapUrl ?? null;

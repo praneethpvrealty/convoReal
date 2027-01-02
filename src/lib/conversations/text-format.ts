@@ -4,9 +4,10 @@ export interface TextSegment {
   italic?: boolean;
   strike?: boolean;
   mono?: boolean;
+  href?: string;
 }
 
-type Style = Omit<TextSegment, 'text'>;
+type Style = Omit<TextSegment, 'text' | 'href'>;
 
 const MARKERS: Record<string, keyof Style> = {
   '*': 'bold',
@@ -16,8 +17,26 @@ const MARKERS: Record<string, keyof Style> = {
 
 const MONO = '```';
 
+const LINK = /(?:https?:\/\/|www\.)[\p{L}\p{N}][^\s<>"“”]*/iuy;
+const BRACKETS: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+
 function isWordChar(ch: string | undefined): boolean {
   return ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
+}
+
+function linkAt(line: string, index: number): string | null {
+  if (isWordChar(line[index - 1])) return null;
+  LINK.lastIndex = index;
+  let link = LINK.exec(line)?.[0];
+  while (link) {
+    const last = link[link.length - 1];
+    const open = BRACKETS[last];
+    const unbalanced =
+      open && link.split(last).length > link.split(open).length;
+    if (!unbalanced && !/[.,;:!?'’*~]/.test(last)) return link;
+    link = link.slice(0, -1);
+  }
+  return null;
 }
 
 function push(out: TextSegment[], text: string, style: Style) {
@@ -25,6 +44,7 @@ function push(out: TextSegment[], text: string, style: Style) {
   const last = out[out.length - 1];
   if (
     last &&
+    !last.href &&
     !!last.bold === !!style.bold &&
     !!last.italic === !!style.italic &&
     !!last.strike === !!style.strike &&
@@ -50,6 +70,15 @@ function parseLine(line: string, style: Style, out: TextSegment[]) {
   let i = 0;
   let plainStart = 0;
   while (i < line.length) {
+    const link = linkAt(line, i);
+    if (link) {
+      push(out, line.slice(plainStart, i), style);
+      const href = /^www\./i.test(link) ? `https://${link}` : link;
+      out.push({ text: link, ...style, href });
+      i += link.length;
+      plainStart = i;
+      continue;
+    }
     const key = MARKERS[line[i]];
     if (
       key &&

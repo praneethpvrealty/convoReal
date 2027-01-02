@@ -55,6 +55,29 @@ describe('parseWhatsAppFormatting', () => {
     ]);
   });
 
+  it('[INB-075] marks web links, leaving markers and trailing punctuation out', () => {
+    const map = 'https://maps.app.goo.gl/oVhQTXoT2bG6rdHx6?g_st=aw';
+    expect(parseWhatsAppFormatting(`🗺️ Map: ${map}`)).toEqual([
+      { text: '🗺️ Map: ' },
+      { text: map, href: map },
+    ]);
+    expect(
+      parseWhatsAppFormatting('See *https://a.com/x_y_*, (www.b.com/p_(q)).')
+    ).toEqual([
+      { text: 'See ' },
+      { text: 'https://a.com/x_y_', bold: true, href: 'https://a.com/x_y_' },
+      { text: ', (' },
+      { text: 'www.b.com/p_(q)', href: 'https://www.b.com/p_(q)' },
+      { text: ').' },
+    ]);
+    expect(
+      parseWhatsAppFormatting('javascript:alert(1) xhttps://a.com')
+    ).toEqual([{ text: 'javascript:alert(1) xhttps://a.com' }]);
+    expect(plainText('_go_ https://a.com/_b_ now')).toBe(
+      'go https://a.com/_b_ now'
+    );
+  });
+
   it('keeps the plain text intact', () => {
     const text = '*35×80 Commercial Corner Plot* on _Kolar Main Road_.';
     expect(plainText(text)).toBe(

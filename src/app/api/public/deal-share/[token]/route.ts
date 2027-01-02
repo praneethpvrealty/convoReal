@@ -4,6 +4,7 @@ import { buildExternalPortalView } from '@/lib/deals/external-view';
 import { verifyUnlock } from '@/lib/deals/share-links';
 import {
   clientIp,
+  isMemberRequest,
   loadLinkRecipients,
   loadShareSources,
   logShareAccess,
@@ -12,6 +13,7 @@ import {
   trackShareView,
   unlockFromRequest,
 } from '@/lib/deals/share-server';
+import { mintDealMemberSession } from '@/lib/pulse/member-view';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -55,6 +57,8 @@ export async function GET(
     }
 
     const { link, stakeholder } = resolved;
+    const byMember = isMemberRequest(request, link);
+    const member = byMember ? mintDealMemberSession(link.id) : null;
     if (
       link.otp_required &&
       !verifyUnlock(unlockFromRequest(request), link.id)
@@ -62,6 +66,7 @@ export async function GET(
       return NextResponse.json({
         data: {
           locked: true,
+          member,
           stakeholder_name: stakeholder.name,
           channel: stakeholder.email ? 'email' : null,
         },
@@ -84,9 +89,11 @@ export async function GET(
 
     const openedUpdate = new URL(request.url).searchParams.get('u');
     await Promise.all([
-      trackShareView(admin, link),
+      byMember ? null : trackShareView(admin, link),
       logShareAccess(admin, link, 'view', request),
-      openedUpdate ? markUpdateOpened(admin, link, openedUpdate) : null,
+      openedUpdate && !byMember
+        ? markUpdateOpened(admin, link, openedUpdate)
+        : null,
     ]);
     const acknowledgements = (await loadLinkRecipients(admin, link)).map(
       (r) => ({
@@ -99,6 +106,7 @@ export async function GET(
     return NextResponse.json({
       data: {
         locked: false,
+        member,
         expires_at: link.expires_at,
         acknowledgements,
         ...view,

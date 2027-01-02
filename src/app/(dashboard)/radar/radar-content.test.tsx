@@ -127,6 +127,7 @@ function renderRadar(client: QueryClient) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   radar.loadMatchEvents.mockReset();
   Object.values(toast).forEach((fn) => fn.mockReset());
@@ -408,4 +409,17 @@ describe('Match Radar target selection', () => {
       )
     ).toBeTruthy();
   });
+
+  it.each([
+    ['2026-10-02T10:00:00Z', /^1 Oct, \d{1,2}:\d{2} (am|pm)$/],
+    ['2027-01-02T10:00:00Z', /^1 Oct 2026, \d{1,2}:\d{2} (am|pm)$/],
+  ])(
+    'names the year on the card only once it has passed (%s)',
+    async (now, label) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
+      radar.loadMatchEvents.mockResolvedValue([scoredEvent('e1', [100])]);
+      renderRadar(newClient());
+      expect(await screen.findByText(label)).toBeTruthy();
+    }
+  );
 });

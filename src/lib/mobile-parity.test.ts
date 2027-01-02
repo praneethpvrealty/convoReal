@@ -3619,7 +3619,10 @@ describe('[TXW] Phase 2 collaboration ships on both surfaces', () => {
       ).toContain(`${event}: '${label}'`);
     }
     expect(mobileScreen).toContain('fetchDealShareAccess(dealId, link.id)');
-    expect(webPanel).toContain('SHARE_ACCESS_LABELS');
+    for (const surface of [webPanel, mobileScreen]) {
+      expect(surface).toContain('shareAccessLabel(row)');
+    }
+    expect(mobileVocab).toContain('`${label} · by your team`');
   });
 
   it('[TXW-011] hands the link over through the share sheet or wa.me, never by sending itself', () => {

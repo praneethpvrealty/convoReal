@@ -92,3 +92,41 @@ describe('chat image viewer [INB-054]', () => {
     expect(viewer).toContain('maximumZoomScale={4}');
   });
 });
+
+describe('chat links [INB-075]', () => {
+  afterEach(cleanup);
+
+  const text = 'Photos: https://acme.convoreal.com/?property_id=P1&v=contact-1';
+
+  it('[INB-075] opens a link in a new tab without the contact identity', () => {
+    render(
+      <MessageBubble
+        message={{
+          ...imageMessage(),
+          content_type: 'text',
+          content_text: text,
+          media_url: undefined,
+        }}
+        reply={{ authorLabel: 'You', preview: text }}
+      />
+    );
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0].textContent).toBe(text.replace('Photos: ', ''));
+    expect(links[0].getAttribute('href')).toBe(
+      `/api/inbox/open-link?url=${encodeURIComponent(text.replace('Photos: ', ''))}`
+    );
+    expect(links[0].getAttribute('target')).toBe('_blank');
+    expect(links[0].getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('[INB-075] opens links on mobile through the same rule and keeps hold-for-actions', () => {
+    const formatted = mobileSource('components/formatted-text.tsx');
+    expect(formatted).toContain('chatLinkDomain(useAppConfig())');
+    expect(formatted).toContain('openChatLink(href, baseDomain)');
+    expect(formatted).toContain('onLongPress,');
+    expect(mobileSource('components/message-bubble.tsx')).toMatch(
+      /<FormattedText\s+text=\{displayText\}\s+links\s+onLongPress=/
+    );
+  });
+});

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { unstable_cache } from 'next/cache';
+import { isGrantOpenedByMember } from '@/lib/pulse/grant-member';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { ShowcaseView } from '@/components/showcase/showcase-view';
 import { AuthorityLinks } from '@/components/showcase/authority-links';
@@ -94,6 +95,9 @@ interface PageProps {
      *  keys tenants apart. Spoofing it buys nothing: it resolves the
      *  same public catalogue the subdomain itself would. */
     __tenant?: string;
+    /** Signed proof that a workspace member opened the link, so the open
+     *  is not counted as the recipient's. */
+    member?: string;
     __seller?: string;
   }>;
 }
@@ -558,7 +562,10 @@ export default async function RootPage({ searchParams }: PageProps) {
         )
       : null);
 
-  if (shareGrant) {
+  if (
+    shareGrant &&
+    !(await isGrantOpenedByMember(shareGrant, resolvedParams.member))
+  ) {
     await trackGrantView(supabaseAdmin(), shareGrant);
   }
 

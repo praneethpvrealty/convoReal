@@ -37,13 +37,20 @@ import {
   resolveShareGrant,
   trackGrantView,
 } from '@/lib/inventory/share-grants';
+import { isGrantOpenedByMember } from '@/lib/pulse/grant-member';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { BRANDING } from '@/config/branding';
 import type { Property } from '@/types';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ v?: string; mode?: string; g?: string }>;
+  searchParams: Promise<{
+    v?: string;
+    mode?: string;
+    g?: string;
+    internal?: string;
+    member?: string;
+  }>;
 }
 
 async function resolveProperty(
@@ -194,6 +201,8 @@ export default async function PropertyPage({
     if (resolvedParams.v) carried.set('v', resolvedParams.v);
     if (resolvedParams.g) carried.set('g', resolvedParams.g);
     if (isAgentMode) carried.set('mode', 'view');
+    if (resolvedParams.internal === '1') carried.set('internal', '1');
+    if (resolvedParams.member) carried.set('member', resolvedParams.member);
     const suffix = carried.size > 0 ? `?${carried}` : '';
     permanentRedirect(`/property/${canonicalSlug}${suffix}`);
   }
@@ -210,7 +219,10 @@ export default async function PropertyPage({
       (p) => p.id !== property.id
     ),
   ];
-  if (shareGrant) {
+  if (
+    shareGrant &&
+    !(await isGrantOpenedByMember(shareGrant, resolvedParams.member))
+  ) {
     await trackGrantView(supabaseAdmin(), shareGrant);
   }
 

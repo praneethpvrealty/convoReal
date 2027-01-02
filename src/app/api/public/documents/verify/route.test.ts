@@ -22,17 +22,20 @@ vi.mock('@/lib/documents/track-view', () => ({
   },
 }));
 
+import { mintMemberViewToken } from '@/lib/pulse/member-view';
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { POST } from './route';
 
-const open = (password = 'secret', ip = '10.0.0.1') =>
+const open = (password = 'secret', ip = '10.0.0.1', member?: string) =>
   POST(
     new Request('http://test/api/public/documents/verify', {
       method: 'POST',
       headers: { 'x-forwarded-for': ip },
-      body: JSON.stringify({ token: 'k'.repeat(48), password }),
+      body: JSON.stringify({ token: 'k'.repeat(48), password, member }),
     })
   );
+
+const openAs = (member: string) => open('secret', '10.0.0.1', member);
 
 beforeEach(() => {
   vi.stubEnv('REDIS_URL', '');
@@ -79,6 +82,13 @@ describe('[DOC-004] POST /api/public/documents/verify', () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'Invalid share link' });
     expect(state.views).toBe(0);
+  });
+
+  it('[INB-075] skips the count only for a signed member token', async () => {
+    expect((await openAs(mintMemberViewToken('account-1'))).status).toBe(200);
+    expect(state.views).toBe(0);
+    await openAs('1');
+    expect(state.views).toBe(1);
   });
 
   it('does not open a link that has no expiry', async () => {
@@ -130,6 +140,14 @@ describe('[DOC-006] password attempts on a document link', () => {
 
     state.request.id = 'req-2';
     expect((await open('483926', '10.0.1.1')).status).toBe(200);
+  });
+
+  it('[INB-075] hold for a member token too, which never stands in for the password', async () => {
+    const member = mintMemberViewToken('account-1');
+    expect((await open('wrong', '10.0.0.1', member)).status).toBe(401);
+    await refusedOf(49, (n) => `10.0.0.${n}`);
+    expect((await open('483926', '10.0.1.1', member)).status).toBe(429);
+    expect(state.views).toBe(0);
   });
 
   it('leave room for a recipient who mistypes and comes back', async () => {

@@ -30,6 +30,8 @@
 import {
   INTERNAL_VIEW_PARAM,
   INTERNAL_VIEW_STORAGE,
+  internalHistoryState,
+  MEMBER_VIEW_PARAM,
   isInternalView,
 } from './internal-view';
 import { getShowcaseSessionKey } from './session-key';
@@ -51,27 +53,67 @@ interface PulseEvent {
 const FLUSH_AFTER = 5;
 const FLUSH_DELAY_MS = 3000;
 
-function stripInternalMarker() {
+function dropFromAddress(names: string[], internal: boolean) {
   try {
     const url = new URL(window.location.href);
-    url.searchParams.delete(INTERNAL_VIEW_PARAM);
-    window.history.replaceState(window.history.state, '', url.toString());
+    names.forEach((name) => url.searchParams.delete(name));
+    window.history.replaceState(
+      internal
+        ? { ...window.history.state, [INTERNAL_VIEW_STORAGE]: true }
+        : window.history.state,
+      '',
+      url.toString()
+    );
   } catch {
     // a marker left in the address bar beats breaking the showcase
   }
 }
 
+async function rememberGrantMember(
+  grant: string,
+  member: string
+): Promise<boolean> {
+  try {
+    const path = `/api/public/share-grant/${encodeURIComponent(grant)}/member`;
+    const { ok, status } = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ member }),
+    });
+    if (!ok) return status === 403 || status === 404;
+    const check = await fetch(path, { cache: 'no-store' });
+    return check.ok && (await check.json()).data.remembered === true;
+  } catch {
+    return false;
+  }
+}
+
 function isInternalTab(): boolean {
+  const params = new URLSearchParams(window.location.search);
   const marked = isInternalView(window.location.search);
-  if (marked) stripInternalMarker();
+  let internal = marked || INTERNAL_VIEW_STORAGE in internalHistoryState();
   try {
     if (marked) window.sessionStorage.setItem(INTERNAL_VIEW_STORAGE, '1');
-    return (
-      marked || window.sessionStorage.getItem(INTERNAL_VIEW_STORAGE) === '1'
-    );
+    internal ||= window.sessionStorage.getItem(INTERNAL_VIEW_STORAGE) === '1';
   } catch {
-    return marked;
+    // the history entry still remembers the tab across a reload
   }
+
+  const member = params.get(MEMBER_VIEW_PARAM);
+  const grant = params.get('g');
+  const waits = Boolean(internal && member && grant);
+  if (marked || member) {
+    dropFromAddress(
+      waits ? [INTERNAL_VIEW_PARAM] : [INTERNAL_VIEW_PARAM, MEMBER_VIEW_PARAM],
+      internal
+    );
+  }
+  if (waits) {
+    void rememberGrantMember(grant!, member!).then((remembered) => {
+      if (remembered) dropFromAddress([MEMBER_VIEW_PARAM], internal);
+    });
+  }
+  return internal;
 }
 
 export interface ShowcaseTracker {

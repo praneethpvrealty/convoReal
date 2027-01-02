@@ -291,6 +291,12 @@ than a written entry. Newest first.
 
 #### 30 December 2026
 
+- **Links in a chat now open when you tap them, on your phone and on the web.**
+  Listing links, map pins and anything a customer sends are underlined and open
+  in the browser. Opening a link you sent a customer never counts as their visit
+  in Pulse or adds to an unlocked link's views, even if you reload the page, and in a deal link's access log your own opens are marked as your
+  team's. On your phone, hold a link for the usual message menu.
+
 - **Every new payment is now saved with its amount and references.** Until now a
   plan payment could lose its amount, an add-on or a Stripe top-up was saved
   without one, and the currency and Razorpay's invoice ID were never kept. Each

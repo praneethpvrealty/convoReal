@@ -13,7 +13,7 @@ export async function GET() {
 
     return NextResponse.json({
       data: {
-        branding: { name: BRANDING.name },
+        branding: { name: BRANDING.name, base_domain: BRANDING.baseDomain },
         ai_costs: AI_FEATURE_COSTS,
       },
     });

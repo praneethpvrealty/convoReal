@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { MessageCircle } from 'lucide-react';
+import { isMemberView } from '@/lib/pulse/member-view';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { ListPropertyForm } from '@/components/showcase/list-property-form';
 import {
@@ -21,6 +22,7 @@ export const metadata: Metadata = {
 
 interface PageProps {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ member?: string }>;
 }
 
 function DeadLinkScreen({ message }: { message: string }) {
@@ -34,8 +36,11 @@ function DeadLinkScreen({ message }: { message: string }) {
   );
 }
 
-export default async function RequirementSharePage({ params }: PageProps) {
-  const { token } = await params;
+export default async function RequirementSharePage({
+  params,
+  searchParams,
+}: PageProps) {
+  const [{ token }, { member }] = await Promise.all([params, searchParams]);
   const admin = supabaseAdmin();
 
   const resolved = await resolveRequirementLinkByToken(admin, token);
@@ -53,7 +58,8 @@ export default async function RequirementSharePage({ params }: PageProps) {
     );
   }
 
-  await trackRequirementLinkView(admin, link);
+  if (!isMemberView(link.account_id, member))
+    await trackRequirementLinkView(admin, link);
 
   const [{ data: account }, { data: settings }] = await Promise.all([
     admin

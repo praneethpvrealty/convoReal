@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { isMemberView } from '@/lib/pulse/member-view';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   deliverableDocumentEntries,
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
     }
 
-    const { token, password } = body;
+    const { token, password, member } = body;
 
     if (!token || !password) {
       return NextResponse.json(
@@ -117,14 +118,15 @@ export async function POST(request: Request) {
     );
 
     // Best-effort: never let view tracking block the recipient's access.
-    void trackDocumentView(admin, {
-      id: docRequest.id,
-      account_id: docRequest.account_id,
-      requester_phone: docRequest.requester_phone,
-      viewed_at: docRequest.viewed_at,
-      view_count: docRequest.view_count ?? 0,
-      last_viewed_at: docRequest.last_viewed_at,
-    });
+    if (!isMemberView(docRequest.account_id, member))
+      void trackDocumentView(admin, {
+        id: docRequest.id,
+        account_id: docRequest.account_id,
+        requester_phone: docRequest.requester_phone,
+        viewed_at: docRequest.viewed_at,
+        view_count: docRequest.view_count ?? 0,
+        last_viewed_at: docRequest.last_viewed_at,
+      });
 
     return NextResponse.json({
       success: true,

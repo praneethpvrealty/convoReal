@@ -557,7 +557,12 @@ export function revokeDealShareLink(dealId: string, linkId: string) {
 
 export function fetchDealShareAccess(dealId: string, linkId: string) {
   return apiFetch<{
-    data: Array<{ id: string; event: string; created_at: string }>;
+    data: Array<{
+      id: string;
+      event: string;
+      by_member?: boolean | null;
+      created_at: string;
+    }>;
   }>(`/api/deals/${dealId}/share-links/${linkId}/access`).then(
     (r) => r.data ?? []
   );

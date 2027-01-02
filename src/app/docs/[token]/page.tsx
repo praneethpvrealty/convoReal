@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { isMemberView } from '@/lib/pulse/member-view';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   FileText,
@@ -24,10 +25,14 @@ export const metadata: Metadata = {
 
 interface PageProps {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ member?: string }>;
 }
 
-export default async function DocumentsPage({ params }: PageProps) {
-  const { token } = await params;
+export default async function DocumentsPage({
+  params,
+  searchParams,
+}: PageProps) {
+  const [{ token }, { member }] = await Promise.all([params, searchParams]);
 
   if (!token || token.length < 20) {
     return <ErrorState reason="invalid" />;
@@ -83,6 +88,7 @@ export default async function DocumentsPage({ params }: PageProps) {
         propertyTitle={property?.title || 'Property'}
         propertyCode={property?.property_code}
         formattedExpiry={formattedExpiry}
+        member={member}
       />
     );
   }
@@ -91,14 +97,15 @@ export default async function DocumentsPage({ params }: PageProps) {
   // below, so this render IS the view. (The password-protected path
   // tracks the view in the verify route instead, once they actually
   // get past the gate.)
-  await trackDocumentView(admin, {
-    id: docRequest.id,
-    account_id: docRequest.account_id,
-    requester_phone: docRequest.requester_phone,
-    viewed_at: docRequest.viewed_at,
-    view_count: docRequest.view_count ?? 0,
-    last_viewed_at: docRequest.last_viewed_at,
-  });
+  if (!isMemberView(docRequest.account_id, member))
+    await trackDocumentView(admin, {
+      id: docRequest.id,
+      account_id: docRequest.account_id,
+      requester_phone: docRequest.requester_phone,
+      viewed_at: docRequest.viewed_at,
+      view_count: docRequest.view_count ?? 0,
+      last_viewed_at: docRequest.last_viewed_at,
+    });
 
   const parsedDocuments = parsePropertyDocuments(
     deliverableDocumentEntries(property)

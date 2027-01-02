@@ -9,11 +9,17 @@ const state = vi.hoisted(() => ({
   subdomainAccount: null as string | null,
   targetProperty: null as Record<string, unknown> | null,
   grant: null as Record<string, unknown> | null,
+  cookies: {} as Record<string, string>,
+  views: 0,
 }));
 
 vi.mock('next/headers', () => ({
   headers: async () => ({
     get: (key: string) => (key === 'host' ? state.host : null),
+  }),
+  cookies: async () => ({
+    get: (key: string) =>
+      state.cookies[key] ? { value: state.cookies[key] } : undefined,
   }),
 }));
 
@@ -59,7 +65,9 @@ vi.mock('@/components/landing/marketing-landing', () => ({
 vi.mock('@/lib/inventory/share-grants', () => ({
   grantedReveals: () => ({}),
   resolveShareGrant: async () => state.grant,
-  trackGrantView: async () => undefined,
+  trackGrantView: async () => {
+    state.views += 1;
+  },
 }));
 
 const listing = (
@@ -108,6 +116,11 @@ vi.mock('@/lib/showcase/public-data', async (importOriginal) => {
   };
 });
 
+import {
+  grantMemberCookie,
+  mintGrantMemberSession,
+  mintMemberViewToken,
+} from '@/lib/pulse/member-view';
 import RootPage, { generateMetadata } from './page';
 
 function findShowcaseView(node: ReactNode): ReactElement | null {
@@ -269,5 +282,51 @@ describe('seller page client', () => {
     const mounts = view.match(/<SimilarProperties\b/g) ?? [];
     expect(mounts).toHaveLength(1);
     expect(view).toMatch(/\{!sellerPageSlug && \(\s*<SimilarProperties\b/);
+  });
+});
+
+describe('share grant view count [INB-075]', () => {
+  const open = (params: Record<string, string> = {}) =>
+    RootPage({
+      searchParams: Promise.resolve({
+        property_id: 'own-1',
+        g: 'grant-token',
+        mode: 'view',
+        ...params,
+      }),
+    });
+
+  beforeEach(() => {
+    state.views = 0;
+    state.cookies = {};
+    state.sellerPage = null;
+    state.subdomainAccount = null;
+    state.targetProperty = {
+      ...listing('own-1', 'seller-contact'),
+      is_published: true,
+    };
+    state.grant = {
+      id: 'grant-1',
+      account_id: 'acct-1',
+      token: 'grant-token',
+      property_id: 'own-1',
+    };
+  });
+
+  it('leaves out a member on the first open and on the reload without markers', async () => {
+    await open({ internal: '1', member: mintMemberViewToken('acct-1') });
+    state.cookies[grantMemberCookie('grant-1')] =
+      mintGrantMemberSession('grant-1');
+    await open();
+    expect(state.views).toBe(0);
+  });
+
+  it('counts everyone else, whatever marker they add', async () => {
+    await open();
+    await open({ internal: '1', member: '1' });
+    state.cookies[grantMemberCookie('grant-1')] =
+      mintGrantMemberSession('grant-2');
+    await open();
+    expect(state.views).toBe(3);
   });
 });
