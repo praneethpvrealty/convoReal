@@ -1,6 +1,9 @@
 import { defineConfig, configDefaults } from 'vitest/config';
 
+import { requireDatabaseSuites } from './src/test/database-suites';
+
 export default defineConfig({
+  plugins: [requireDatabaseSuites()],
   resolve: {
     tsconfigPaths: true,
   },

@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 
 import { registerDevice } from './api';
+import { rememberPushToken } from './phone-sign-out';
 import { brand } from './theme';
 
 function projectId(): string | undefined {
@@ -65,17 +66,20 @@ async function registerForPushNotifications(): Promise<void> {
   });
   if (!token) return;
 
+  rememberPushToken(token);
   await registerDevice(token, Platform.OS);
 }
 
 /**
  * Register this device's Expo push token with the backend once the user
- * is signed in. Runs once per app session; failures are swallowed so a
- * denied permission or offline start never blocks the app.
+ * is signed in. Runs once per sign-in, since a password reset removes the
+ * registration; failures are swallowed so a denied permission or offline
+ * start never blocks the app.
  */
 export function usePushRegistration(enabled: boolean): void {
   const done = useRef(false);
   useEffect(() => {
+    if (!enabled) done.current = false;
     if (!enabled || done.current) return;
     done.current = true;
     registerForPushNotifications().catch((err) => {

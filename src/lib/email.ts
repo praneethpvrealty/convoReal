@@ -11,6 +11,8 @@ function getResend(): Resend | null {
   return _resend;
 }
 
+export const isEmailConfigured = () => Boolean(resendApiKey);
+
 export interface EmailAttachment {
   filename: string;
   content: Buffer;
@@ -53,14 +55,17 @@ export async function sendTransactionalEmail(args: SendEmailArgs): Promise<{
     });
 
     if (error) {
-      console.error('[Email] Resend error:', error);
+      console.error('[Email] Resend error:', error.name, error.statusCode);
       return { success: false, error: error.message };
     }
 
     return { success: true, messageId: data?.id };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error('[Email] Send failed:', message);
+    console.error(
+      '[Email] Send failed:',
+      err instanceof Error ? err.name : typeof err
+    );
     return { success: false, error: message };
   }
 }

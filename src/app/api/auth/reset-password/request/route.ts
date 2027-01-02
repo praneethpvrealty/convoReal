@@ -1,72 +1,37 @@
-import { supabaseAdmin } from '@/lib/supabase/admin';
-import { NextResponse } from 'next/server';
-import { sendTransactionalEmail } from '@/lib/email';
-import crypto from 'crypto';
+import { createHash } from 'node:crypto';
 
-/**
- * Generates an HMAC-signed password-reset token that encodes the user ID
- * and an expiry timestamp.  No Supabase redirect flow needed — the token
- * travels as a plain query parameter and is verified server-side when the
- * user submits a new password.
- */
-function generateResetToken(userId: string, secret: string): string {
-  const expiresAt = Date.now() + 60 * 60 * 1000; // 1 hour
-  const payload = `${userId}.${expiresAt}`;
-  const signature = crypto
-    .createHmac('sha256', secret)
-    .update(payload)
-    .digest('hex');
-  // URL-safe base64 of "userId.expiresAt.signature"
-  return Buffer.from(`${payload}.${signature}`).toString('base64url');
+import { after, NextResponse } from 'next/server';
+
+import {
+  createResetToken,
+  findLoginByEmail,
+  type ResetLogin,
+} from '@/lib/auth/password-reset';
+import { isEmailConfigured, sendTransactionalEmail } from '@/lib/email';
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from '@/lib/rate-limit';
+
+function getClientIp(request: Request): string {
+  const xff = request.headers.get('x-forwarded-for');
+  if (xff) return xff.split(',')[0].trim();
+  return request.headers.get('x-real-ip')?.trim() || 'unknown';
 }
 
-export async function POST(request: Request) {
-  try {
-    const { email } = await request.json();
+async function sendResetEmail(
+  email: string,
+  login: ResetLogin,
+  siteUrl: string
+) {
+  const token = createResetToken(login);
+  const resetLink = `${siteUrl}/reset-password#token=${token}`;
 
-    if (!email) {
-      return NextResponse.json({ error: 'Email is required' }, { status: 400 });
-    }
-
-    // eslint-disable-next-line convoreal/no-inline-service-role-client -- signs the reset token, not a client
-    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (!supabaseServiceKey) {
-      return NextResponse.json(
-        { error: 'Supabase admin client is not configured' },
-        { status: 500 }
-      );
-    }
-
-    const admin = supabaseAdmin();
-
-    // Look up the user by email so we can embed their ID in the token
-    const { data: userList, error: listError } =
-      await admin.auth.admin.listUsers();
-
-    if (listError) {
-      return NextResponse.json({ error: listError.message }, { status: 500 });
-    }
-
-    const user = userList.users.find(
-      (u) => u.email?.toLowerCase() === email.toLowerCase()
-    );
-
-    if (!user) {
-      // Don't reveal whether the email exists — return success silently
-      return NextResponse.json({ success: true });
-    }
-
-    // Build the signed token and reset URL
-    const token = generateResetToken(user.id, supabaseServiceKey);
-    const requestUrl = new URL(request.url);
-    const origin = requestUrl.origin;
-    const resetLink = `${origin}/reset-password?token=${token}`;
-
-    // Build the email template
-    const appName = process.env.NEXT_PUBLIC_DEFAULT_WEBSITE_NAME || 'ConvoReal';
-    const emailSubject = `Reset your ${appName} password`;
-    const emailHtml = `
+  // Build the email template
+  const appName = process.env.NEXT_PUBLIC_DEFAULT_WEBSITE_NAME || 'ConvoReal';
+  const emailSubject = `Reset your ${appName} password`;
+  const emailHtml = `
       <div style="font-family: system-ui, -apple-system, sans-serif; max-width: 570px; margin: 0 auto; padding: 32px 24px; color: #0f172a; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05);">
         <h2 style="color: #7c3aed; margin-top: 0; margin-bottom: 16px; font-size: 20px; font-weight: 700; text-align: center;">Reset Your Password</h2>
         <p style="font-size: 15px; line-height: 1.6; color: #475569; margin-bottom: 24px;">
@@ -90,32 +55,73 @@ export async function POST(request: Request) {
       </div>
     `;
 
-    // Try sending email
-    const res = await sendTransactionalEmail({
-      to: email,
-      subject: emailSubject,
-      html: emailHtml,
-    });
+  if (process.env.NODE_ENV === 'development' && !isEmailConfigured()) {
+    console.log(`[reset-password] Reset link: ${resetLink}`);
+    return;
+  }
 
-    if (!res.success) {
-      // Fallback logging for local setup
-      console.log('==================================================');
-      console.log(`[AUTH CLIENT] Password reset link for ${email}:`);
-      console.log(resetLink);
-      console.log('==================================================');
-      // If it failed because resend is not configured, we return success so local devs see it in terminal
-      if (res.error === 'Email service not configured') {
-        return NextResponse.json({
-          success: true,
-          message: 'Development Mode: Reset link logged to console.',
-        });
-      }
-      return NextResponse.json({ error: res.error }, { status: 500 });
+  const { success } = await sendTransactionalEmail({
+    to: email,
+    subject: emailSubject,
+    html: emailHtml,
+  });
+  if (!success) console.error('[reset-password] Reset email was not sent');
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const email = typeof body?.email === 'string' ? body.email.trim() : '';
+
+    if (!email) {
+      return NextResponse.json({ error: 'Email is required' }, { status: 400 });
+    }
+
+    if (!isEmailConfigured() && process.env.NODE_ENV !== 'development') {
+      return NextResponse.json(
+        { error: 'Email service not configured' },
+        { status: 503 }
+      );
+    }
+
+    const byIp = await checkRateLimit(
+      `password-reset-ip:${getClientIp(request)}`,
+      RATE_LIMITS.passwordResetIp
+    );
+    if (!byIp.success) return rateLimitResponse(byIp);
+
+    const emailKey = createHash('sha256')
+      .update(email.toLowerCase())
+      .digest('hex');
+    const byEmail = await checkRateLimit(
+      `password-reset:${emailKey}`,
+      RATE_LIMITS.passwordReset
+    );
+    if (!byEmail.success) return rateLimitResponse(byEmail);
+
+    const login = await findLoginByEmail(email);
+
+    // The answer never depends on whether there is a login, and the email goes
+    // out after it, so neither its failure nor its delay shows who has one.
+    if (login) {
+      const siteUrl = (
+        process.env.NEXT_PUBLIC_SITE_URL?.trim() || new URL(request.url).origin
+      ).replace(/\/+$/, '');
+      after(async () => {
+        try {
+          await sendResetEmail(login.email, login, siteUrl);
+        } catch {
+          console.error('[reset-password] Reset email was not sent');
+        }
+      });
     }
 
     return NextResponse.json({ success: true });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: msg }, { status: 500 });
+  } catch {
+    console.error('[reset-password] Request failed');
+    return NextResponse.json(
+      { error: 'Something went wrong. Please try again.' },
+      { status: 500 }
+    );
   }
 }

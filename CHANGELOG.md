@@ -339,6 +339,30 @@ than a written entry. Newest first.
 
 #### 29 December 2026
 
+- **Password-reset links now work only once.** Changing the password or email
+  also ends every reset link sent before. One address can get three reset emails
+  an hour, and the reset finds every login however many there are. If a link is
+  confirmed twice at the same moment, only one password change goes through. The
+  page now answers the same whether or not an address has an account, even when
+  the email cannot be delivered. The link always opens the site address set in
+  `NEXT_PUBLIC_SITE_URL`. A reset signs out every device and stops push
+  notifications to phones until they sign in again; a device in use at that
+  moment can keep working until its access expires, up to an hour by default.
+  Signing out, on the website or in the app, also stops notifications to the
+  phones it signs out, until somebody signs in on them again. So do changing
+  your password and Sign out of all devices in Settings.
+  **Migration required:** apply `20261229171000_password_reset_login.sql` before
+  this version is deployed. Reset links sent before the update stop working.
+
+- **Password-reset links are no longer written to the server log.** When the
+  reset email could not be sent, the log kept the person's email address and a
+  link that worked for an hour. A server with no email service now shows an error
+  instead of saying the email was sent.
+  The link now keeps its token in a part of the address that browsers do not send
+  to the server, so opening it leaves no token in request logs or page analytics.
+  The shared email code now logs only the provider's error name and status, not
+  its message.
+
 - **Pulse and enquiries now show who passed a listing on.** When someone opens
   the link you sent them and taps Share on a listing, the new link remembers
   them. Whoever opens it shows in Pulse as a guest via that person's link, and

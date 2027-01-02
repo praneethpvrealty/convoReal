@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Loader2, KeyRound } from 'lucide-react';
 
 import { createClient } from '@/lib/supabase/client';
+import { removeSignedOutPhones } from '@/lib/auth/end-session';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -68,6 +69,8 @@ export function PasswordForm() {
         return;
       }
 
+      await removeSignedOutPhones(supabase.auth);
+
       setCurrent('');
       setNext('');
       setConfirm('');
@@ -89,7 +92,7 @@ export function PasswordForm() {
         </CardTitle>
         <CardDescription className="text-slate-400">
           Use at least {MIN_PASSWORD} characters. You will stay signed in on
-          this device after changing it.
+          this device after changing it, and be signed out on your others.
         </CardDescription>
       </CardHeader>
 
