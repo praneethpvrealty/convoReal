@@ -1,11 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { MAX_MERGE_HOPS } from './merge-chain';
+
 const COLUMNS =
-  'id, name, pref_areas, is_dead, dead_reason, do_not_contact, stop_asked_at, is_merged, merged_into_id';
+  'id, name, email, buyer_alerts_consent, pref_areas, is_dead, dead_reason, do_not_contact, stop_asked_at, is_merged, merged_into_id';
 
 export interface EnquiryContact {
   id: string;
   name: string | null;
+  email: string | null;
+  buyer_alerts_consent: string | null;
   pref_areas: string[] | null;
   is_dead: boolean | null;
   dead_reason: string | null;
@@ -45,16 +49,20 @@ export async function findEnquiryContact(
     );
   }
 
-  const winnerId = rows.find((row) => row.merged_into_id)?.merged_into_id;
-  if (!winnerId) return null;
-  const { data: winner, error: winnerError } = await db
-    .from('contacts')
-    .select(COLUMNS)
-    .eq('id', winnerId)
-    .eq('account_id', accountId)
-    .maybeSingle();
-  if (winnerError) {
-    throw new Error(`Contact lookup failed: ${winnerError.message}`);
+  let nextId = rows.find((row) => row.merged_into_id)?.merged_into_id ?? null;
+  for (let hop = 0; nextId && hop < MAX_MERGE_HOPS; hop += 1) {
+    const { data: next, error: nextError } = await db
+      .from('contacts')
+      .select(COLUMNS)
+      .eq('id', nextId)
+      .eq('account_id', accountId)
+      .maybeSingle();
+    if (nextError) {
+      throw new Error(`Contact lookup failed: ${nextError.message}`);
+    }
+    const winner = next as EnquiryContact | null;
+    if (!winner?.is_merged) return winner;
+    nextId = winner.merged_into_id;
   }
-  return winner as EnquiryContact | null;
+  return null;
 }

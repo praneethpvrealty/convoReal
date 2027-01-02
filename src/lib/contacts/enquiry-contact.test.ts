@@ -39,6 +39,19 @@ describe('[INB-049] the contact a portal enquiry belongs to', () => {
     expect(found?.id).toBe('winner');
   });
 
+  it('[INB-075] follows a chain of merges to the contact that survived', async () => {
+    const found = await find([
+      row('first', { is_merged: true, merged_into_id: 'second' }),
+      row('second', {
+        phone: '+910000000000',
+        is_merged: true,
+        merged_into_id: 'last',
+      }),
+      row('last', { phone: '+911111111111' }),
+    ]);
+    expect(found?.id).toBe('last');
+  });
+
   it('prefers the duplicate that must not be messaged', async () => {
     const found = await find([
       row('live'),

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { findEnquiryContact } from '@/lib/contacts/enquiry-contact';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
@@ -139,13 +140,11 @@ export async function POST(
     const targetUserId = property.user_id || account?.owner_user_id || null;
 
     let contactId: string | null = null;
-    const { data: existingContacts } = await admin
-      .from('contacts')
-      .select('id')
-      .eq('account_id', account_id)
-      .eq('phone', normalizedPhone);
-    if (existingContacts && existingContacts.length > 0) {
-      contactId = existingContacts[0].id;
+    const existingContact = await findEnquiryContact(admin, account_id, [
+      normalizedPhone,
+    ]);
+    if (existingContact) {
+      contactId = existingContact.id;
     } else {
       const { data: newContact } = await admin
         .from('contacts')

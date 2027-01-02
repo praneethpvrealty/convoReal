@@ -31,6 +31,8 @@ vi.mock('@/lib/supabase/admin', () => ({
       const query = {
         select: () => query,
         update: () => query,
+        or: () => query,
+        order: () => query,
         eq: (column: string, value: unknown) => {
           filters[column] = value;
           return query;

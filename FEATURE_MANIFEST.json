@@ -1377,6 +1377,27 @@
               "case": "[INB-074]"
             }
           ]
+        },
+        {
+          "id": "INB-075",
+          "rule": "A location request, document request, re-share link or requirements form sent from a number whose contact was merged is filed on the contact that survived the merge and in that contact's thread. It never picks the merged-away record, which would open a second thread for the same person.",
+          "tests": [
+            {
+              "file": "src/app/api/public/surviving-contact.test.ts",
+              "case": "[INB-075]"
+            },
+            {
+              "file": "src/lib/contacts/enquiry-contact.test.ts",
+              "case": "[INB-075]"
+            }
+          ],
+          "guards": [
+            "src/app/api/public/properties/[id]/location-request/route.ts",
+            "src/app/api/public/properties/[id]/document-request/route.ts",
+            "src/app/api/public/properties/[id]/reshare-link/route.ts",
+            "src/app/api/public/requirements/route.ts",
+            "src/lib/contacts/enquiry-contact.ts"
+          ]
         }
       ]
     },

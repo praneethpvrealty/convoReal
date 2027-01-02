@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { readForwardToken } from '@/lib/showcase/forward-token';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { findEnquiryContact } from '@/lib/contacts/enquiry-contact';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { resolveConversation } from '@/lib/conversations/resolve';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
@@ -225,13 +226,11 @@ export async function POST(
 
       let contactId: string | null = null;
       try {
-        const { data: existingContacts } = await admin
-          .from('contacts')
-          .select('id')
-          .eq('account_id', account_id)
-          .eq('phone', normalizedPhone);
-        if (existingContacts && existingContacts.length > 0) {
-          contactId = existingContacts[0].id;
+        const existingContact = await findEnquiryContact(admin, account_id, [
+          normalizedPhone,
+        ]);
+        if (existingContact) {
+          contactId = existingContact.id;
         } else {
           const { data: newContact } = await admin
             .from('contacts')

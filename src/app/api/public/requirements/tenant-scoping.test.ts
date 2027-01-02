@@ -15,6 +15,8 @@ function makeAdmin() {
       let insertRow: Row | null = null;
       const b: Record<string, unknown> = {
         select: () => b,
+        or: () => b,
+        order: () => b,
         insert: (payload: Row | Row[]) => {
           mode = 'insert';
           const rows = Array.isArray(payload) ? payload : [payload];
