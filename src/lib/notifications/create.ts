@@ -55,6 +55,7 @@ export type NotificationType =
   | 'payment_refund'
   | 'payment_record'
   | 'listing_interest'
+  | 'listing_submitted'
   | 'portal_listing_expiry'
   | 'requirement_shared'
   | 'requirement_response'

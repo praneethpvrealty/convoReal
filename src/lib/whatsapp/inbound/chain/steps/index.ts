@@ -27,6 +27,7 @@ import { templateQuickReply } from './template-quick-reply';
 import { listingVerification } from './listing-verification';
 import { requirementReply } from './requirement-reply';
 import { ownerChatbot } from './owner-chatbot';
+import { sellerListingRequest } from './seller-listing-request';
 import { stuckThreadRescue } from './stuck-thread-rescue';
 import { leadConversation } from './lead-conversation';
 import { sharedContacts } from './shared-contacts';
@@ -79,6 +80,7 @@ export const INBOUND_STEPS: InboundStep[] = [
   { name: 'listingVerification', run: listingVerification },
   { name: 'requirementReply', run: requirementReply },
   { name: 'ownerChatbot', run: ownerChatbot },
+  { name: 'sellerListingRequest', run: sellerListingRequest },
   { name: 'stuckThreadRescue', run: stuckThreadRescue },
   { name: 'leadConversation', run: leadConversation },
   { name: 'sharedContacts', run: sharedContacts },

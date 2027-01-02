@@ -19,6 +19,15 @@ than a written entry. Newest first.
 
 #### 2 January 2027
 
+- **Sellers can list a property just by saying so on WhatsApp.** "I want to
+  sell my land" or "List my property" now opens the listing chat straight
+  away, where before only a greeting opened the menu. The bot asks for the
+  seller's name and then for the kind of property, location, price and size,
+  one at a time, skipping what was already sent. It applies when your active
+  flow has a List My Property step.
+- **You are told when a seller submits a property.** A new alert, "Seller
+  submits a property" in Settings → Notifications, covers WhatsApp and the
+  website listing form, and the seller is saved as an Owner in Contacts.
 - **A merged contact no longer comes back as a second chat.** When someone you
   had merged asked for a location or documents, sent the requirements form or
   re-shared a listing from your public pages, it could land on the old,

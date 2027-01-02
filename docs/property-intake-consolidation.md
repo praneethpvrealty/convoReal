@@ -63,6 +63,10 @@ away: they are the team's own tools, not intake surfaces to consolidate.
   intake form: its whole job is matching a portal listing back to
   inventory that already exists, and routing it through `/list` would
   create duplicates rather than links.
-- **WhatsApp intake** stays. An owner who simply starts typing on the
-  business number must not be told to go and fill a form; the funnel
-  meets people where they are. It is the fallback, not the front door.
+- **WhatsApp intake** stays. A seller reaches it from the menu or by
+  saying they want to sell (INB-076), and is asked for what is missing one
+  question at a time (INB-077). It takes text and photos; a PDF, voice note
+  or video is answered with a request for those. An owner who simply starts
+  typing on the business number must not be told to go and fill a form; the
+  funnel meets people where they are. It is the fallback, not the front
+  door.
