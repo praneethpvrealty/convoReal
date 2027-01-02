@@ -98,19 +98,17 @@ export async function POST(request: Request) {
     });
 
     if (!res.success) {
-      // Fallback logging for local setup
-      console.log('==================================================');
-      console.log(`[AUTH CLIENT] Password reset link for ${email}:`);
-      console.log(resetLink);
-      console.log('==================================================');
-      // If it failed because resend is not configured, we return success so local devs see it in terminal
-      if (res.error === 'Email service not configured') {
+      if (
+        process.env.NODE_ENV === 'development' &&
+        res.error === 'Email service not configured'
+      ) {
+        console.log(`[reset-password] Reset link: ${resetLink}`);
         return NextResponse.json({
           success: true,
           message: 'Development Mode: Reset link logged to console.',
         });
       }
-      return NextResponse.json({ error: res.error }, { status: 500 });
+      console.error('[reset-password] Reset email was not sent');
     }
 
     return NextResponse.json({ success: true });

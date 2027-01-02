@@ -10820,6 +10820,17 @@
             "src/app/api/account/delete/route.ts",
             "src/app/api/den/account/route.ts"
           ]
+        },
+        {
+          "id": "ACC-046",
+          "rule": "A password-reset request never writes the reset link, its token or the email address to the server log. When the email cannot be sent, the log says only that it was not sent, and the answer is the one an address with no account gets, so it does not show who has one. The one exception is a local development server with no email service set up, which prints the link so a developer can use it.",
+          "tests": [
+            {
+              "file": "src/app/api/auth/reset-password/request/route.test.ts",
+              "case": "[ACC-046]"
+            }
+          ],
+          "guards": ["src/app/api/auth/reset-password/request/route.ts"]
         }
       ]
     },
