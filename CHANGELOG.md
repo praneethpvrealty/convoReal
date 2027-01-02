@@ -211,6 +211,15 @@ than a written entry. Newest first.
   instead of making a second one. A card with no GST now says how to add it, one
   with GST reminds you to add your GSTIN when it is missing, and the Helper knows
   the Charge GST switch on a draft works on the phone too.
+- **Credits bought through Stripe are added once the money arrives.** Some payment
+  methods, such as bank debits, finish checkout days before the payment goes
+  through. Credits used to be added at checkout and stayed even if the payment then
+  failed. They are now added when Stripe says the payment is received, which for
+  cards is still straight away. Top-ups through Razorpay are unchanged.
+  **Self-hosters using Stripe, before this update:** add
+  `checkout.session.async_payment_succeeded` to the Stripe webhook (Stripe Dashboard
+  → Developers → Webhooks). Without it, a customer who pays with one of those
+  methods never gets their credits.
 - **A Stripe credit purchase cannot start until Stripe can confirm it.** Credits
   bought through Stripe are added when Stripe's webhook reports the payment.
   With a Stripe key set but no webhook secret, a buyer could pay and get

@@ -64,6 +64,15 @@ export async function POST(request: NextRequest) {
     const session = event.data.object;
 
     if (session.metadata?.type === 'credit_topup') {
+      // Some payment methods finish checkout before the money arrives.
+      if (session.payment_status !== 'paid') {
+        console.log(
+          '[stripe-topup-webhook] checkout finished, payment not received yet:',
+          session.id
+        );
+        return NextResponse.json({ received: true });
+      }
+
       const accountId = session.metadata.account_id;
       const packageKey = session.metadata.package_key;
       const paymentIntentId =
@@ -85,8 +94,7 @@ export async function POST(request: NextRequest) {
             sessionId: session.id,
             ...result,
           });
-          // Some payment methods finish checkout before the money arrives.
-          if (session.payment_status === 'paid' && paymentIntentId) {
+          if (paymentIntentId) {
             await savePayment(
               supabaseAdmin(),
               { accountId, kind: 'credit_topup' },
