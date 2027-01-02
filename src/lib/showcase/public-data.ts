@@ -17,6 +17,7 @@ import type {
 import type { ShowcaseStyle } from '@/lib/showcase/style';
 import { resolveSellerPage } from '@/lib/showcase/seller-page';
 import { SHOWCASE_LISTED_STATUSES } from '@/lib/showcase/listed-statuses';
+import { findSellerIntakeIntro } from '@/lib/flows/seller-intake-entry';
 
 export interface ShowcaseData {
   settings: ShowcaseSettings | null;
@@ -26,6 +27,7 @@ export interface ShowcaseData {
    *  account on sandbox, or one that has not re-saved its config since
    *  the column landed — both fall back to the old behaviour. */
   engineWhatsAppPhone: string | null;
+  takesSellerListings: boolean;
   /** The brokerage's name, from `accounts.name` — the one place it is
    *  stored. Showcase settings used to carry a second copy of it in
    *  `website_name`, which drifted from this one and split the brand
@@ -386,10 +388,15 @@ const showcaseContentVersion = cache(async (accountId: string) => {
   ].join('|');
 });
 
+type WhatsAppContact = Pick<
+  ShowcaseData,
+  'engineWhatsAppPhone' | 'takesSellerListings'
+>;
+
 const fetchShowcaseData = async (
   accountId: string,
   isAgentMode: boolean
-): Promise<ShowcaseData> => {
+): Promise<Omit<ShowcaseData, keyof WhatsAppContact>> => {
   const admin = supabaseAdmin();
 
   if (isAgentMode) {
@@ -434,7 +441,6 @@ const fetchShowcaseData = async (
     );
     return {
       settings: settingsResult.data || null,
-      engineWhatsAppPhone: await engineWhatsAppPhone(admin, accountId),
       accountName: accountResult.data?.name || null,
       properties,
       underContract,
@@ -499,7 +505,6 @@ const fetchShowcaseData = async (
 
   return {
     settings: settingsResult.data || null,
-    engineWhatsAppPhone: await engineWhatsAppPhone(admin, accountId),
     accountName: accountResult.data?.name || null,
     properties,
     underContract,
@@ -509,6 +514,20 @@ const fetchShowcaseData = async (
     articles: articlesResult.data || [],
   };
 };
+
+async function whatsAppContact(
+  admin: ReturnType<typeof supabaseAdmin>,
+  accountId: string
+): Promise<WhatsAppContact> {
+  const [phone, intake] = await Promise.all([
+    engineWhatsAppPhone(admin, accountId),
+    findSellerIntakeIntro(admin, accountId),
+  ]);
+  return {
+    engineWhatsAppPhone: phone,
+    takesSellerListings: phone !== null && intake.available,
+  };
+}
 
 /**
  * The account's connected WhatsApp number, or null.
@@ -540,10 +559,16 @@ export async function cachedFetchShowcaseData(
   accountId: string,
   isAgentMode: boolean
 ): Promise<ShowcaseData> {
-  const version = await showcaseContentVersion(accountId);
-  return unstable_cache(fetchShowcaseData, ['showcase-data-v3', version], {
-    revalidate: 3600,
-  })(accountId, isAgentMode);
+  const [version, contact] = await Promise.all([
+    showcaseContentVersion(accountId),
+    whatsAppContact(supabaseAdmin(), accountId),
+  ]);
+  const data = await unstable_cache(
+    fetchShowcaseData,
+    ['showcase-data-v4', version],
+    { revalidate: 3600 }
+  )(accountId, isAgentMode);
+  return { ...data, ...contact };
 }
 
 // Attach agent details and reduce each row to the public whitelist.

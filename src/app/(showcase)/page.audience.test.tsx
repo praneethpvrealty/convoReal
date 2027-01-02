@@ -105,6 +105,7 @@ vi.mock('@/lib/showcase/public-data', async (importOriginal) => {
       settings: null,
       accountName: 'Acme Realty',
       engineWhatsAppPhone: null,
+      takesSellerListings: false,
       properties: agentMode
         ? [listing('open'), listing('all', { showcase_audience: 'all' })]
         : [

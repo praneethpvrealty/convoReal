@@ -605,6 +605,67 @@ describe('Deal Floor showcase design [PRP-020]', () => {
   });
 });
 
+describe('[PRP-107] the seller strip on the Deal Floor home', () => {
+  const strip = () =>
+    screen.queryByRole('region', { name: 'Sell your property' });
+  const renderHome = (
+    props: Partial<React.ComponentProps<typeof ShowcaseView>> = {}
+  ) => {
+    window.history.replaceState({}, '', '/');
+    render(
+      <ShowcaseView
+        properties={[villa, plot, building, rental]}
+        settings={settings}
+        accountId="acct-1"
+        siteName="Aryavarta Ventures"
+        showcaseStyle="deal-floor"
+        designFontClassName="df-fonts"
+        disableSavedState
+        engineWhatsAppPhone="+91 80000 00001"
+        takesSellerListings
+        {...props}
+      />
+    );
+  };
+
+  it('asks for property to sell before the specialities and opens WhatsApp', () => {
+    renderHome();
+    const section = strip()!;
+    expect(section.textContent).toContain(
+      'Do you have property to sell? You can share the details here on WhatsApp and it will be live in no time !!'
+    );
+    const link = within(section).getByRole('link', {
+      name: 'List on WhatsApp',
+    });
+    expect(link.getAttribute('href')).toMatch(
+      /^https:\/\/wa\.me\/918000000001\?text=Hi/
+    );
+    expect(
+      section.compareDocumentPosition(
+        screen.getByRole('region', { name: 'Browse by kind' })
+      ) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      screen.getAllByRole('link', { name: 'List on WhatsApp' })
+    ).toHaveLength(2);
+  });
+
+  it.each([
+    ['the workspace takes no listings there', { takesSellerListings: false }],
+    ['there is no business number', { engineWhatsAppPhone: null }],
+    ['the page came through a partner', { referrerPhone: '919800000009' }],
+  ])('offers no WhatsApp listing when %s', (_label, props) => {
+    renderHome(props);
+    expect(strip()).toBeNull();
+    expect(screen.queryByRole('link', { name: 'List on WhatsApp' })).toBeNull();
+  });
+
+  it('leaves the strip off a seller page', () => {
+    renderHome({ sellerPageSlug: 'asha-rao' });
+    expect(strip()).toBeNull();
+  });
+});
+
 describe('[PRP-106] Deal Floor introduction and specialities', () => {
   const profile = {
     public_business_description:

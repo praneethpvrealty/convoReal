@@ -35,6 +35,7 @@ beforeEach(() => {
     accountId: 'acct-1',
     accountName: 'Acme Realty',
     engineWhatsAppPhone: null,
+    takesSellerListings: false,
     settings: {
       contact_phone: '+91 90000 00000',
       showcase_style: 'deal-floor',
@@ -103,6 +104,7 @@ describe('[PRP-105] service page', () => {
     state.context = {
       ...state.context,
       engineWhatsAppPhone: '+91 83173 02613',
+      takesSellerListings: false,
       services: [
         {
           id: 's1',

@@ -92,6 +92,7 @@ vi.mock('@/lib/showcase/public-data', async (importOriginal) => {
       settings: { contact_phone: '+91 90000 00000' },
       accountName: accountId === 'acct-1' ? 'Acme Realty' : 'Other Realty',
       engineWhatsAppPhone: null,
+      takesSellerListings: false,
       properties: [
         listing('own-1', 'seller-contact'),
         listing('own-2', 'seller-contact', 'whatsapp_lister'),

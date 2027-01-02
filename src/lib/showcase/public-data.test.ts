@@ -21,7 +21,13 @@ const state = {
   shareLookups: [] as Array<Record<string, unknown>>,
   sharePinnedIds: null as string[] | null,
   shareError: null as Error | null,
+  takesListings: true,
+  businessNumber: '+91 80000 00001' as string | null,
 };
+
+vi.mock('@/lib/flows/seller-intake-entry', () => ({
+  findSellerIntakeIntro: async () => ({ available: state.takesListings }),
+}));
 
 vi.mock('@/lib/supabase/admin', () => {
   const builder = (table: string) => {
@@ -61,7 +67,9 @@ vi.mock('@/lib/supabase/admin', () => {
                 ? state.shareError
                   ? null
                   : { pinned_ids: state.sharePinnedIds }
-                : { updated_at: state.settingsUpdatedAt },
+                : table === 'whatsapp_config'
+                  ? { display_phone_number: state.businessNumber }
+                  : { updated_at: state.settingsUpdatedAt },
           error: table === 'showcase_share_links' ? state.shareError : null,
         }),
       abortSignal: () => {
@@ -167,6 +175,24 @@ describe('cachedFetchShowcaseData', () => {
     await cachedFetchShowcaseData('acc-settings', false);
 
     expect(state.catalogueFetches).toBe(2);
+  });
+
+  it('[PRP-107] sees WhatsApp listing switched off at once, without refetching the catalogue', async () => {
+    const on = await cachedFetchShowcaseData('acc-seller', false);
+    expect(on.takesSellerListings).toBe(true);
+
+    state.takesListings = false;
+    const off = await cachedFetchShowcaseData('acc-seller', false);
+    expect(off.takesSellerListings).toBe(false);
+
+    state.takesListings = true;
+    state.businessNumber = null;
+    const disconnected = await cachedFetchShowcaseData('acc-seller', false);
+    expect(disconnected.takesSellerListings).toBe(false);
+    expect(disconnected.engineWhatsAppPhone).toBeNull();
+    state.businessNumber = '+91 80000 00001';
+
+    expect(state.catalogueFetches).toBe(1);
   });
 
   it('serves the brand name from the account, and refetches on rename', async () => {

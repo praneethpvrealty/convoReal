@@ -283,7 +283,7 @@ export function parsePropertyQuery(searchQuery: string): ParsedQuery {
   const TYPE_RULES: Array<{ pattern: RegExp; types: string[] }> = [
     {
       pattern: /\bresidential\s+(?:land|plot)s?\b/i,
-      types: ['Residential Land/ Plot'],
+      types: ['Residential Plot', 'Residential Land', 'Residential Land/ Plot'],
     },
     { pattern: /\bcommercial\s+plots?\b/i, types: ['Commercial Plot'] },
     { pattern: /\bcommercial\s+lands?\b/i, types: ['Commercial Land'] },
@@ -299,6 +299,8 @@ export function parsePropertyQuery(searchQuery: string): ParsedQuery {
     {
       pattern: /\bplots?\b|\bland\b|\blands\b/i,
       types: [
+        'Residential Plot',
+        'Residential Land',
         'Residential Land/ Plot',
         'Commercial Plot',
         'Commercial Land',
@@ -376,16 +378,7 @@ export function parsePropertyQuery(searchQuery: string): ParsedQuery {
     },
     {
       pattern: /\bresidential\b/i,
-      types: [
-        'Residential',
-        'Flat/ Apartment',
-        'Residential House',
-        'Villa',
-        'Builder Floor Apartment',
-        'Residential Land/ Plot',
-        'Penthouse',
-        'Studio Apartment',
-      ],
+      types: CATEGORY_SUBTYPES.Residential,
     },
     {
       pattern: /\bagricultur(?:al|e)\b|\bagri\b/i,
