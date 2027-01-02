@@ -85,6 +85,7 @@ export const POST = withDenAuth(async (ctx, req, routeCtx) => {
   // Best-effort ping to the bidder's buyer contact.
   notifyBidderOfOutcome(db, {
     bidId: updated.id,
+    propertyId: updated.property_id,
     bidderAccountId: updated.bidder_account_id,
     bidderContactId: updated.bidder_contact_id,
     propertyTitle: (property.title as string) || 'the property',

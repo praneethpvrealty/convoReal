@@ -117,20 +117,28 @@ export async function getDenContext(): Promise<DenContext> {
     throw new PhoneUnverifiedError();
   }
 
-  const { data: linkRows } = await db
+  const { data: linkRows, error: linksError } = await db
     .from('den_contact_links')
-    .select('id, account_id, contact_id, account:accounts(id, name)')
+    .select('id, account_id, contact_id, account:accounts(id, name, status)')
     .eq('den_user_id', denUser.id)
     .eq('status', 'active');
+  if (linksError) {
+    throw new Error(`Portfolio links lookup failed: ${linksError.message}`);
+  }
 
-  const links: DenContactLink[] = (linkRows || []).map((row) => {
-    const account = Array.isArray(row.account) ? row.account[0] : row.account;
-    return {
-      linkId: row.id as string,
-      accountId: row.account_id as string,
-      contactId: row.contact_id as string,
-      agencyName: (account as { name?: string } | null)?.name ?? null,
-    };
+  const links: DenContactLink[] = (linkRows || []).flatMap((row) => {
+    const account = (
+      Array.isArray(row.account) ? row.account[0] : row.account
+    ) as { name?: string; status?: string } | null;
+    if (account?.status === 'archived') return [];
+    return [
+      {
+        linkId: row.id as string,
+        accountId: row.account_id as string,
+        contactId: row.contact_id as string,
+        agencyName: account?.name ?? null,
+      },
+    ];
   });
 
   return {

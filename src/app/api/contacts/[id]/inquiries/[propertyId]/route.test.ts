@@ -60,7 +60,14 @@ vi.mock('@/lib/auth/account', () => ({
     ),
 }));
 
-import { DELETE } from './route';
+vi.mock('@/lib/whatsapp/property-interest-followup', () => ({
+  buildPropertyInterestFollowUpMessage: async (args: {
+    target: { property: { title: string } };
+  }) => `Still keen on ${args.target.property.title}?`,
+  sendPropertyInterestFollowUp: vi.fn(),
+}));
+
+import { DELETE, GET } from './route';
 
 const params = Promise.resolve({ id: 'c-1', propertyId: 'p-1' });
 const request = new Request('http://test/api/contacts/c-1/inquiries/p-1', {
@@ -141,5 +148,37 @@ describe('DELETE /api/contacts/[id]/inquiries/[propertyId]', () => {
     const res = await DELETE(request as never, { params });
     expect(res.status).toBe(404);
     expect(deletes).toHaveLength(0);
+  });
+});
+
+describe('[SAF-005] GET, the check-in wording for the personal WhatsApp button', () => {
+  const preview = async (moderation_hold_at: string | null) => {
+    queues['contacts'] = [
+      {
+        data: {
+          id: 'c-1',
+          name: 'Asha Rao',
+          phone: '+919811111111',
+          last_inquired_property_id: 'p-1',
+        },
+      },
+    ];
+    queues['properties'] = [
+      { data: { id: 'p-1', title: 'Lotus Court Villa', moderation_hold_at } },
+    ];
+    const res = await GET(request as never, { params });
+    return res.json();
+  };
+
+  it('is written for a listing that is not hidden', async () => {
+    expect((await preview(null)).data.message).toBe(
+      'Still keen on Lotus Court Villa?'
+    );
+  });
+
+  it('is refused with the reason for a hidden one', async () => {
+    const body = await preview('2026-12-30T05:00:00.000Z');
+    expect(body.data).toBeUndefined();
+    expect(body.error).toContain('ConvoReal has hidden this listing');
   });
 });

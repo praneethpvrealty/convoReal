@@ -1,3 +1,7 @@
+import {
+  isListingHidden,
+  listingForBuyer,
+} from '@/lib/moderation/listing-hold';
 import { resolveConversation } from '@/lib/conversations/resolve';
 import { sendSubjectPhotos } from '@/lib/ai/photo-request';
 import {
@@ -52,13 +56,17 @@ export async function handleEnquiryCardReply(
 
   const { data: propertyRow } = await admin
     .from('properties')
-    .select('title, status, listing_type')
+    .select('title, status, listing_type, moderation_hold_at')
     .eq('id', action.propertyId)
     .eq('account_id', accountId)
     .maybeSingle();
   const propertyLabel = propertyRow?.title
     ? `*${propertyRow.title}*`
     : 'the listing';
+  const offered = propertyRow ? listingForBuyer(propertyRow) : null;
+  const notSent = isListingHidden(propertyRow)
+    ? `⚠️ Not sent — ConvoReal has hidden ${propertyLabel} after a report`
+    : `⚠️ Not sent — ${propertyLabel} is marked "${propertyRow?.status}"`;
 
   // Reject and "I'll reply" are the agent taking the thread: the
   // conversation is flagged pending so it sits at the top of the inbox
@@ -94,7 +102,7 @@ export async function handleEnquiryCardReply(
         toPhone: lead.phone as string,
         kind: 'text',
         senderType: 'bot',
-        text: buildEnquiryRejectText(lead.name, propertyRow?.title, teamPhone),
+        text: buildEnquiryRejectText(lead.name, offered?.title, teamPhone),
       });
       await confirmToAgent(
         `❌ Rejected — ${lead.name || lead.phone} was asked to reach your team directly${teamPhone ? ` on ${teamPhone}` : ''}. The thread is flagged for you in the inbox.`
@@ -124,20 +132,20 @@ export async function handleEnquiryCardReply(
     toPhone: lead.phone as string,
     contactName: lead.name,
     property: {
-      title: propertyRow?.title ?? null,
-      status: propertyRow?.status,
-      listing_type: propertyRow?.listing_type,
+      title: offered?.title ?? null,
+      status: offered?.status,
+      listing_type: offered?.listing_type,
     },
   });
   if (unavailable === 'failed') {
     await confirmToAgent(
-      `⚠️ Not sent — ${propertyLabel} is marked "${propertyRow?.status}", and telling ${lead.name || lead.phone} so failed. Let them know from the inbox.`
+      `${notSent}, and telling ${lead.name || lead.phone} so failed. Let them know from the inbox.`
     );
     return true;
   }
   if (unavailable) {
     await confirmToAgent(
-      `⚠️ Not sent — ${propertyLabel} is marked "${propertyRow?.status}". ${lead.name || lead.phone} was told it is not available and asked for their requirements and budget.`
+      `${notSent}. ${lead.name || lead.phone} was told it is not available and asked for their requirements and budget.`
     );
     return true;
   }
@@ -154,7 +162,9 @@ export async function handleEnquiryCardReply(
     });
     if (sent) {
       await confirmToAgent(
-        `✅ Photos of ${propertyLabel} sent to ${lead.name || lead.phone} on WhatsApp.`
+        sent === 'regret'
+          ? `⚠️ Stopped — ${propertyLabel} was hidden or removed while its photos were being sent. ${lead.name || lead.phone} was told it is not available.`
+          : `✅ Photos of ${propertyLabel} sent to ${lead.name || lead.phone} on WhatsApp.`
       );
       return true;
     }
@@ -165,7 +175,7 @@ export async function handleEnquiryCardReply(
   // Approve (and the legacy "details" button): the complete details —
   // photo, price, specs, description and the listing link — straight to
   // the buyer's number.
-  await handlePropertyShareYesReply(
+  const sent = await handlePropertyShareYesReply(
     action.propertyId,
     accountId,
     configOwnerUserId,
@@ -174,7 +184,11 @@ export async function handleEnquiryCardReply(
     lead.phone as string
   );
   await confirmToAgent(
-    `✅ Approved — complete details for ${propertyLabel} sent to ${lead.name || lead.phone} on WhatsApp.`
+    sent === true
+      ? `✅ Approved — complete details for ${propertyLabel} sent to ${lead.name || lead.phone} on WhatsApp.`
+      : sent === 'unavailable'
+        ? `⚠️ Stopped — ${propertyLabel} became unavailable while its details were being sent. ${lead.name || lead.phone} was told it is not available.`
+        : `⚠️ The details for ${propertyLabel} could not all be sent to ${lead.name || lead.phone}. Check the thread in the inbox.`
   );
   return true;
 }

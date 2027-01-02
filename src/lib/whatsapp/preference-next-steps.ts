@@ -17,6 +17,10 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Property } from '@/types';
+import {
+  isListingHidden,
+  sendableMatches,
+} from '@/lib/moderation/listing-hold';
 import type { InteractiveListSection } from '@/lib/whatsapp/meta-api';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import {
@@ -276,7 +280,7 @@ export async function handlePreferenceNextStepReply(args: {
       ? ((
           await db
             .from('properties')
-            .select('id, title, type, user_id')
+            .select('id, title, type, user_id, moderation_hold_at')
             .eq('id', parsed.propertyId)
             .eq('account_id', accountId)
             .maybeSingle()
@@ -284,19 +288,15 @@ export async function handlePreferenceNextStepReply(args: {
       : null;
 
     if (parsed.step === 'widen') {
-      const matches = await rankPropertiesForContact(
-        db,
-        accountId,
-        contact.id,
-        {
-          anyLocation: true,
-          excludeAlreadySent: true,
-        }
-      );
+      const ranked = await rankPropertiesForContact(db, accountId, contact.id, {
+        anyLocation: true,
+        excludeAlreadySent: true,
+      });
       const [baseUrl, showcaseUrl] = await Promise.all([
         accountShowcaseOrigin(db, accountId),
         accountShowcaseBrowseUrl(db, accountId, contact.id),
       ]);
+      const matches = await sendableMatches(db, accountId, ranked);
       const result = await send(
         buildWidenReply({
           listings: buildListingLines(
@@ -356,7 +356,7 @@ export async function handlePreferenceNextStepReply(args: {
       buildCallbackAck({
         firstName: leadFirstName(contact.name),
         agentName: agent?.name?.split(/\s+/)[0] || null,
-        propertyTitle,
+        propertyTitle: isListingHidden(property) ? null : propertyTitle,
       })
     );
 

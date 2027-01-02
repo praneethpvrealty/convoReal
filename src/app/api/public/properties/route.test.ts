@@ -10,6 +10,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * real against the module-global buckets.
  */
 
+vi.mock('@/lib/showcase/archived-workspace', () => ({
+  archivedWorkspaceResponse: async () => null,
+}));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from() {

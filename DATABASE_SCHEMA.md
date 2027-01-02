@@ -104,6 +104,7 @@ The Engine address book.
   - `min_roi` (NUMERIC): Minimum yield percentage expected by the buyer.
 - `referrer_contact_id` (UUID, FK -> `contacts`): Self-referencing link to track the source contact.
 - `seller_page_slug` (TEXT, unique when set): The seller's public page at `/seller/<slug>`. NULL means the page is off; a new value retires the old link.
+- `blocked_at` / `blocked_by`: set while the contact is blocked. Their WhatsApp messages and public form submissions are dropped (SAF-003).
 
 #### 5. `tags` & `contact_tags`
 
@@ -707,6 +708,19 @@ are written only by the service role.
   clients, and never filled in from it. `/privacy` says what a row holds, so
   change it with this table. RLS on, no policies: the server reads and writes it
   for `/api/billing/details`, which is for the owner only.
+
+### Group R: Content safety (migration 20261229150000)
+
+#### `content_reports` & `account_blocks`
+
+Service-role only: RLS is on with no policies, and `anon` and `authenticated` have no grants.
+
+- `content_reports`: one report of a listing, message, offer or shared requirement. `account_id` is the workspace whose record was reported, `content_snapshot` keeps the text as it was, `reference` is what the reporter is given, and `status` is `open`, `reviewing`, `actioned` or `dismissed` (SAF-002, SAF-005).
+- `account_blocks`: `account_id` refuses `blocked_account_id`. `owner_contact_id` NULL covers listing and requirement shares; set, it covers offers on that owner's properties (SAF-004).
+
+`properties.moderation_hold_at` / `moderation_hold_reason` hold a listing ConvoReal has hidden. `moderation_held_files` lists its files kept in the private `moderation-held` bucket meanwhile. Only the service role can change them (SAF-005).
+
+`place_moderation_hold(p_property_id, p_reason)` sets the hold, unpublishes the listing and closes its open `property_share_grants` in one transaction. Service role only. The `property_share_grants_hold_guard` trigger locks the listing row before it reads the hold, so a link created at the same moment is closed or refused (SAF-005).
 
 ---
 

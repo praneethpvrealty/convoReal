@@ -30,11 +30,13 @@ import { ownObjectKey, storageObjectPath } from './url';
 
 const SHARED_BUCKETS = ['property-images', 'property-videos'];
 const FLOW_BUCKET = 'flow-media';
+export const HELD_BUCKET = 'moderation-held';
 
 export const ACCOUNT_BUCKETS = [
   ...SHARED_BUCKETS,
   'property-images-private',
   'property-documents',
+  HELD_BUCKET,
   'chat-media',
   'contact-photos',
   FLOW_BUCKET,
@@ -54,6 +56,7 @@ const FILE_JOB_BUCKETS = [
   ...SHARED_BUCKETS,
   'property-images-private',
   'property-documents',
+  HELD_BUCKET,
 ];
 const PAGE = 100;
 const MAX_JOBS = 50;
@@ -107,6 +110,19 @@ function chunks<T>(items: T[]): T[][] {
   return out;
 }
 
+/** Where a file of a hidden listing is kept: the workspace's folder comes
+ *  first, so deleting the workspace empties it like any other bucket. */
+export function heldPath(path: string): string {
+  const [bucket, accountId, ...rest] = path.split('/');
+  return [HELD_BUCKET, accountId, bucket, ...rest].join('/');
+}
+
+function publicPath(path: string): string {
+  if (!path.startsWith(`${HELD_BUCKET}/`)) return path;
+  const [, accountId, bucket, ...rest] = path.split('/');
+  return [bucket, accountId, ...rest].join('/');
+}
+
 export function listingFiles(row: {
   images?: string[] | null;
   private_images?: string[] | null;
@@ -115,6 +131,7 @@ export function listingFiles(row: {
   documents?: string[] | null;
   floor_plans?: unknown;
   floor_tenancies?: unknown;
+  moderation_held_files?: string[] | null;
 }): string[] {
   const documents = (row.documents ?? []).map((doc) => {
     if (!doc?.trim().startsWith('{')) return doc;
@@ -136,6 +153,7 @@ export function listingFiles(row: {
     ...documents,
     ...fieldOf(row.floor_plans, 'image'),
     ...fieldOf(row.floor_tenancies, 'floor_plan'),
+    ...(row.moderation_held_files ?? []).map(heldPath),
   ].filter((v): v is string => typeof v === 'string' && v.trim() !== '');
 }
 
@@ -185,7 +203,7 @@ export async function queueFileDeletion(
   }
 }
 
-async function accountsShowing(
+export async function accountsShowing(
   db: SupabaseClient,
   paths: string[]
 ): Promise<Map<string, string[]>> {
@@ -201,7 +219,7 @@ async function accountsShowing(
   );
 }
 
-async function giveCopy(
+export async function giveCopy(
   db: SupabaseClient,
   bucket: string,
   name: string,
@@ -384,14 +402,14 @@ async function deleteListedFiles(
     for (const batch of chunks(own)) {
       const { data, error } = await run.db.rpc('workspace_files_in_use', {
         p_account_id: accountId,
-        p_paths: batch,
+        p_paths: batch.map(publicPath),
       });
       if (error) throw new Error(`workspace_files_in_use: ${error.message}`);
       const inUse = new Set(
         (data as { object_path: string }[]).map((row) => row.object_path)
       );
       const names = batch
-        .filter((path) => !inUse.has(path))
+        .filter((path) => !inUse.has(publicPath(path)))
         .map((path) => path.slice(bucket.length + 1));
       const free = SHARED_BUCKETS.includes(bucket)
         ? await releaseShared(run, accountId, bucket, names)

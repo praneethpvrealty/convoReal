@@ -31,6 +31,11 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { LISTING_HELD_CODE } from '@/lib/moderation/content-policy';
+import {
+  isListingHidden,
+  ListingHiddenError,
+} from '@/lib/moderation/listing-hold';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import {
   loadTemplateForContact,
@@ -243,12 +248,12 @@ export async function propertyTitle(
   const { data } = await admin
     .from('properties')
     .select(
-      'title, type, bedrooms, sublocality, city, state, showcase_visibility'
+      'title, type, bedrooms, sublocality, city, state, showcase_visibility, moderation_hold_at'
     )
     .eq('id', propertyId)
     .eq('account_id', accountId)
     .maybeSingle();
-  if (!data) return 'the property';
+  if (!data || isListingHidden(data)) return 'the property';
   const row = data as { title?: string; showcase_visibility?: string | null };
   if (isTeaserGated(row)) {
     return teaserTitle(
@@ -262,6 +267,20 @@ export async function propertyTitle(
     );
   }
   return row.title || 'the property';
+}
+
+async function refuseHiddenListing(
+  admin: SupabaseClient,
+  request: LocationRequestRow
+): Promise<void> {
+  const { data, error } = await admin
+    .from('properties')
+    .select('moderation_hold_at')
+    .eq('id', request.property_id)
+    .eq('account_id', request.account_id)
+    .maybeSingle();
+  if (error) throw error;
+  if (isListingHidden(data)) throw new ListingHiddenError();
 }
 
 async function sendToSeeker(
@@ -977,14 +996,19 @@ export async function handleOwnerLocationReply(args: {
 
   let ackText: string;
   if (parsed.decision === 'approve') {
-    const { revealDelivered } = await approveRequestAndSendReveal(
-      args.admin,
-      request,
-      targetUserId
-    );
-    ackText = revealDelivered
-      ? `✅ Approved — ConvoReal has sent the exact location for *${title}* to the requester on WhatsApp.`
-      : `✅ Approved — but the reveal for *${title}* could not be delivered on WhatsApp. Open the property in your dashboard to copy the reveal link.`;
+    try {
+      const { revealDelivered } = await approveRequestAndSendReveal(
+        args.admin,
+        request,
+        targetUserId
+      );
+      ackText = revealDelivered
+        ? `✅ Approved — ConvoReal has sent the exact location for *${title}* to the requester on WhatsApp.`
+        : `✅ Approved — but the reveal for *${title}* could not be delivered on WhatsApp. Open the property in your dashboard to copy the reveal link.`;
+    } catch (err) {
+      if (!(err instanceof ListingHiddenError)) throw err;
+      ackText = `🛑 Not approved — ${err.message}`;
+    }
   } else {
     await closeRequestWithRedirect(args.admin, request, 'rejected');
     ackText = `👍 Noted — the request for *${title}* was rejected. The requester has been redirected to the person who shared them the property.`;
@@ -1051,6 +1075,7 @@ async function mintListingGrant(
     .select('id')
     .single();
 
+  if (error?.code === LISTING_HELD_CODE) throw new ListingHiddenError();
   if (error || !data) {
     console.error('[location-requests] Listing grant mint failed:', error);
     return null;
@@ -1136,6 +1161,7 @@ export async function resendReveal(
   request: LocationRequestRow,
   resentByUserId: string | null
 ): Promise<{ shareLink: string; revealDelivered: boolean }> {
+  await refuseHiddenListing(admin, request);
   const expiresAt = request.share_token_expires_at
     ? new Date(request.share_token_expires_at).getTime()
     : 0;
@@ -1174,6 +1200,7 @@ export async function approveRequestAndSendReveal(
   approvedByUserId: string | null,
   options: { resend?: boolean } = {}
 ): Promise<{ shareLink: string; revealDelivered: boolean }> {
+  await refuseHiddenListing(admin, request);
   // A listing-scope approval opens the teaser-gated page, and the grant
   // it mints carries the address and guarded photos with it — see
   // mintListingGrant for why that is one decision and not two.

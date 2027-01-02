@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
+import { ModerationActions } from '@/components/moderation-actions';
+import { ReportDialog } from '@/components/report-dialog';
 import { EmptyState, PrimaryButton, TextField } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
 import { formatInr } from '@/lib/format';
@@ -24,7 +26,12 @@ import {
   type RequirementShareBox,
   type RequirementShareProperty,
 } from '@/lib/requirement-shares';
+import { setRequirementSenderBlocked } from '@/lib/moderation-api';
 import { radius, spacing, useTheme } from '@/lib/theme';
+import {
+  BLOCK_SENDER_DONE,
+  BLOCK_SENDER_HINT,
+} from '@shared/lib/moderation/block-copy';
 
 export default function SharedRequirementDetailScreen() {
   const params = useLocalSearchParams<{ id: string; box?: string }>();
@@ -34,6 +41,7 @@ export default function SharedRequirementDetailScreen() {
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  const [reporting, setReporting] = useState(false);
   const [busy, setBusy] = useState<'respond' | 'decline' | null>(null);
   const { show, close, dialogProps } = useAppDialog();
 
@@ -106,6 +114,24 @@ export default function SharedRequirementDetailScreen() {
       setBusy(null);
     }
   }
+
+  const block = useMutation({
+    mutationFn: (blocked: boolean) => setRequirementSenderBlocked(id, blocked),
+    onSuccess: (_data, blocked) => {
+      haptic.success();
+      void detail.refetch();
+      if (blocked) {
+        show({ title: 'Agency blocked', message: BLOCK_SENDER_DONE });
+      }
+    },
+    onError: (error) => {
+      haptic.warn();
+      show({
+        title: 'Could not update the block',
+        message: friendlyError(error.message),
+      });
+    },
+  });
 
   const data = detail.data;
 
@@ -278,6 +304,14 @@ export default function SharedRequirementDetailScreen() {
                   No matching property
                 </Text>
               </Pressable>
+              <ModerationActions
+                reportLabel="Report"
+                blocked={data.senderBlocked}
+                busy={block.isPending}
+                hint={BLOCK_SENDER_HINT}
+                onReport={() => setReporting(true)}
+                onBlock={(blocked) => block.mutate(blocked)}
+              />
             </>
           ) : (
             <>
@@ -309,6 +343,11 @@ export default function SharedRequirementDetailScreen() {
           )}
         </ScrollView>
       )}
+      <ReportDialog
+        title="Report this requirement"
+        target={reporting ? { kind: 'requirement_share', id } : null}
+        onClose={() => setReporting(false)}
+      />
       <AppDialog {...dialogProps} />
     </View>
   );

@@ -1,4 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  checkListingBeforeSend,
+  HIDDEN_LISTING_SEND_MESSAGE,
+  isListingHidden,
+  LISTING_SEND_REFUSALS,
+} from '@/lib/moderation/listing-hold';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import {
@@ -300,6 +306,13 @@ export async function sendPropertyToContact(opts: {
   headerImage?: string | null;
 }): Promise<SharePropertyOutcome> {
   const { accountId, userId, contactId, contactName, property, message } = opts;
+  if (isListingHidden(property)) {
+    return {
+      sent: false,
+      conversationId: null,
+      error: HIDDEN_LISTING_SEND_MESSAGE,
+    };
+  }
   const chosenHeader = opts.headerImage
     ? storagePublicUrl(opts.headerImage)
     : null;
@@ -328,6 +341,19 @@ export async function sendPropertyToContact(opts: {
     contactId
   );
 
+  const refusal = async (photoSent = false) => {
+    const check = await checkListingBeforeSend(db, accountId, property.id);
+    if (check === 'ok') return null;
+    return {
+      sent: false,
+      conversationId: existingConvId,
+      error: photoSent
+        ? `${LISTING_SEND_REFUSALS[check]} Its photo had already gone out.`
+        : LISTING_SEND_REFUSALS[check],
+    };
+  };
+
+  let photoSent = false;
   let freeformError: string | undefined;
   if (open) {
     // Lead with the photo here too. The template path below has always
@@ -345,6 +371,8 @@ export async function sendPropertyToContact(opts: {
         brandImage: await brandImageOnce,
       });
     if (inlineImage) {
+      const refused = await refusal();
+      if (refused) return refused;
       const img = await sendWhatsAppMessageAndPersist({
         accountId,
         userId,
@@ -356,11 +384,14 @@ export async function sendPropertyToContact(opts: {
         mediaCaption: property.title,
         senderType: 'agent',
       });
+      photoSent = img.success || Boolean(img.reachedMeta);
       if (!img.success) {
         console.error('[share-property-send] photo send failed:', img.error);
       }
     }
     const trackedShowcaseUrl = await trackedShowcaseUrlOnce;
+    const refused = await refusal(photoSent);
+    if (refused) return refused;
     const res = await sendWhatsAppMessageAndPersist({
       accountId,
       userId,
@@ -490,6 +521,8 @@ export async function sendPropertyToContact(opts: {
       );
     }
   });
+  const refused = await refusal(photoSent);
+  if (refused) return refused;
   const res = await sendWhatsAppMessageAndPersist({
     accountId,
     userId,

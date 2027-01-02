@@ -16,6 +16,7 @@ import {
   isLocationGuarded,
   localityLabel,
 } from '@/lib/inventory/location-guard';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 
 // POST /api/public/catalog-ask
 // Catalog-wide sibling of /api/public/ask, for the showcase lead bot:
@@ -157,6 +158,9 @@ export async function POST(request: NextRequest) {
     if (!accountLimit.success) return rateLimitResponse(accountLimit);
 
     const db = supabaseAdmin();
+
+    const archived = await archivedWorkspaceResponse(db, accountId);
+    if (archived) return archived;
 
     const { data: listings } = await db
       .from('properties')

@@ -25,6 +25,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import type { AgencyService } from '@/types';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
 export function AgencyServicesManager() {
   const supabase = createClient();
@@ -168,7 +169,7 @@ export function AgencyServicesManager() {
       await fetchServices(accountId);
     } catch (err) {
       console.error('Save error:', err);
-      toast.error('Failed to save service');
+      toast.error(contentPolicyMessage(err) ?? 'Failed to save service');
     } finally {
       setSaving(false);
     }

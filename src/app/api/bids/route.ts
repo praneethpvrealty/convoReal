@@ -18,6 +18,8 @@ import {
 import { denAdmin } from '@/lib/den/auth';
 import { appendBidEvent, bidExpiryIso, notifyOwnerOfBid } from '@/lib/den/bids';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
+import { isAccountBlocked } from '@/lib/moderation/blocks';
 
 export async function GET(req: NextRequest) {
   try {
@@ -91,6 +93,19 @@ export async function POST(req: NextRequest) {
         409
       );
     }
+    if (
+      property.owner_contact_id &&
+      (await isAccountBlocked(db, {
+        accountId: property.account_id,
+        blockedAccountId: ctx.accountId,
+        ownerContactId: property.owner_contact_id,
+      }))
+    ) {
+      throw new UserFacingError(
+        'The owner is not accepting offers from your agency.',
+        403
+      );
+    }
     if (property.min_bid && amount < Number(property.min_bid)) {
       throw new UserFacingError(
         `The owner only considers offers of ₹${Number(property.min_bid).toLocaleString('en-IN')} or more.`
@@ -145,8 +160,11 @@ export async function POST(req: NextRequest) {
     if (insertErr || !bid) {
       console.error('[bids POST] insert failed:', insertErr);
       return NextResponse.json(
-        { error: 'Could not place your offer' },
-        { status: 500 }
+        {
+          error:
+            contentPolicyMessage(insertErr) ?? 'Could not place your offer',
+        },
+        { status: contentPolicyMessage(insertErr) ? 422 : 500 }
       );
     }
 

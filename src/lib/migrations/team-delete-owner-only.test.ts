@@ -54,6 +54,8 @@ INSERT INTO profiles VALUES ${list(
   (name, [account, role, readOnly]) =>
     `${key(name)}, ${quote(name)}, ${key(account)}, '${role}', ${readOnly}`
 )};
+CREATE TABLE accounts (id uuid PRIMARY KEY, status text NOT NULL DEFAULT 'active');
+INSERT INTO accounts (id) SELECT DISTINCT account_id FROM profiles WHERE account_id IS NOT NULL;
 INSERT INTO teams VALUES ${list(
   TEAMS,
   (name, [account, leader]) =>

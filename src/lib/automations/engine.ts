@@ -1,3 +1,4 @@
+import { isWorkspaceArchived } from '@/lib/showcase/archived-workspace';
 import type {
   Automation,
   AutomationLogStepResult,
@@ -69,6 +70,7 @@ export async function runAutomationsForTrigger(
 ): Promise<void> {
   try {
     const db = supabaseAdmin();
+    if (await isWorkspaceArchived(db, input.accountId)) return;
 
     // Tenant isolation. `contactId` can be caller-supplied (the manual
     // POST /api/automations/engine entrypoint reads it straight from the
@@ -162,6 +164,10 @@ export async function resumePendingExecution(pending: {
   }
 
   try {
+    if (await isWorkspaceArchived(db, automation.account_id)) {
+      await markPending(pending.id, 'failed', pending.claim_token);
+      return;
+    }
     await executeStepsFrom({
       automation: automation as Automation,
       contactId: pending.contact_id,

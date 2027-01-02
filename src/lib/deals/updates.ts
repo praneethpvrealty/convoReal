@@ -293,8 +293,12 @@ export function parseUpdateInput(
   };
 }
 
+/** How an update names the deal while its listing is hidden. */
+export const HIDDEN_DEAL_SUBJECT = 'your property';
+
 export interface SnapshotSources {
   property_label: string | null;
+  listing_hidden?: boolean;
   stage: string | null;
   milestones: readonly {
     id: string;

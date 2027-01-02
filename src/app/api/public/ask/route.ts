@@ -16,6 +16,7 @@ import {
   isLocationGuarded,
   localityLabel,
 } from '@/lib/inventory/location-guard';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 
 // POST /api/public/ask
 // Public "Ask about this property" endpoint for the buyer showcase.
@@ -138,6 +139,9 @@ export async function POST(request: NextRequest) {
     if (!accountLimit.success) return rateLimitResponse(accountLimit);
 
     const db = supabaseAdmin();
+
+    const archived = await archivedWorkspaceResponse(db, accountId);
+    if (archived) return archived;
 
     // 2. Load the property — scoped to the account, published & available
     //    only. A forged property_id from another tenant finds nothing.

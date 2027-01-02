@@ -1,4 +1,11 @@
 import { NextResponse } from 'next/server';
+import {
+  checkListingBeforeSend,
+  HIDDEN_LISTING_SEND_MESSAGE,
+  isListingHidden,
+  LISTING_HIDDEN_CODE,
+  LISTING_SEND_REFUSALS,
+} from '@/lib/moderation/listing-hold';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import {
   truncateParametersToBudget,
@@ -59,7 +66,8 @@ async function sendAvailabilityNote(
   accountId: string,
   userId: string,
   contactId: string,
-  note: string
+  note: string,
+  send: typeof sendWhatsAppMessageAndPersist
 ): Promise<NonNullable<BroadcastResult['note']>> {
   const conversation = await findConversation<{ id: string }>(db, {
     accountId,
@@ -78,7 +86,7 @@ async function sendAvailabilityNote(
     .maybeSingle();
   if (error) return 'failed';
   if (!recentReply) return 'window_closed';
-  const res = await sendWhatsAppMessageAndPersist({
+  const res = await send({
     accountId,
     userId,
     contactId,
@@ -179,8 +187,10 @@ export async function POST(request: Request) {
       product_retailer_id,
       content_text,
       property_id,
+      about_property_id,
       availability_note,
     } = body;
+    const listingId: string | null = property_id || about_property_id || null;
 
     // Normalize to a list of {phone, params, messageParams} regardless of shape.
     let recipients: NewRecipient[];
@@ -254,7 +264,9 @@ export async function POST(request: Request) {
     if (property_id) {
       const { data: prop, error: propErr } = await supabase
         .from('properties')
-        .select('id, title, property_code, status, listing_type')
+        .select(
+          'id, title, property_code, status, listing_type, moderation_hold_at'
+        )
         .eq('id', property_id)
         .eq('account_id', accountId)
         .maybeSingle();
@@ -264,12 +276,35 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+      if (isListingHidden(prop)) {
+        return NextResponse.json(
+          { error: HIDDEN_LISTING_SEND_MESSAGE, code: LISTING_HIDDEN_CODE },
+          { status: 409 }
+        );
+      }
       propertyRow = prop;
     } else if (broadcast_type === 'greeting') {
       if (!property_id) {
         return NextResponse.json(
           { error: 'property_id is required for greeting broadcasts' },
           { status: 400 }
+        );
+      }
+    }
+
+    if (listingId && !propertyRow) {
+      const check = await checkListingBeforeSend(
+        supabase,
+        accountId,
+        listingId
+      );
+      if (check !== 'ok') {
+        return NextResponse.json(
+          {
+            error: LISTING_SEND_REFUSALS[check],
+            ...(check === 'hidden' ? { code: LISTING_HIDDEN_CODE } : {}),
+          },
+          { status: { hidden: 409, gone: 400, unread: 503 }[check] }
         );
       }
     }
@@ -360,6 +395,23 @@ export async function POST(request: Request) {
     let sentCount = 0;
     let failedCount = 0;
     let catalogPending: string | null = null;
+    let listingStopped = null as string | null;
+
+    const send: typeof sendWhatsAppMessageAndPersist = async (args) => {
+      if (listingId) {
+        const check = await checkListingBeforeSend(
+          supabase,
+          accountId,
+          listingId
+        );
+        if (check !== 'ok') {
+          const error = LISTING_SEND_REFUSALS[check];
+          if (check !== 'unread') listingStopped = error;
+          return { success: false, error };
+        }
+      }
+      return sendWhatsAppMessageAndPersist(args);
+    };
 
     for (const recipient of recipients) {
       // Every later recipient would be refused the same way, so the
@@ -369,6 +421,15 @@ export async function POST(request: Request) {
           phone: recipient.phone,
           status: 'catalog_pending',
           error: catalogPending,
+        });
+        failedCount++;
+        continue;
+      }
+      if (listingStopped) {
+        results.push({
+          phone: recipient.phone,
+          status: 'failed',
+          error: listingStopped,
         });
         failedCount++;
         continue;
@@ -462,7 +523,7 @@ export async function POST(request: Request) {
           ? resolveTemplateBodyText(templateRow.body_text, bodyParams)
           : `[Template: ${template_name}]`;
 
-        result = await sendWhatsAppMessageAndPersist({
+        result = await send({
           accountId,
           userId,
           toPhone: recipient.phone,
@@ -497,7 +558,7 @@ export async function POST(request: Request) {
             templateParams
           );
 
-          result = await sendWhatsAppMessageAndPersist({
+          result = await send({
             accountId,
             userId,
             toPhone: recipient.phone,
@@ -512,7 +573,7 @@ export async function POST(request: Request) {
           });
         } else {
           const greetingText = `Welcome to ConvoReal! ${agentName} would like to share ${propertyRow.title} with you.`;
-          result = await sendWhatsAppMessageAndPersist({
+          result = await send({
             accountId,
             userId,
             toPhone: recipient.phone,
@@ -548,7 +609,7 @@ export async function POST(request: Request) {
             trackedUrl
           );
         }
-        result = await sendWhatsAppMessageAndPersist({
+        result = await send({
           accountId,
           userId,
           toPhone: recipient.phone,
@@ -571,7 +632,8 @@ export async function POST(request: Request) {
                 accountId,
                 userId,
                 recipientContact.id,
-                availabilityNote
+                availabilityNote,
+                send
               )
             : undefined;
         results.push({

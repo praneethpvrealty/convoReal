@@ -10,6 +10,7 @@ import {
   catalogSyncPendingFields,
 } from '@/lib/whatsapp/catalog-sync-helper';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
 // POST /api/properties/[id]/approve
 //
@@ -107,8 +108,11 @@ export async function POST(
         updateError
       );
       return NextResponse.json(
-        { error: 'Failed to approve property' },
-        { status: 500 }
+        {
+          error:
+            contentPolicyMessage(updateError) ?? 'Failed to approve property',
+        },
+        { status: contentPolicyMessage(updateError) ? 422 : 500 }
       );
     }
 

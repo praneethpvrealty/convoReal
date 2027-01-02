@@ -61,6 +61,7 @@ import { AlertsConsentControl } from '@/components/contacts/alerts-consent-contr
 import { DoNotContactControl } from '@/components/contacts/do-not-contact-control';
 import { resolveRequirementSource } from '@/lib/requirements/profiles';
 import { formatCurrency } from '@/lib/format/currency';
+import { BlockContactControl } from '@/components/contacts/block-contact-control';
 
 interface ContactFormProps {
   open: boolean;
@@ -998,6 +999,10 @@ export function ContactForm({
                 enabled={contact.do_not_contact}
                 reason={contact.do_not_contact_reason}
               />
+            )}
+
+            {contact?.id && (
+              <BlockContactControl key={contact.id} contactId={contact.id} />
             )}
 
             {contact?.id && (

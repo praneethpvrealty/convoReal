@@ -265,6 +265,7 @@ async function listingStillHasStatus(
     .eq('id', propertyId)
     .eq('account_id', accountId)
     .eq('status', status)
+    .is('moderation_hold_at', null)
     .maybeSingle();
   return !error && !!data;
 }
@@ -449,6 +450,7 @@ export async function notifyBuyersOfPropertyStatus(
     .eq('id', propertyId)
     .eq('account_id', accountId)
     .eq('status', status)
+    .is('moderation_hold_at', null)
     .maybeSingle();
 
   if (!property) return { ...none, retryable: propertyError ? 1 : 0 };
@@ -607,7 +609,7 @@ export async function notifyBuyersOfPropertyStatus(
         (await dealsStillHoldListing(db, accountId, propertyId)))
     ) {
       console.warn(
-        `[property-status-notification] ${propertyId} is no longer ${status}; remaining updates not sent`
+        `[property-status-notification] ${propertyId} is no longer ${status}, or is hidden; remaining updates not sent`
       );
       break;
     }

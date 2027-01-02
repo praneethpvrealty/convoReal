@@ -30,6 +30,11 @@ import {
   rankPropertiesForContact,
   generateMatchEventForContact,
 } from '@/lib/radar/engine';
+import {
+  isListingHidden,
+  sendableListingIds,
+  sendableMatches,
+} from '@/lib/moderation/listing-hold';
 import { logListingsSent } from '@/lib/whatsapp/share-property-send';
 import {
   MAX_MATCHES_SENT,
@@ -201,13 +206,14 @@ export async function sendPreferenceTapReply(args: {
       return { matchCount: 0, replySent: false, formOffered: false };
 
     let row = contact as Contact;
-    const property = await resolveTappedListing({
+    const tapped = await resolveTappedListing({
       db,
       accountId,
       contact: row,
       conversationId,
       contextMessageId: args.contextMessageId ?? null,
     });
+    const property = isListingHidden(tapped) ? null : tapped;
     if (property) {
       const seed = await seedRequirementFromListing({
         db,
@@ -235,7 +241,7 @@ export async function sendPreferenceTapReply(args: {
       contactId,
       { strictArea: true, excludeAlreadySent: true }
     );
-    const matches =
+    const ranked =
       strictMatches.length > 0
         ? strictMatches
         : await rankPropertiesForContact(db, accountId, contactId, {
@@ -250,19 +256,23 @@ export async function sendPreferenceTapReply(args: {
     const missing = nextQualifierForContact(row, {
       defaultBuying: defaultedBuying,
     });
-    const held =
-      matches.length === 0
-        ? await heldListingIds(db, accountId, contactId, property)
-        : [];
-    const [baseUrl, showcaseUrl, nearMiss] = await Promise.all([
+    const [baseUrl, showcaseUrl] = await Promise.all([
       accountShowcaseOrigin(db, accountId),
       accountShowcaseBrowseUrl(db, accountId, contactId),
+    ]);
+    const matches = await sendableMatches(db, accountId, ranked);
+    const nearMiss =
       matches.length === 0
-        ? areaNearMissLine({
+        ? await areaNearMissLine({
             db,
             accountId,
             contactId,
-            excludePropertyIds: held,
+            excludePropertyIds: await heldListingIds(
+              db,
+              accountId,
+              contactId,
+              property
+            ),
             brief: {
               areas: [
                 ...(row.areas_of_interest ?? []),
@@ -278,8 +288,8 @@ export async function sendPreferenceTapReply(args: {
               budgetMax: row.pref_budget_max ?? row.max_budget ?? null,
             },
           })
-        : Promise.resolve(null),
-    ]);
+        : null;
+    const nameable = await stillSendable(db, accountId, property);
     const contactName = row.name ?? null;
 
     const areas = [...(row.areas_of_interest ?? []), ...(row.pref_areas ?? [])];
@@ -290,10 +300,10 @@ export async function sendPreferenceTapReply(args: {
           ? namedLocality(areas)
           : null;
 
-    const enquired = property ? describeEnquiredProperty(property) : null;
+    const enquired = nameable ? describeEnquiredProperty(nameable) : null;
     const anchored =
-      property && !isListingLive(property)
-        ? { title: enquired as string, noun: listingNoun(property.type) }
+      nameable && !isListingLive(nameable)
+        ? { title: enquired as string, noun: listingNoun(nameable.type) }
         : null;
     const buyingNote = defaultedBuying
       ? "I'll assume you're buying; reply “renting” if needed. "
@@ -301,7 +311,7 @@ export async function sendPreferenceTapReply(args: {
 
     const text = buildPreferenceTapReply({
       contactName,
-      enquiry: enquired ?? notes[0] ?? null,
+      enquiry: tapped ? enquired : (notes[0] ?? null),
       listings: buildListingLines(contactName, matches, baseUrl, contactId),
       reEngaged: isReEngagedLead(row.created_at),
       nearMiss,
@@ -310,7 +320,7 @@ export async function sendPreferenceTapReply(args: {
         ? { locality: outsideLocality, widened: strictMatches.length === 0 }
         : null,
       anchored,
-      enquiryLive: !!property && isListingLive(property),
+      enquiryLive: !!nameable && isListingLive(nameable),
       question:
         matches.length === 0
           ? buyingNote.trim()
@@ -364,18 +374,19 @@ export async function sendPreferenceTapReply(args: {
     } else if (result.success) {
       // The menu carries the form row and the only question, so the
       // turn stays at two bubbles.
+      const listing = await stillSendable(db, accountId, nameable);
       formOffered = await sendPreferenceNextStepsPrompt({
         db,
         accountId,
         userId,
         contactId,
         conversationId,
-        listing: property
+        listing: listing
           ? {
-              id: property.id,
-              title: property.title,
-              type: property.type,
-              city: property.city,
+              id: listing.id,
+              title: listing.title,
+              type: listing.type,
+              city: listing.city,
             }
           : null,
         includeFormRow: true,
@@ -391,6 +402,16 @@ export async function sendPreferenceTapReply(args: {
     console.error('[preference-tap] failed:', err);
     return { matchCount: 0, replySent: false, formOffered: false };
   }
+}
+
+async function stillSendable(
+  db: SupabaseClient,
+  accountId: string,
+  property: Property | null
+): Promise<Property | null> {
+  if (!property) return null;
+  const sendable = await sendableListingIds(db, accountId, [property.id]);
+  return sendable.has(property.id) ? property : null;
 }
 
 async function heldListingIds(

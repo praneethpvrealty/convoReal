@@ -91,6 +91,8 @@ INSERT INTO profiles VALUES ${list(
   (name, [account, role, team]) =>
     `${key(name)}, ${quote(name)}, ${key(account)}, '${role}', ${key(team)}, ${name === 'viewer'}`
 )};
+CREATE TABLE accounts (id uuid PRIMARY KEY, status text NOT NULL DEFAULT 'active');
+INSERT INTO accounts (id) SELECT DISTINCT account_id FROM profiles WHERE account_id IS NOT NULL;
 INSERT INTO contacts VALUES ${list(
   CONTACTS,
   (name, [account, agent, team]) =>

@@ -11,6 +11,7 @@ import { isoDateOrNull } from '@/lib/inventory/iso-date';
 import { rentalYieldPercent } from '@/lib/inventory/rental-yield';
 import { khataColumns } from '@/lib/inventory/e-khata-fields';
 import { toRoomCount } from '@/lib/inventory/room-count';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
 export async function createProperty(
   ctx: AccountContext,
@@ -429,6 +430,8 @@ export async function createProperty(
     .single();
 
   if (insertError || !rawData) {
+    const refused = contentPolicyMessage(insertError);
+    if (refused) return NextResponse.json({ error: refused }, { status: 422 });
     console.error('[POST /api/properties] Insert error:', insertError);
     return NextResponse.json(
       { error: 'Failed to create property' },

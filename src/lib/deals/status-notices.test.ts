@@ -535,6 +535,33 @@ describe('[DSN-003] who is never messaged, and when a row waits', () => {
     ]);
   });
 
+  it('[SAF-005] skips every notice about a listing ConvoReal has hidden', async () => {
+    const { db, calls } = fakeDb({
+      deal_status_notifications: [
+        { data: [buyerRow], error: null },
+        { data: { id: 'n-1' }, error: null },
+      ],
+      contacts: [
+        { data: { id: 'c-1', name: 'Adithi Rao', phone: '+919999999999' } },
+      ],
+      properties: [
+        {
+          data: { ...listing, moderation_hold_at: '2026-10-14T07:00:00.000Z' },
+        },
+      ],
+      journey_items: [{ data: { contact_id: 'c-1', status: 'dropped' } }],
+    });
+
+    const summary = await drainDealStatusNotices(db, 'acc-1', { now: NOW });
+
+    expect(sendDenNotificationResult).not.toHaveBeenCalled();
+    expect(summary).toMatchObject({ queued: 1, sent: 0, skipped: 1 });
+    expect(updatesTo(calls, 'deal_status_notifications').at(-1)).toMatchObject({
+      status: 'skipped',
+      last_error: 'The listing is hidden',
+    });
+  });
+
   it('skips a recipient who closed their enquiry on the listing', async () => {
     const { db, calls } = fakeDb({
       deal_status_notifications: [

@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 
 import { AppLockGate } from '@/components/app-lock-gate';
+import { ArchivedWorkspace } from '@/components/archived-workspace';
 import { CopilotTourProvider } from '@/components/copilot-tour';
 import { CopilotWidget } from '@/components/copilot-widget';
 import { isPhoneVerified, useAuthStore } from '@/lib/auth-store';
@@ -12,6 +13,9 @@ import { useTheme } from '@/lib/theme';
 
 export default function AppLayout() {
   const session = useAuthStore((s) => s.session);
+  const archived = useAuthStore(
+    (s) => s.profile?.account_status === 'archived'
+  );
   const surface = useSurface((s) => s.surface);
   const pathname = usePathname();
   const { colors, fonts: f } = useTheme();
@@ -37,6 +41,8 @@ export default function AppLayout() {
   if (!isPhoneVerified(session) && pathname !== '/verify-phone') {
     return <Redirect href="/(app)/verify-phone" />;
   }
+
+  if (archived) return <ArchivedWorkspace />;
 
   return (
     <CopilotTourProvider>

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isListingHidden } from '@/lib/moderation/listing-hold';
 import { lookupConversation } from '@/lib/conversations/resolve';
 import { withContactConversationLease } from '@/lib/conversations/outbound-lease';
 import { buyerAlertHold, runClock } from '@/lib/notifications/quiet-hours';
@@ -362,12 +363,16 @@ async function sendViewNudge(
 
   const { data: property, error: propertyError } = await db
     .from('properties')
-    .select('id, title, status, owner_contact_id')
+    .select('id, title, status, owner_contact_id, moderation_hold_at')
     .eq('id', candidate.property_id)
     .eq('account_id', accountId)
     .maybeSingle();
   if (propertyError) return { status: 'retry' };
-  if (!property || property.status !== 'Available') {
+  if (
+    !property ||
+    property.status !== 'Available' ||
+    isListingHidden(property)
+  ) {
     return { status: 'skipped', reason: 'property_unavailable' };
   }
   const excluded = showcaseOutreachExclusion(contactId, contact, property);

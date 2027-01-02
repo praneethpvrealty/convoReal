@@ -6,6 +6,7 @@ import {
   uploadPropertyImage,
 } from '@/lib/storage/upload';
 import { storagePublicUrl } from '@/lib/storage/url';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 
 // POST /api/public/list-property/upload  (multipart/form-data)
 // Public photo/brochure upload for the seller listing funnel. Accepts
@@ -81,6 +82,12 @@ export async function POST(request: NextRequest) {
       ACCOUNT_LIMIT
     );
     if (!a.success) return rateLimitResponse(a);
+
+    const archived = await archivedWorkspaceResponse(
+      supabaseAdmin(),
+      accountId
+    );
+    if (archived) return archived;
 
     // Reject unknown/non-onboarded accounts — without this, the UUID
     // shape check alone lets anyone write capped-but-unbounded-count

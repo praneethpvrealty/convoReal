@@ -108,20 +108,28 @@ export async function getBuyerContext(): Promise<BuyerContext> {
     throw new BuyerPhoneUnverifiedError();
   }
 
-  const { data: linkRows } = await db
+  const { data: linkRows, error: linksError } = await db
     .from('buyer_contact_links')
-    .select('id, account_id, contact_id, account:accounts(id, name)')
+    .select('id, account_id, contact_id, account:accounts(id, name, status)')
     .eq('buyer_user_id', buyerUser.id)
     .eq('status', 'active');
+  if (linksError) {
+    throw new Error(`Portfolio links lookup failed: ${linksError.message}`);
+  }
 
-  const links: BuyerContactLink[] = (linkRows || []).map((row) => {
-    const account = Array.isArray(row.account) ? row.account[0] : row.account;
-    return {
-      linkId: row.id as string,
-      accountId: row.account_id as string,
-      contactId: row.contact_id as string,
-      agencyName: (account as { name?: string } | null)?.name ?? null,
-    };
+  const links: BuyerContactLink[] = (linkRows || []).flatMap((row) => {
+    const account = (
+      Array.isArray(row.account) ? row.account[0] : row.account
+    ) as { name?: string; status?: string } | null;
+    if (account?.status === 'archived') return [];
+    return [
+      {
+        linkId: row.id as string,
+        accountId: row.account_id as string,
+        contactId: row.contact_id as string,
+        agencyName: account?.name ?? null,
+      },
+    ];
   });
 
   return {

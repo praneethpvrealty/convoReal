@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 
 // Property Ratings — a one-tap 1–10 "how well does this fit?" signal from
 // public showcase visitors (see migration 159). Replaces the binary
@@ -80,6 +81,9 @@ export async function POST(request: Request) {
     if (!accountLimit.success) return rateLimitResponse(accountLimit);
 
     const db = supabaseAdmin();
+
+    const archived = await archivedWorkspaceResponse(db, accountId);
+    if (archived) return archived;
 
     // The property must exist and belong to this account — a forged
     // property_id from another tenant must never be rated here.

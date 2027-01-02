@@ -180,6 +180,11 @@ export function memorySupabase(
         filters.push((row) => values.includes(row[column]));
         return builder;
       },
+      like(column: string, pattern: string) {
+        const suffix = pattern.replace(/^%/, '');
+        filters.push((row) => String(row[column] ?? '').endsWith(suffix));
+        return builder;
+      },
       gte(column: string, value: unknown) {
         filters.push((row) => String(row[column]) >= String(value));
         return builder;
@@ -274,4 +279,26 @@ export function memorySupabase(
     return { data: await handler(args), error: null };
   };
   return { from, rpc };
+}
+
+/** The same client, with every read and write of one table refused. */
+export function withFailingTable<
+  T extends { from: (table: string) => unknown },
+>(client: T, failing: string): T {
+  const refused = { data: null, count: null, error: { message: 'db down' } };
+  const query: object = new Proxy(
+    {},
+    {
+      get: (_target, name) =>
+        name === 'then'
+          ? (resolve: (value: unknown) => unknown) => resolve(refused)
+          : name === 'maybeSingle' || name === 'single'
+            ? async () => refused
+            : () => query,
+    }
+  );
+  return {
+    ...client,
+    from: (table: string) => (table === failing ? query : client.from(table)),
+  };
 }

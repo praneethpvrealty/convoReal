@@ -37,6 +37,10 @@ import {
 import { RADAR_SEND_REFUSAL_MESSAGES } from '@/lib/radar/send-refusal';
 import { isListingLive } from '@/lib/inventory/listing-status';
 import { floorLabel } from '@/lib/inventory/floor-label';
+import {
+  checkListingBeforeSend,
+  LISTING_SEND_REFUSALS,
+} from '@/lib/moderation/listing-hold';
 import { sendListingFeedbackPrompt } from '@/lib/whatsapp/listing-feedback';
 import { logPropertyShare } from '@/lib/whatsapp/share-property-send';
 import type { MatchEvent, MessageTemplate, Property } from '@/types';
@@ -239,6 +243,7 @@ export async function POST(request: NextRequest) {
       : targetIds.filter((id) => !alreadyDelivered.has(id));
     let claimHeld = true;
     let sentNow = 0;
+    let reachedAnyone = false;
     const persistDelivered = async () => {
       claimHeld = await recordRadarSendProgress(
         db,
@@ -260,6 +265,9 @@ export async function POST(request: NextRequest) {
       id: string,
       outcome: { status: string; reachedMeta?: boolean }
     ) => {
+      if (outcome.status === 'sent' || outcome.reachedMeta) {
+        reachedAnyone = true;
+      }
       if (outcome.status === 'sent') {
         sentNow += 1;
         return;
@@ -318,6 +326,19 @@ export async function POST(request: NextRequest) {
         pickPropertyShareTemplate(candidates, { hasImage: true }) ??
         pickPropertyShareTemplate(candidates, { hasImage: false });
 
+      const stoppedListings = new Map<string, string>();
+      const refusalFor = async (propertyId: string): Promise<string | null> => {
+        const check = await checkListingBeforeSend(
+          db,
+          ctx.accountId,
+          propertyId
+        );
+        if (check === 'ok') return null;
+        const reason = LISTING_SEND_REFUSALS[check];
+        if (check !== 'unread') stoppedListings.set(propertyId, reason);
+        return reason;
+      };
+
       /** One alert to one contact: free-form when the window is open,
        *  template otherwise. */
       const sendAlert = async (
@@ -338,6 +359,8 @@ export async function POST(request: NextRequest) {
           );
           let imageReachedMeta = false;
           if (firstImage) {
+            const refusal = await refusalFor(property.id);
+            if (refusal) return { status: 'failed', error: refusal };
             const image = await sendWhatsAppMessageAndPersist({
               accountId: ctx.accountId,
               userId: ctx.userId,
@@ -349,6 +372,14 @@ export async function POST(request: NextRequest) {
               senderType: 'agent',
             });
             imageReachedMeta = image.success || Boolean(image.reachedMeta);
+          }
+          const refusal = await refusalFor(property.id);
+          if (refusal) {
+            return {
+              status: 'failed',
+              error: refusal,
+              reachedMeta: imageReachedMeta,
+            };
           }
           const res = await sendWhatsAppMessageAndPersist({
             accountId: ctx.accountId,
@@ -373,7 +404,7 @@ export async function POST(request: NextRequest) {
             property.id,
             contactId
           );
-          if (session.conversationId) {
+          if (session.conversationId && !(await refusalFor(property.id))) {
             await sendListingFeedbackPrompt({
               db,
               accountId: ctx.accountId,
@@ -436,6 +467,8 @@ export async function POST(request: NextRequest) {
             buttonParams[idx] = `?property_id=${property.id}&v=${contactId}`;
           }
         });
+        const refusal = await refusalFor(property.id);
+        if (refusal) return { status: 'failed', error: refusal };
         const res = await sendWhatsAppMessageAndPersist({
           accountId: ctx.accountId,
           userId: ctx.userId,
@@ -514,6 +547,11 @@ export async function POST(request: NextRequest) {
         );
 
         for (const contactId of targets) {
+          const stopped = stoppedListings.get(typedProperty.id);
+          if (stopped) {
+            results.push({ id: contactId, status: 'failed', error: stopped });
+            continue;
+          }
           if (!claimHeld || !(await reserve(contactId))) break;
           const outcome = await sendAlert(
             contactId,
@@ -574,6 +612,23 @@ export async function POST(request: NextRequest) {
           results.push({ id: property.id, ...result });
           await settle(property.id, { status: outcome.status, reachedMeta });
         }
+      }
+
+      const stoppedReasons = new Set<string | undefined>(
+        stoppedListings.values()
+      );
+      if (
+        !reachedAnyone &&
+        results.length > 0 &&
+        results.every((result) => stoppedReasons.has(result.error))
+      ) {
+        return NextResponse.json(
+          {
+            error: RADAR_SEND_REFUSAL_MESSAGES.LISTING_UNAVAILABLE,
+            code: 'LISTING_UNAVAILABLE',
+          },
+          { status: 409 }
+        );
       }
 
       const sent = results.filter((r) => r.status === 'sent').length;

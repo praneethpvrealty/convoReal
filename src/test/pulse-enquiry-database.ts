@@ -46,7 +46,7 @@ const NAMES = Object.fromEntries(
 const SCHEMA = `
 ${AUTH_SCHEMA}
 CREATE TABLE auth.users (id uuid PRIMARY KEY);
-CREATE TABLE accounts (id uuid PRIMARY KEY);
+CREATE TABLE accounts (id uuid PRIMARY KEY, status text NOT NULL DEFAULT 'active');
 CREATE TABLE profiles (
   user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   account_id uuid REFERENCES accounts(id) ON DELETE CASCADE,

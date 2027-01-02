@@ -2,6 +2,7 @@ import { phonesMatch } from '@/lib/whatsapp/phone-utils';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { parseNamedPropertyEdit } from '@/lib/ai/named-property-edit';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
 // ============================================================
 // Update Intent Handlers
@@ -500,10 +501,24 @@ export async function handleUpdateSessionInput(
     if (session.update_type === 'property') {
       updateData[field.name] =
         field.type === 'number' ? Number(value) || value : value;
-      await supabaseAdmin()
+      const { error } = await supabaseAdmin()
         .from('properties')
         .update(updateData)
         .eq('id', session.target_id);
+      const refused = contentPolicyMessage(error);
+      if (refused) {
+        await sendWhatsAppMessageAndPersist({
+          accountId,
+          userId: configOwnerUserId,
+          contactId: contactRecord.id,
+          conversationId: conversation.id,
+          toPhone: senderPhone,
+          kind: 'text',
+          text: `❌ ${refused}`,
+          senderType: 'bot',
+        });
+        return true;
+      }
     } else {
       updateData[field.name] =
         field.type === 'number' ? Number(value) || value : value;

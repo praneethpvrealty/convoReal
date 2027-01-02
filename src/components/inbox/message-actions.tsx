@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import {
   CornerUpLeft,
   Copy,
+  Flag,
   Forward,
   Pin,
   RotateCw,
@@ -44,6 +45,7 @@ interface MessageActionsProps {
    *  sent message from the customer's phone, so this label must never
    *  read as "delete for everyone". */
   onHide: () => void;
+  onReport: () => void;
   children: ReactNode;
 }
 
@@ -83,6 +85,7 @@ export function MessageActions({
   onForward,
   onTogglePin,
   onHide,
+  onReport,
   children,
 }: MessageActionsProps) {
   // Touch devices have no hover. Long-press fires `contextmenu`; we capture
@@ -242,6 +245,17 @@ export function MessageActions({
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
+          {message.sender_type === 'customer' && (
+            <button
+              type="button"
+              onClick={onReport}
+              className="flex h-5 w-5 items-center justify-center rounded-full text-slate-300 hover:bg-slate-700 hover:text-rose-300"
+              aria-label="Report message"
+              title="Report message to ConvoReal"
+            >
+              <Flag className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
     </div>

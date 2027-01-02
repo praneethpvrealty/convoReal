@@ -13,7 +13,11 @@ import { clearComposerDrafts } from './composer-drafts';
 import { isSessionEnded } from './ended-session';
 import { endPhoneSession } from './phone-sign-out';
 import type { SignOutReason } from './session-expiry';
-import { toMobileProfile } from './session-profile';
+import {
+  rowToMobileProfile,
+  toMobileProfile,
+  type MobileProfileRow,
+} from './session-profile';
 import { asyncStoragePersister, queryClient } from './query';
 import { supabase } from './supabase';
 import type { Profile } from './types';
@@ -108,7 +112,7 @@ export function useAuthListener() {
 }
 
 const PROFILE_COLUMNS =
-  'account_id, account_role, org_role, full_name, active_ui_language, is_read_only';
+  'account_id, account_role, org_role, full_name, active_ui_language, is_read_only, account:accounts(status)';
 const PROFILE_LOAD_ATTEMPTS = 3;
 const PROFILE_RETRY_DELAY_MS = 1500;
 
@@ -147,6 +151,11 @@ export async function currentUserId(): Promise<string | null> {
   return session?.user.id ?? null;
 }
 
+export async function reloadProfile(): Promise<void> {
+  const userId = await currentUserId();
+  if (userId) await loadProfile(userId);
+}
+
 async function loadProfile(userId: string): Promise<Profile | null> {
   for (let attempt = 1; attempt <= PROFILE_LOAD_ATTEMPTS; attempt++) {
     const { data, error } = await supabase
@@ -155,7 +164,7 @@ async function loadProfile(userId: string): Promise<Profile | null> {
       .eq('user_id', userId)
       .maybeSingle();
     if (data) {
-      const profile = data as Profile;
+      const profile = rowToMobileProfile(data as unknown as MobileProfileRow);
       if (useAuthStore.getState().session?.user.id === userId) {
         useAuthStore.setState({ profile });
       }
@@ -176,7 +185,9 @@ async function loadProfileViaApi(userId: string): Promise<Profile | null> {
     const result = parseSessionProfileResponse(
       await apiFetch<unknown>(SESSION_PROFILE_PATH)
     );
-    const profile = result ? toMobileProfile(result.profile) : null;
+    const profile = result
+      ? toMobileProfile(result.profile, result.account)
+      : null;
     if (profile && useAuthStore.getState().session?.user.id === userId) {
       useAuthStore.setState({ profile });
     }

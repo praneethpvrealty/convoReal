@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { carryOwnerBlocks } from '@/lib/moderation/blocks';
 import { buildContactMergePatch, carriedOptOut } from '@/lib/contacts/merge';
 import { optedBackInAfterRefusal } from '@/lib/contacts/merge-opt-in';
 import { removeContactPhotos } from '@/lib/contacts/photo-storage';
@@ -148,6 +149,13 @@ export async function POST(request: NextRequest) {
         .eq('contact_id', sourceId),
     ]);
 
+    await carryOwnerBlocks(
+      admin,
+      ctx.accountId,
+      sourceId,
+      targetId,
+      ctx.userId
+    );
     const { error: ownerMoveError } = await admin
       .from('properties')
       .update({ owner_contact_id: targetId })

@@ -15,6 +15,11 @@
  * Inbox for a human, not break the webhook.
  */
 
+import {
+  isListingHidden,
+  sendableListingIds,
+  sendableMatches,
+} from '@/lib/moderation/listing-hold';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
 import {
@@ -1857,22 +1862,27 @@ export async function processBuyerQualificationMessage(
       if (humanActive) return false;
       if (await supersededByLaterMessage(db, conversation.id, metaMessageId))
         return true;
-      const more = await rankPropertiesForContact(db, accountId, contact.id, {
+      const ranked = await rankPropertiesForContact(db, accountId, contact.id, {
         excludeAlreadySent: true,
         strictArea: true,
       });
+      const baseUrl = await accountShowcaseOrigin(db, accountId);
+      const [more, tookOver] = await Promise.all([
+        sendableMatches(db, accountId, ranked),
+        agentTookOver(),
+      ]);
+      if (tookOver) return false;
       const shown = more.slice(0, MAX_MATCHES_SENT);
       const moreReply = shown.length
         ? buildMatchesReply(
             contact.name,
             more,
-            await accountShowcaseOrigin(db, accountId),
+            baseUrl,
             contact.id,
             null,
             buildMoreListingsOpening(contact.name, shown.length)
           )
         : buildNoMoreListingsReply(contact.name);
-      if (await agentTookOver()) return false;
       await reply(
         moreReply,
         contactRecord,
@@ -2152,7 +2162,9 @@ export async function processBuyerQualificationMessage(
         .eq('id', contact.last_inquired_property_id)
         .eq('account_id', accountId)
         .maybeSingle();
-      enquiredProperty = data as Property | null;
+      enquiredProperty = isListingHidden(data)
+        ? null
+        : (data as Property | null);
     }
 
     const enquiredContext = enquiredProperty
@@ -2226,19 +2238,28 @@ export async function processBuyerQualificationMessage(
 
     const areas = missing === 'location' ? await suggestAreas(accountId) : [];
     const baseUrl = await accountShowcaseOrigin(db, accountId);
+    const [sendable, tookOver] = await Promise.all([
+      sendableListingIds(db, accountId, [
+        ...matches.map((match) => match.property.id),
+        ...(enquiredProperty ? [enquiredProperty.id] : []),
+      ]),
+      agentTookOver(),
+    ]);
+    if (tookOver) return false;
     const outcome = buildQualificationReply(
       prefs,
       contact.name,
-      matches,
+      matches.filter((match) => sendable.has(match.property.id)),
       areas,
       baseUrl,
       contact.id,
       asked,
       recentBotTexts,
-      enquiredContext
+      enquiredContext && sendable.has(enquiredContext.property.id)
+        ? enquiredContext
+        : null
     );
 
-    if (await agentTookOver()) return false;
     await reply(
       outcome.reply,
       contactRecord,
@@ -2253,12 +2274,17 @@ export async function processBuyerQualificationMessage(
       !(await isBotPaused(db, accountId, conversation.id))
     ) {
       try {
+        const stillSendable = await sendableListingIds(
+          db,
+          accountId,
+          outcome.sentPropertyIds
+        );
         const consentAsk = await claimBuyerConsentAsk(
           db,
           accountId,
           contact,
           null,
-          outcome.sentPropertyIds.length
+          stillSendable.size
         );
         if (consentAsk) {
           await reply(

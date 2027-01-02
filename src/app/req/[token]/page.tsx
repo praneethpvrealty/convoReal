@@ -11,6 +11,7 @@ import {
   trackRequirementLinkView,
 } from '@/lib/requirements/respond';
 import { BRANDING } from '@/config/branding';
+import { isWorkspaceArchived } from '@/lib/showcase/archived-workspace';
 
 export const metadata: Metadata = {
   title: `Shared requirement — ${BRANDING.name}`,
@@ -51,6 +52,10 @@ export default async function RequirementSharePage({ params }: PageProps) {
     return (
       <DeadLinkScreen message="This requirement is no longer active — the client may already have found a match. Thanks for taking a look!" />
     );
+  }
+
+  if (await isWorkspaceArchived(admin, link.account_id)) {
+    return <DeadLinkScreen message="This link is no longer available." />;
   }
 
   await trackRequirementLinkView(admin, link);

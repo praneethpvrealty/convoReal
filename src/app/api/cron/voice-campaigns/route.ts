@@ -75,6 +75,7 @@ export async function GET(request: Request) {
   // run like the config beside it, since one tick dials for at most a
   // handful of accounts.
   const brandNames = new Map<string, string>();
+  const closed = new Set<string>();
   const agentCaches = new Map<string, ReturnType<typeof assignedAgentCache>>();
 
   try {
@@ -135,17 +136,21 @@ export async function GET(request: Request) {
           campaign.account_id,
           await getVoiceConfig(supabase, campaign.account_id)
         );
-        const { data: account } = await supabase
+        const { data: account, error: accountError } = await supabase
           .from('accounts')
-          .select('name')
+          .select('name, status')
           .eq('id', campaign.account_id)
           .maybeSingle();
+        if (accountError || account?.status === 'archived') {
+          closed.add(campaign.account_id);
+        }
         brandNames.set(campaign.account_id, account?.name || 'our team');
         agentCaches.set(
           campaign.account_id,
           assignedAgentCache(supabase, campaign.account_id)
         );
       }
+      if (closed.has(campaign.account_id)) continue;
       const agentFor =
         agentCaches.get(campaign.account_id) ??
         assignedAgentCache(supabase, campaign.account_id);

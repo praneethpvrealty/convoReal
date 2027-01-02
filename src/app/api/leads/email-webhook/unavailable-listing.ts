@@ -1,4 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
+import { listingForBuyer } from '@/lib/moderation/listing-hold';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { isReengagementError } from '@/lib/whatsapp/customer-window';
 import { unavailableListingReply } from '@/lib/inventory/listing-status';
@@ -70,13 +71,14 @@ export async function sendUnavailableListingReply({
    *  closed window ends here instead of sending it a second time. */
   templateFallback?: boolean;
 }): Promise<UnavailableListingOutcome> {
-  const { data: property } = await supabase
+  const { data: found } = await supabase
     .from('properties')
     .select('*')
     .eq('account_id', accountId)
     .eq('id', propertyId)
     .maybeSingle();
-  if (!property) return 'available';
+  if (!found) return 'available';
+  const property = listingForBuyer(found as Property);
 
   if (
     !unavailableListingReply(
@@ -148,7 +150,7 @@ export async function sendUnavailableListingReply({
     );
     return 'failed';
   }
-  const listing = current as Property | null;
+  const listing = current ? listingForBuyer(current as Property) : null;
   if (
     !listing ||
     !unavailableListingReply(leadName, listing.title, listing.status)

@@ -63,6 +63,9 @@ const mockCandidates: Partial<Property>[] = [
 ];
 
 // Mock the admin client
+vi.mock('@/lib/showcase/archived-workspace', () => ({
+  archivedWorkspaceResponse: async () => null,
+}));
 vi.mock('@/lib/supabase/admin', () => {
   const mockSupabase = {
     from: vi.fn().mockImplementation(() => {

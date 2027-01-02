@@ -747,6 +747,7 @@ export function PropertyMatchesTab({
           recipients: recipientsPayload,
           template_name: selectedTemplate.name,
           template_language: selectedTemplate.language || 'en_US',
+          about_property_id: property?.id,
         }),
       });
 

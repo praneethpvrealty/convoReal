@@ -1,6 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Contact, Property } from '@/types';
+import {
+  HIDDEN_LISTING_SEND_MESSAGE,
+  isListingHidden,
+} from '@/lib/moderation/listing-hold';
 import { resolveConversation } from '@/lib/conversations/resolve';
 import { buildCheckInMessage } from '@/lib/journey/checkin-message';
 import { accountPropertyShowcaseUrl } from '@/lib/showcase/account-showcase-url';
@@ -69,6 +73,10 @@ export async function sendPropertyInterestFollowUp(args: {
       message,
       error: 'This contact has no phone number.',
     };
+  }
+
+  if (isListingHidden(target.property)) {
+    return { success: false, message, error: HIDDEN_LISTING_SEND_MESSAGE };
   }
 
   const status = target.property.status ?? 'Available';

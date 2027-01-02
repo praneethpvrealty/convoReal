@@ -19,6 +19,7 @@ import {
   pickDenEditableFields,
   loadOwnedProperty,
 } from '@/lib/den/properties';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
 export const GET = withDenAuth(async (ctx, _req, routeCtx) => {
   const { id } = await routeCtx.params;
@@ -89,6 +90,8 @@ export const PATCH = withDenAuth(async (ctx, req, routeCtx) => {
     .select(DEN_PROPERTY_SELECT)
     .single();
   if (error || !data) {
+    const refused = contentPolicyMessage(error);
+    if (refused) return NextResponse.json({ error: refused }, { status: 422 });
     console.error('[den/properties/:id PATCH] update failed:', error);
     return NextResponse.json(
       { error: 'Could not save changes' },

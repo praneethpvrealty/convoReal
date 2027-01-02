@@ -148,6 +148,10 @@ describe('sendSubjectPhotos', () => {
       const chain: Record<string, unknown> = {};
       for (const m of ['select', 'eq']) chain[m] = () => chain;
       chain.in = async () => ({ data: rows });
+      chain.maybeSingle = async () => ({
+        data: { moderation_hold_at: null },
+        error: null,
+      });
       return chain;
     },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -177,7 +181,7 @@ describe('sendSubjectPhotos', () => {
   it('[CNV-009] sends the regret instead of the photos of a listing that left the market', async () => {
     rows = [property({ status: 'Sold' })];
     const sent = await run(['p1']);
-    expect(sent).toBe(true);
+    expect(sent).toBe('regret');
     expect(replyListingUnavailableOnce).toHaveBeenCalledWith(
       expect.objectContaining({
         contactId: 'c1',
@@ -194,7 +198,7 @@ describe('sendSubjectPhotos', () => {
       property({ id: 'p2', title: 'Hoodi Plot', status: 'Available' }),
     ];
     const sent = await run(['p1', 'p2'], 'pics of 1 and 2');
-    expect(sent).toBe(true);
+    expect(sent).toBe('photos');
     expect(replyListingUnavailableOnce).toHaveBeenCalledTimes(1);
     const calls = sendWhatsAppMessageAndPersist.mock.calls.map((c) => c[0]);
     expect(calls.filter((c) => c.kind === 'media')).toHaveLength(2);
@@ -212,14 +216,14 @@ describe('sendSubjectPhotos', () => {
   it('[CNV-009] still answers when the lead already held the regret', async () => {
     replyListingUnavailableOnce.mockResolvedValue('already_told');
     rows = [property({ status: 'Off Market' })];
-    expect(await run(['p1'])).toBe(true);
+    expect(await run(['p1'])).toBe('regret');
     expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
   });
 
   it('sends the photos, captions only the first, and closes with the link', async () => {
     const sent = await run(['p1']);
 
-    expect(sent).toBe(true);
+    expect(sent).toBe('photos');
     const calls = sendWhatsAppMessageAndPersist.mock.calls.map((c) => c[0]);
     const media = calls.filter((c) => c.kind === 'media');
     expect(media).toHaveLength(2);

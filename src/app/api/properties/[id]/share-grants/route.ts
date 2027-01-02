@@ -6,6 +6,11 @@ import {
   ttlMsForKey,
   type ShareGrant,
 } from '@/lib/inventory/share-grants';
+import { LISTING_HELD_CODE } from '@/lib/moderation/content-policy';
+import {
+  isListingHidden,
+  ListingHiddenError,
+} from '@/lib/moderation/listing-hold';
 import type { Property } from '@/types';
 
 // GET /api/properties/[id]/share-grants
@@ -71,10 +76,22 @@ export async function POST(
 
     const { data: property } = await ctx.supabase
       .from('properties')
-      .select('id, type, user_id, location_privacy, documents, private_images')
+      .select(
+        'id, type, user_id, location_privacy, documents, private_images, moderation_hold_at'
+      )
       .eq('id', propertyId)
       .eq('account_id', ctx.accountId)
-      .maybeSingle();
+      .maybeSingle<
+        Pick<
+          Property,
+          | 'id'
+          | 'type'
+          | 'user_id'
+          | 'location_privacy'
+          | 'documents'
+          | 'private_images'
+        > & { moderation_hold_at?: string | null }
+      >();
 
     if (!property) {
       return NextResponse.json(
@@ -82,6 +99,7 @@ export async function POST(
         { status: 404 }
       );
     }
+    if (isListingHidden(property)) throw new ListingHiddenError();
 
     // An agent who cannot see a guarded listing's exact pin themselves
     // must not be able to hand it to a buyer — same rule the internal
@@ -165,6 +183,7 @@ export async function POST(
       .select()
       .single();
 
+    if (error?.code === LISTING_HELD_CODE) throw new ListingHiddenError();
     if (error) {
       console.error('[POST /api/properties/[id]/share-grants]', error);
       return NextResponse.json(

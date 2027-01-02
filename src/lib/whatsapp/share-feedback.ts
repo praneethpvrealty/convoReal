@@ -1,5 +1,6 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { addMinutes, subHours } from 'date-fns';
+import { isListingHidden } from '@/lib/moderation/listing-hold';
 import { mergeWinnerId } from '@/lib/contacts/merge-chain';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import {
@@ -208,6 +209,7 @@ interface SharedProperty {
   price: number | null;
   rent_per_month: number | null;
   listing_type: string | null;
+  moderation_hold_at: string | null;
 }
 
 async function claimShare(
@@ -306,7 +308,9 @@ async function sendShareFeedback(
     if (!share.property_id || properties.has(share.property_id)) continue;
     const { data, error: propertyError } = await db
       .from('properties')
-      .select('id, title, price, rent_per_month, listing_type')
+      .select(
+        'id, title, price, rent_per_month, listing_type, moderation_hold_at'
+      )
       .eq('id', share.property_id)
       .eq('account_id', accountId)
       .maybeSingle();
@@ -322,11 +326,13 @@ async function sendShareFeedback(
 
   const propertyOf = (share: PendingShare): SharedProperty | null =>
     (share.property_id && properties.get(share.property_id)) || null;
-  const overBudget = unanswered.filter((share) =>
-    listingExceedsStatedBudget(propertyOf(share), contact)
+  const notAsked = unanswered.filter(
+    (share) =>
+      isListingHidden(propertyOf(share)) ||
+      listingExceedsStatedBudget(propertyOf(share), contact)
   );
-  await skipShares(db, overBudget);
-  const shares = unanswered.filter((share) => !overBudget.includes(share));
+  await skipShares(db, notAsked);
+  const shares = unanswered.filter((share) => !notAsked.includes(share));
   if (shares.length === 0) return 'skipped';
 
   const {

@@ -34,6 +34,7 @@ import { deleteDenAccount, fetchDenMe, updateDenSettings } from '@/lib/den-api';
 import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
 import { queryClient } from '@/lib/query';
+import { openSupportEmail, SUPPORT_EMAIL } from '@/lib/support-email';
 import { useSurface } from '@/lib/surface';
 import { radius, spacing, useTheme } from '@/lib/theme';
 
@@ -200,6 +201,18 @@ export default function DenSettingsScreen() {
           style={{ color: colors.danger, fontSize: 15, fontFamily: f.bold }}
         >
           Sign out
+        </Text>
+      </Pressable>
+
+      <Pressable
+        onPress={() => void openSupportEmail().catch(() => haptic.warn())}
+        accessibilityRole="link"
+        style={{ minHeight: 44, justifyContent: 'center' }}
+      >
+        <Text
+          style={{ fontSize: 13, color: colors.primary, textAlign: 'center' }}
+        >
+          Contact support: {SUPPORT_EMAIL}
         </Text>
       </Pressable>
 

@@ -211,6 +211,10 @@ function dbWith(rows: Record<string, Record<string, unknown> | null>) {
     from: (table: string) => ({
       select: () => ({
         eq: () => ({
+          in: async (_column: string, ids: string[]) => ({
+            data: ids.map((id) => ({ id })),
+            error: null,
+          }),
           eq: () => ({
             maybeSingle: async () => ({ data: rows[table] ?? null }),
           }),
@@ -648,6 +652,10 @@ describe('[CNV-013] the tap is anchored on the listing the notice named', () => 
       from: (table: string) => ({
         select: () => ({
           eq: () => ({
+            in: async (_column: string, ids: string[]) => ({
+              data: ids.map((id) => ({ id })),
+              error: null,
+            }),
             eq: () =>
               table === 'property_shares'
                 ? Promise.resolve({

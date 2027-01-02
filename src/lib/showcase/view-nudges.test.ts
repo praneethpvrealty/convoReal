@@ -522,6 +522,24 @@ describe('[PLS-006] the showcase view check-in sweep', () => {
     expect(h.send).toHaveBeenCalledTimes(1);
   });
 
+  it('[SAF-005] never checks in about a listing ConvoReal has hidden', async () => {
+    h.conversation = {
+      last_customer_message_at: new Date(
+        Date.now() - 3 * 60 * 60 * 1000
+      ).toISOString(),
+    };
+    const tables = baseTables();
+    tables.properties[0].moderation_hold_at = '2026-12-30T05:00:00.000Z';
+    const { db, queries } = fakeDb({ candidates: [candidate], tables });
+    const totals = await processShowcaseViewNudges(db);
+    expect(h.send).not.toHaveBeenCalled();
+    expect(totals.sent).toBe(0);
+    expect(nudgeUpdate(queries)).toMatchObject({
+      status: 'skipped',
+      skip_reason: 'property_unavailable',
+    });
+  });
+
   it('sends free-form buttons naming the property while the window is open and stores the wamid', async () => {
     h.conversation = {
       last_customer_message_at: new Date(

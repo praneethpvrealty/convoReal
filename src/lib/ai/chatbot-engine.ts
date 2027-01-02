@@ -88,6 +88,7 @@ import {
   plansWithImages,
 } from '@/lib/inventory/floor-plans';
 import { checkAccountPropertyLimit, getAccountPlan } from '@/lib/billing/gates';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 import {
   PROPERTY_VIDEO_PREMIUM_MAX_BYTES,
   PROPERTY_VIDEO_STARTER_MAX_BYTES,
@@ -2902,8 +2903,10 @@ export async function processOwnerChatbotMessage(
 
       if (propErr) {
         console.error('[chatbot-engine] Failed to save property:', propErr);
-        const reply =
-          '❌ *Error saving property to database.* Please try again later.';
+        const refused = contentPolicyMessage(propErr);
+        const reply = refused
+          ? `❌ ${refused}`
+          : '❌ *Error saving property to database.* Please try again later.';
         const sendRes = await sendTextMessage({
           phoneNumberId,
           accessToken,

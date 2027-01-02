@@ -26,6 +26,7 @@ import {
   PropertyPicker,
 } from '@/components/agent-detail';
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
+import { BlockContactField } from '@/components/block-contact-field';
 import {
   ApproveCelebration,
   type ApproveCelebrationState,
@@ -2495,6 +2496,8 @@ function ContactEditor({
           enabled={contact.do_not_contact}
           reason={contact.do_not_contact_reason}
         />
+
+        <BlockContactField contactId={contact.id} />
 
         <AlertsConsentField
           contactId={contact.id}

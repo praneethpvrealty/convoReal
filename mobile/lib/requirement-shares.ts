@@ -46,6 +46,7 @@ export interface RequirementShareDetail {
   properties: RequirementShareProperty[];
   responsePropertyIds: string[];
   responseProperties: RequirementShareProperty[];
+  senderBlocked: boolean;
 }
 
 export async function fetchRequirementShares(

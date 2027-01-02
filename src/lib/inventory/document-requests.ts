@@ -1,5 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import {
+  isListingHidden,
+  ListingHiddenError,
+} from '@/lib/moderation/listing-hold';
 import { countPropertyDocuments } from '@/lib/dashboard/document-approvals';
 import { deliverableDocumentEntries } from '@/lib/inventory/documents';
 import { createNotification } from '@/lib/notifications/create';
@@ -44,6 +48,7 @@ interface DocumentProperty {
   type?: string | null;
   floor_plans?: unknown;
   user_id?: string | null;
+  moderation_hold_at?: string | null;
 }
 
 function appBaseUrl(): string {
@@ -67,7 +72,9 @@ async function loadProperty(
 ): Promise<DocumentProperty | null> {
   const { data } = await admin
     .from('properties')
-    .select('id, title, property_code, documents, type, floor_plans, user_id')
+    .select(
+      'id, title, property_code, documents, type, floor_plans, user_id, moderation_hold_at'
+    )
     .eq('id', request.property_id)
     .eq('account_id', request.account_id)
     .maybeSingle();
@@ -102,6 +109,7 @@ export async function decideDocumentRequest(args: {
 
   const property = await loadProperty(args.admin, args.request);
   if (!property) throw new Error('Property not found');
+  if (isListingHidden(property)) throw new ListingHiddenError();
 
   const shareToken = (
     crypto.randomUUID().replace(/-/g, '') +
@@ -335,6 +343,19 @@ export async function handleDocumentDecisionReply(args: {
       error.message.includes('already been processed')
     )
       return true;
+    if (error instanceof ListingHiddenError) {
+      await sendWhatsAppMessageAndPersist({
+        accountId: request.account_id,
+        userId: targetUserId,
+        ...(agent.contactId
+          ? { contactId: agent.contactId }
+          : { toPhone: agent.phone }),
+        kind: 'text',
+        senderType: 'bot',
+        text: `🛑 Not approved — ${error.message}`,
+      });
+      return true;
+    }
     throw error;
   }
   return true;

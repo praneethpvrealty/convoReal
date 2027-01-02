@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { isListingHidden } from '@/lib/moderation/listing-hold';
 import type { ExternalDealSource } from './external-view';
 import {
   hashClientIp,
@@ -94,7 +95,7 @@ export async function trackShareView(
 
 const DEAL_SELECT =
   'id, title, status, deal_group_id, account_id, ' +
-  'property:properties(title, unit_no), ' +
+  'property:properties(title, unit_no, moderation_hold_at), ' +
   'stakeholders:deal_stakeholders(id, side, contact_id, phone, email), ' +
   'milestones:deal_milestones(id, title, status, position, target_date, completed_at, visibility), ' +
   'events:deal_events(id, event_type, title, created_at, visibility), ' +
@@ -110,20 +111,29 @@ function toSource(row: Record<string, unknown>): ExternalDealSource {
   const property = one(
     row.property as { title: string | null; unit_no: string | null } | null
   );
+  const hidden = isListingHidden(property);
+  const updates = (row.updates as ExternalDealSource['updates']) ?? [];
   return {
     id: String(row.id),
-    title: String(row.title),
+    title: hidden ? 'Your property' : String(row.title),
     status: String(row.status),
-    property_label: property?.unit_no
-      ? `Property No. ${property.unit_no}`
-      : (property?.title ?? null),
+    property_label: hidden
+      ? null
+      : property?.unit_no
+        ? `Property No. ${property.unit_no}`
+        : (property?.title ?? null),
     deal_group_id: (row.deal_group_id as string | null) ?? null,
     stakeholders:
       (row.stakeholders as ExternalDealSource['stakeholders']) ?? [],
     milestones: (row.milestones as ExternalDealSource['milestones']) ?? [],
     events: (row.events as ExternalDealSource['events']) ?? [],
     documents: (row.documents as ExternalDealSource['documents']) ?? [],
-    updates: (row.updates as ExternalDealSource['updates']) ?? [],
+    updates: hidden
+      ? updates.map((update) => ({
+          ...update,
+          snapshot: { ...update.snapshot, property_label: null },
+        }))
+      : updates,
   };
 }
 

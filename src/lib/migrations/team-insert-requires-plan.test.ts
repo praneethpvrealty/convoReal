@@ -70,7 +70,9 @@ const schema = () => `${AUTH_SCHEMA}
 CREATE ROLE service_role BYPASSRLS;
 CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS
   $$ SELECT jsonb_build_object('role', current_setting('role')) $$;
-CREATE TABLE accounts (id uuid PRIMARY KEY, name text);
+CREATE TABLE accounts (
+  id uuid PRIMARY KEY, name text, status text NOT NULL DEFAULT 'active'
+);
 CREATE TABLE profiles (
   user_id uuid PRIMARY KEY, name text, account_id uuid, org_role org_role_enum,
   is_read_only boolean NOT NULL

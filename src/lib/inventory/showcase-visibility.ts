@@ -63,9 +63,10 @@ export {
 } from '@/lib/inventory/showcase-audience';
 
 export function opensByDirectLink(
-  p: { is_published?: boolean | null },
+  p: { is_published?: boolean | null; moderation_hold_at?: string | null },
   hasGrant: boolean
 ): boolean {
+  if (p.moderation_hold_at) return false;
   return p.is_published === true || hasGrant;
 }
 

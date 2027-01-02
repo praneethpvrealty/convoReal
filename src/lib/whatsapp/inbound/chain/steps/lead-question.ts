@@ -37,6 +37,7 @@ import {
   sendRequirementConfirmAfterRegret,
 } from '@/lib/whatsapp/unavailable-brief-followup';
 import { listingTitleForMessage } from '@/lib/inventory/listing-title';
+import { checkListingBeforeSend } from '@/lib/moderation/listing-hold';
 import { createNotification } from '@/lib/notifications/create';
 import { fileChatLocationRequest } from '@/lib/inventory/location-requests';
 import { relayLeadMessageToBridgedAgent } from '@/lib/whatsapp/reply-bridge';
@@ -241,8 +242,12 @@ export async function leadQuestion(
         requestText: leadText,
       });
       if (sentPhotos) return 'handled';
+      const subject = subjects[0];
+      const mayName =
+        subject &&
+        (await checkListingBeforeSend(admin, accountId, subject.id)) === 'ok';
       answer = {
-        text: photoHandoverText(subjects[0]?.title),
+        text: photoHandoverText(mayName ? subject.title : null),
         source: 'handover',
       };
       answers = [answer];

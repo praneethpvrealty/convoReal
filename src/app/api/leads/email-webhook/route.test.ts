@@ -6,6 +6,7 @@ type MockRecord = Record<string, unknown>;
 
 const contactUpdates: MockRecord[] = [];
 const mockDb = {
+  accountStatus: 'active',
   contacts: [] as MockRecord[],
   contact_property_inquiries: [] as MockRecord[],
   contact_tags: [] as MockRecord[],
@@ -55,6 +56,8 @@ vi.mock('@/lib/journey/lead-interest', () => ({
 
 vi.mock('@/lib/supabase/admin', () => {
   const selectImpl = (table: string) => {
+    if (table === 'accounts')
+      return { data: { status: mockDb.accountStatus }, error: null };
     if (table === 'whatsapp_config')
       return { data: { account_id: 'acc-789' }, error: null };
     if (table === 'email_sync_configs')
@@ -1915,5 +1918,25 @@ describe('[INB-029] an existing contact re-seeded from an enquiry', () => {
     );
     expect(sql).toMatch(/FROM PUBLIC, anon, authenticated;/);
     expect(sql).toMatch(/TO service_role;/);
+  });
+});
+
+describe('[SAF-006] a lead emailed to an archived workspace', () => {
+  it('is refused before anything is saved', async () => {
+    mockDb.accountStatus = 'archived';
+    mockDb.contacts = [];
+    const response = await POST(
+      new Request(
+        'http://localhost/api/leads/email-webhook?account_id=acc-789&token=test-token',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subject: 'Lead', text: 'Mobile: 9800000000' }),
+        }
+      )
+    );
+    mockDb.accountStatus = 'active';
+    expect(response.status).toBe(404);
+    expect(mockDb.contacts).toEqual([]);
   });
 });

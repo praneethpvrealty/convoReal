@@ -1,5 +1,6 @@
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
+import { notFound } from 'next/navigation';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   AGENT_VIEW_AUDIENCE_FILTER,
@@ -17,6 +18,7 @@ import type {
 import type { ShowcaseStyle } from '@/lib/showcase/style';
 import { resolveSellerPage } from '@/lib/showcase/seller-page';
 import { SHOWCASE_LISTED_STATUSES } from '@/lib/showcase/listed-statuses';
+import { isWorkspaceArchived } from '@/lib/showcase/archived-workspace';
 
 export interface ShowcaseData {
   settings: ShowcaseSettings | null;
@@ -132,39 +134,53 @@ export function resolveSubdomainFromHost(host: string): string | null {
 // generateMetadata and the page body asking for the same listing. An
 // unstable_cache here served edits — new photos, a price change — from an
 // hour-old snapshot to everyone holding the share link.
+const cachedWorkspaceArchived = cache((accountId: string) =>
+  isWorkspaceArchived(supabaseAdmin(), accountId)
+);
+
 export const cachedResolvePropertyById = cache(
   async (propertyId: string, scopedAccountId: string | null) => {
-    const admin = supabaseAdmin();
-    const isUuid =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        propertyId
-      );
-    if (isUuid) {
-      const { data } = await admin
-        .from('properties')
-        .select('*')
-        .eq('id', propertyId)
-        .maybeSingle();
-      return data as Property | null;
-    }
-    const code = propertyId.toUpperCase();
-    if (scopedAccountId) {
-      const { data } = await admin
-        .from('properties')
-        .select('*')
-        .eq('property_code', code)
-        .eq('account_id', scopedAccountId)
-        .maybeSingle();
-      if (data) return data as Property;
-    }
-    const { data: rows } = await admin
+    const property = await resolvePropertyById(propertyId, scopedAccountId);
+    return property && (await cachedWorkspaceArchived(property.account_id))
+      ? null
+      : property;
+  }
+);
+
+async function resolvePropertyById(
+  propertyId: string,
+  scopedAccountId: string | null
+): Promise<Property | null> {
+  const admin = supabaseAdmin();
+  const isUuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      propertyId
+    );
+  if (isUuid) {
+    const { data } = await admin
+      .from('properties')
+      .select('*')
+      .eq('id', propertyId)
+      .maybeSingle();
+    return data as Property | null;
+  }
+  const code = propertyId.toUpperCase();
+  if (scopedAccountId) {
+    const { data } = await admin
       .from('properties')
       .select('*')
       .eq('property_code', code)
-      .limit(2);
-    return rows && rows.length === 1 ? (rows[0] as Property) : null;
+      .eq('account_id', scopedAccountId)
+      .maybeSingle();
+    if (data) return data as Property;
   }
-);
+  const { data: rows } = await admin
+    .from('properties')
+    .select('*')
+    .eq('property_code', code)
+    .limit(2);
+  return rows && rows.length === 1 ? (rows[0] as Property) : null;
+}
 
 export const cachedResolveAccountFromSubdomain = unstable_cache(
   async (subdomain: string) => {
@@ -284,6 +300,7 @@ export const cachedFetchFallbackAccount = unstable_cache(
     const { data } = await admin
       .from('accounts')
       .select('id')
+      .neq('status', 'archived')
       .limit(1)
       .maybeSingle();
     return data?.id || null;
@@ -540,6 +557,7 @@ export async function cachedFetchShowcaseData(
   accountId: string,
   isAgentMode: boolean
 ): Promise<ShowcaseData> {
+  if (await cachedWorkspaceArchived(accountId)) notFound();
   const version = await showcaseContentVersion(accountId);
   return unstable_cache(fetchShowcaseData, ['showcase-data-v3', version], {
     revalidate: 3600,

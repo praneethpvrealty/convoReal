@@ -93,7 +93,9 @@ describe('[ACC-007] read-only members and member management', () => {
       );
       for (const sql of later) {
         if (!redefinition.test(sql)) continue;
-        expect(definition(sql, name)).toContain('is_account_writer(');
+        expect(definition(sql, name)).toMatch(
+          /is_account_writer\(|WHERE p\.user_id = auth\.uid\(\) AND p\.is_read_only\n/
+        );
       }
     }
   });

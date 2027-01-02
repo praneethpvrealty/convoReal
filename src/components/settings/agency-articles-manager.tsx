@@ -25,6 +25,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import type { AgencyArticle } from '@/types';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
 export function AgencyArticlesManager() {
   const supabase = createClient();
@@ -166,7 +167,7 @@ export function AgencyArticlesManager() {
       await fetchArticles(accountId);
     } catch (err) {
       console.error('Save error:', err);
-      toast.error('Failed to save article');
+      toast.error(contentPolicyMessage(err) ?? 'Failed to save article');
     } finally {
       setSaving(false);
     }

@@ -5,12 +5,14 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { isGrantLive, type ShareGrant } from '@/lib/inventory/share-grants';
 import { maskPhone } from '@/lib/inventory/location-guard';
 import { watermarkImage, watermarkLabel } from '@/lib/storage/watermark';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 
 const GRANT_IMAGE_LIMIT = { limit: 60, windowMs: 60_000 };
 
 interface GrantedListing {
   account_id: string;
   private_images?: string[] | null;
+  moderation_hold_at?: string | null;
 }
 
 // GET /api/public/share-grant/[token]/image/[index]
@@ -42,7 +44,7 @@ export async function GET(
     const { data } = await admin
       .from('property_share_grants')
       .select(
-        '*, property:properties(account_id, private_images), contact:contacts(phone)'
+        '*, property:properties(account_id, private_images, moderation_hold_at), contact:contacts(phone)'
       )
       .eq('token', token)
       .maybeSingle();
@@ -62,9 +64,14 @@ export async function GET(
     const property = Array.isArray(grant.property)
       ? grant.property[0]
       : grant.property;
-    if (property?.account_id !== grant.account_id) {
+    if (
+      property?.account_id !== grant.account_id ||
+      property.moderation_hold_at
+    ) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
+    const archived = await archivedWorkspaceResponse(admin, grant.account_id);
+    if (archived) return archived;
     if (!isGrantLive(grant)) {
       return NextResponse.json({ error: 'Link expired' }, { status: 410 });
     }

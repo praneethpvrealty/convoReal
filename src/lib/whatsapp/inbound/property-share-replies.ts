@@ -1,3 +1,9 @@
+import {
+  checkListingBeforeSend,
+  isListingHidden,
+  listingForBuyer,
+  withheldListing,
+} from '@/lib/moderation/listing-hold';
 import { sendListingFeedbackPrompt } from '@/lib/whatsapp/listing-feedback';
 import { accountPropertyShowcaseUrl } from '@/lib/showcase/account-showcase-url';
 import { isLocationGuarded } from '@/lib/inventory/location-guard';
@@ -52,7 +58,9 @@ export async function handlePropertyShareYesReply(
       .eq('account_id', accountId)
       .maybeSingle();
 
-    const typedProperty = property as PropertyRow | null;
+    const typedProperty = property
+      ? listingForBuyer(property as PropertyRow)
+      : null;
 
     if (error || !typedProperty) {
       console.error(
@@ -142,10 +150,29 @@ export async function handlePropertyShareYesReply(
     }
     detailsText += `\n👇 *Click the link below to view photos, location map, and full details:*\n${showcaseUrl}`;
 
+    const recheck = () =>
+      checkListingBeforeSend(supabaseAdmin(), accountId, propertyId);
+    const withdraw = async (): Promise<false | 'unavailable'> => {
+      const { title, status } = withheldListing(typedProperty);
+      const told = await replyListingUnavailableOnce({
+        db: supabaseAdmin(),
+        accountId,
+        userId: configOwnerUserId,
+        contactId,
+        conversationId,
+        toPhone,
+        property: { title, status, listing_type: typedProperty.listing_type },
+      });
+      return told === 'failed' ? false : 'unavailable';
+    };
+
     const firstImage = typedProperty.images?.find(
       (img: string) => img.trim().length > 0
     );
     if (firstImage) {
+      const beforePhoto = await recheck();
+      if (beforePhoto === 'unread') return false;
+      if (beforePhoto !== 'ok') return withdraw();
       await sendWhatsAppMessageAndPersist({
         accountId,
         userId: configOwnerUserId,
@@ -159,6 +186,10 @@ export async function handlePropertyShareYesReply(
         senderType: 'bot',
       });
     }
+
+    const beforeDetails = await recheck();
+    if (beforeDetails === 'unread') return false;
+    if (beforeDetails !== 'ok') return withdraw();
 
     // Send property details
     const detailsResult = await sendWhatsAppMessageAndPersist({
@@ -189,7 +220,12 @@ export async function handlePropertyShareYesReply(
     );
 
     const followUp = options.followUp ?? 'feedback';
+    if (followUp === 'none') return true;
+
     if (followUp === 'questions') {
+      const beforeQuestion = await recheck();
+      if (beforeQuestion === 'hidden' || beforeQuestion === 'gone')
+        return withdraw();
       await sendWhatsAppMessageAndPersist({
         accountId,
         userId: configOwnerUserId,
@@ -205,8 +241,6 @@ export async function handlePropertyShareYesReply(
       );
       return true;
     }
-
-    if (followUp === 'none') return true;
 
     const { data: budget } = await supabaseAdmin()
       .from('contacts')
@@ -226,17 +260,21 @@ export async function handlePropertyShareYesReply(
     // Ask for explicit listing feedback now that WhatsApp permits a
     // free-form interactive message. Explore actions stay in the same
     // list so the previous browse path remains available.
-    const feedbackSent = await sendListingFeedbackPrompt({
-      db: supabaseAdmin(),
-      accountId,
-      userId: configOwnerUserId,
-      contactId,
-      conversationId,
-      matches: [{ property: typedProperty }],
-      includeFormRow: true,
-      includeExploreRows: true,
-      sourcePropertyId: typedProperty.id,
-    });
+    const beforePrompt = await recheck();
+    if (beforePrompt === 'hidden' || beforePrompt === 'gone') return withdraw();
+    const feedbackSent =
+      beforePrompt === 'ok' &&
+      (await sendListingFeedbackPrompt({
+        db: supabaseAdmin(),
+        accountId,
+        userId: configOwnerUserId,
+        contactId,
+        conversationId,
+        matches: [{ property: typedProperty }],
+        includeFormRow: true,
+        includeExploreRows: true,
+        sourcePropertyId: typedProperty.id,
+      }));
 
     // Preserve the old browse controls if the richer feedback prompt
     // cannot be delivered for any reason.
@@ -402,7 +440,7 @@ export async function handleSoldPriceReply(
   try {
     const { data: property } = await supabaseAdmin()
       .from('properties')
-      .select('title, sold_price, listing_type')
+      .select('title, status, sold_price, listing_type, moderation_hold_at')
       .eq('id', propertyId)
       .eq('account_id', accountId)
       .maybeSingle();
@@ -412,6 +450,19 @@ export async function handleSoldPriceReply(
         '[webhook] Property not found for sold price reply:',
         propertyId
       );
+      return;
+    }
+
+    if (isListingHidden(property)) {
+      await replyListingUnavailableOnce({
+        db: supabaseAdmin(),
+        accountId,
+        userId: configOwnerUserId,
+        contactId,
+        conversationId,
+        toPhone,
+        property: listingForBuyer(property),
+      });
       return;
     }
 
@@ -523,13 +574,20 @@ export async function handleShowMoreProperties(
       conversationId,
       toPhone,
       kind: 'text',
-      text: `Here are ${similarProperties.length} similar properties you might like:`,
+      text: 'Here are similar properties you might like:',
       senderType: 'bot',
     });
 
     // Send each property
+    const shownIds: string[] = [];
     for (const prop of similarProperties) {
       const typedProp = prop as PropertyRow;
+      const sendable = async () =>
+        (await checkListingBeforeSend(
+          supabaseAdmin(),
+          accountId,
+          typedProp.id
+        )) === 'ok';
 
       const amount = Number(typedProp.price);
       let formattedPrice = '';
@@ -581,6 +639,7 @@ export async function handleShowMoreProperties(
         ) + linkText;
       detailsText += linkText;
 
+      if (!(await sendable())) continue;
       const card = await sendWhatsAppMessageAndPersist({
         accountId,
         userId: configOwnerUserId,
@@ -594,9 +653,13 @@ export async function handleShowMoreProperties(
         interactiveButtons: similarPropertyButtons(typedProp.id),
         senderType: 'bot',
       });
-      if (card.success || card.reachedMeta) continue;
+      if (card.success || card.reachedMeta) {
+        shownIds.push(typedProp.id);
+        continue;
+      }
 
       if (firstImage) {
+        if (!(await sendable())) continue;
         await sendWhatsAppMessageAndPersist({
           accountId,
           userId: configOwnerUserId,
@@ -611,6 +674,7 @@ export async function handleShowMoreProperties(
         });
       }
 
+      if (!(await sendable())) continue;
       await sendWhatsAppMessageAndPersist({
         accountId,
         userId: configOwnerUserId,
@@ -621,6 +685,18 @@ export async function handleShowMoreProperties(
         text: detailsText,
         senderType: 'bot',
       });
+      shownIds.push(typedProp.id);
+    }
+
+    if (shownIds.length === 0) {
+      await handleBrowseAllProperties(
+        accountId,
+        configOwnerUserId,
+        contactId,
+        conversationId,
+        toPhone
+      );
+      return;
     }
 
     // Final follow-up with options
@@ -635,7 +711,7 @@ export async function handleShowMoreProperties(
       interactiveBody: `Would you like to see more properties or get in touch?`,
       interactiveButtons: [
         {
-          id: `show_more_properties:${similarProperties[similarProperties.length - 1].id}`,
+          id: `show_more_properties:${shownIds[shownIds.length - 1]}`,
           title: 'Show More',
         },
         { id: 'browse_all_properties', title: 'Browse All' },
@@ -644,7 +720,7 @@ export async function handleShowMoreProperties(
     });
 
     console.log(
-      `[webhook] Sent ${similarProperties.length} similar properties to contact ${contactId}`
+      `[webhook] Sent ${shownIds.length} similar properties to contact ${contactId}`
     );
   } catch (err) {
     console.error('[webhook] Failed in handleShowMoreProperties:', err);
@@ -666,13 +742,14 @@ export async function handleShortlistPropertyReply(
   if (!UUID_RE.test(propertyId)) return false;
   try {
     const db = supabaseAdmin();
-    const { data: property } = await db
+    const { data } = await db
       .from('properties')
-      .select('id, title, status, listing_type')
+      .select('id, title, status, listing_type, moderation_hold_at')
       .eq('id', propertyId)
       .eq('account_id', accountId)
       .maybeSingle();
-    if (!property) return false;
+    if (!data) return false;
+    const property = listingForBuyer(data);
 
     const unavailable = await replyListingUnavailableOnce({
       db,

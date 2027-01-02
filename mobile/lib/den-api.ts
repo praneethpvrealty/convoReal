@@ -77,6 +77,7 @@ export interface DenBid {
   /** Masked until the bid is accepted. */
   bidder_contact: { name: string | null; phone: string | null } | null;
   deal_room_id: string | null;
+  bidder_blocked: boolean;
 }
 
 /** Idempotent — the web client calls it on every login too. */

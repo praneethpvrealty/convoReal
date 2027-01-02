@@ -1,4 +1,8 @@
 import { NextResponse } from 'next/server';
+import {
+  isListingHidden,
+  ListingHiddenError,
+} from '@/lib/moderation/listing-hold';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { countPropertyDocuments } from '@/lib/dashboard/document-approvals';
 import { deliverableDocumentEntries } from '@/lib/inventory/documents';
@@ -151,7 +155,9 @@ export async function POST(
     const admin = supabaseAdmin();
     const { data: property } = await admin
       .from('properties')
-      .select('id, title, property_code, documents, type, floor_plans')
+      .select(
+        'id, title, property_code, documents, type, floor_plans, moderation_hold_at'
+      )
       .eq('id', propertyId)
       .eq('account_id', ctx.accountId)
       .maybeSingle();
@@ -162,6 +168,8 @@ export async function POST(
         { status: 404 }
       );
     }
+
+    if (isListingHidden(property)) throw new ListingHiddenError();
 
     // 2. Generate a cryptographically secure share token
     const rawToken =

@@ -56,6 +56,12 @@ function chain(table: string) {
   return q;
 }
 
+vi.mock('@/lib/showcase/archived-workspace', () => ({
+  archivedWorkspaceResponse: async () => null,
+}));
+vi.mock('@/lib/contacts/blocked-phone', () => ({
+  blockedPhoneResponse: async () => null,
+}));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({ from: (t: string) => chain(t) }),
 }));

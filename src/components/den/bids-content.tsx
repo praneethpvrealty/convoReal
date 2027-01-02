@@ -22,12 +22,19 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import Link from 'next/link';
 import {
+  Ban,
   Building2,
+  Flag,
   HandCoins,
   Handshake,
   Phone,
   ShieldCheck,
 } from 'lucide-react';
+import { ReportDialog } from '@/components/moderation/report-dialog';
+import {
+  BLOCK_BIDDER_DONE,
+  BLOCK_BIDDER_HINT,
+} from '@/lib/moderation/block-copy';
 
 interface DenBid {
   id: string;
@@ -46,6 +53,7 @@ interface DenBid {
   bidder_agency: string;
   bidder_contact: { name: string | null; phone: string | null } | null;
   deal_room_id: string | null;
+  bidder_blocked: boolean;
 }
 
 const STATUS_META: Record<
@@ -78,6 +86,7 @@ export function DenBidsContent() {
   const [counterFor, setCounterFor] = useState<DenBid | null>(null);
   const [counterAmount, setCounterAmount] = useState('');
   const [counterMessage, setCounterMessage] = useState('');
+  const [reportId, setReportId] = useState<string | null>(null);
 
   const load = useCallback(() => {
     fetch('/api/den/bids')
@@ -117,6 +126,26 @@ export function DenBidsContent() {
         toast.success('Counter-offer sent.');
       }
       setCounterFor(null);
+      load();
+    } finally {
+      setActingId(null);
+    }
+  };
+
+  const setBlocked = async (bid: DenBid, blocked: boolean) => {
+    setActingId(bid.id);
+    try {
+      const res = await fetch(`/api/den/bids/${bid.id}/block`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ blocked }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        toast.error(body?.error || 'Could not update the block');
+        return;
+      }
+      toast.success(blocked ? BLOCK_BIDDER_DONE : 'Agency unblocked.');
       load();
     } finally {
       setActingId(null);
@@ -166,6 +195,8 @@ export function DenBidsContent() {
                   bid={bid}
                   actingId={actingId}
                   onAct={act}
+                  onReport={(b) => setReportId(b.id)}
+                  onBlock={(b, blocked) => void setBlocked(b, blocked)}
                   onCounter={(b) => {
                     setCounterFor(b);
                     setCounterAmount('');
@@ -186,12 +217,26 @@ export function DenBidsContent() {
                   bid={bid}
                   actingId={actingId}
                   onAct={act}
+                  onReport={(b) => setReportId(b.id)}
+                  onBlock={(b, blocked) => void setBlocked(b, blocked)}
                   onCounter={() => {}}
                 />
               ))}
             </div>
           )}
         </>
+      )}
+
+      {bids !== null && bids.length > 0 && (
+        <p className="text-muted-foreground text-xs">{BLOCK_BIDDER_HINT}</p>
+      )}
+
+      {reportId && (
+        <ReportDialog
+          title="Report this offer"
+          endpoint={`/api/den/bids/${reportId}/report`}
+          onClose={() => setReportId(null)}
+        />
       )}
 
       <Dialog
@@ -276,11 +321,15 @@ function BidCard({
   actingId,
   onAct,
   onCounter,
+  onReport,
+  onBlock,
 }: {
   bid: DenBid;
   actingId: string | null;
   onAct: (bid: DenBid, action: 'accept' | 'reject') => void;
   onCounter: (bid: DenBid) => void;
+  onReport: (bid: DenBid) => void;
+  onBlock: (bid: DenBid, blocked: boolean) => void;
 }) {
   const meta = STATUS_META[bid.status];
   const isLive = bid.status === 'pending' || bid.status === 'countered';
@@ -395,6 +444,26 @@ function BidCard({
             </Button>
           </div>
         )}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onReport(bid)}
+            className="text-xs"
+          >
+            <Flag className="h-3.5 w-3.5" /> Report offer
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={acting}
+            onClick={() => onBlock(bid, !bid.bidder_blocked)}
+            className="text-xs"
+          >
+            <Ban className="h-3.5 w-3.5" />
+            {bid.bidder_blocked ? 'Unblock this agency' : 'Block this agency'}
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );

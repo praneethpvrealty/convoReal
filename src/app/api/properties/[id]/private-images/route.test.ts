@@ -118,6 +118,13 @@ describe('[MED-010] POST /api/properties/[id]/private-images', () => {
     expect(state.updates).toEqual([]);
   });
 
+  it('[SAF-005] moves nothing while ConvoReal has hidden the listing', async () => {
+    state.property.moderation_hold_at = '2026-12-29';
+    const path = 'property-images-private/account-1/b.jpg';
+    expect((await move('unlock', path)).status).toBe(409);
+    expect(state.storage).toEqual([]);
+  });
+
   it('refuses to lock a photo in another workspace', async () => {
     const path = 'property-images/account-1/../account-2/a.jpg';
     state.property.images = [path];

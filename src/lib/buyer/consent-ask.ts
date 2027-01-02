@@ -16,6 +16,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Contact } from '@/types';
 import { hasBuyerBrief } from './matches-ranking';
+import { isListingHidden } from '@/lib/moderation/listing-hold';
 import { isPitchQuiet } from '@/lib/journey/pitch-quiet';
 import {
   buildConsentRequestMessage,
@@ -117,9 +118,10 @@ async function enquiredPropertyTitle(
   if (!contact.last_inquired_property_id) return null;
   const { data } = await db
     .from('properties')
-    .select('title')
+    .select('title, moderation_hold_at')
     .eq('id', contact.last_inquired_property_id)
     .eq('account_id', accountId)
     .maybeSingle();
+  if (isListingHidden(data)) return null;
   return (data as { title: string } | null)?.title ?? null;
 }

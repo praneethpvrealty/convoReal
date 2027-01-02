@@ -1,4 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  isListingHidden,
+  listingForBuyer,
+} from '@/lib/moderation/listing-hold';
 import { unavailableListingReplyWithShowcase } from '@/lib/inventory/unavailable-reply';
 import { sendRequirementConfirmAfterRegret } from '@/lib/whatsapp/unavailable-brief-followup';
 import { createNotification } from '@/lib/notifications/create';
@@ -88,7 +92,7 @@ export async function handleViewNudgeReply(args: {
   const propertyRead = await readWithRetry(() =>
     db
       .from('properties')
-      .select('id, title, user_id, status, listing_type')
+      .select('id, title, user_id, status, listing_type, moderation_hold_at')
       .eq('id', propertyId)
       .eq('account_id', accountId)
       .maybeSingle()
@@ -96,8 +100,8 @@ export async function handleViewNudgeReply(args: {
   if (propertyRead.error) {
     console.error('[view-nudge-reply] listing unreadable:', propertyRead.error);
   }
-  const property = propertyRead.data;
-  if (!property) return false;
+  if (!propertyRead.data) return false;
+  const property = listingForBuyer(propertyRead.data);
 
   const nudgeRead = await readWithRetry(() =>
     db
@@ -176,13 +180,16 @@ export async function handleViewNudgeReply(args: {
     }
     if (!notice || notice.success === false) {
       const name = contact.name?.trim() || 'A lead';
+      const standing = isListingHidden(property)
+        ? 'hidden by ConvoReal'
+        : property.status;
       await createNotification({
         accountId,
         userId: (property.user_id as string | null) ?? configOwnerUserId,
         type: 'listing_interest',
         eventKey: 'showcase_viewer_response',
-        title: `${name} asked about a listing that is ${property.status}`,
-        body: `${name} tapped "${choice === 'callback' ? 'Call me back' : 'Book a visit'}" on ${property.title || 'a listing'}, which is now ${property.status}. Our WhatsApp reply didn't go through, so let them know directly.`,
+        title: `${name} asked about a listing that is ${standing}`,
+        body: `${name} tapped "${choice === 'callback' ? 'Call me back' : 'Book a visit'}" on ${propertyRead.data.title || 'a listing'}, which is now ${standing}. Our WhatsApp reply didn't go through, so let them know directly.`,
         entityType: 'conversation',
         entityId: conversationId,
         link: `/inbox?conversation=${conversationId}`,

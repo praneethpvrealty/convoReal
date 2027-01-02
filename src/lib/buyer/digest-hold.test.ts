@@ -67,6 +67,7 @@ function fakeDb(contacts: Record<string, unknown>[]) {
     let claim: string | null = null;
     const list = () => {
       if (table === 'contacts') return contacts;
+      if (table === 'properties') return [{ id: 'p-1' }];
       if (table === 'conversations')
         return contacts.map((c) => ({ id: `conv-${c.id}`, contact_id: c.id }));
       if (table === 'messages')

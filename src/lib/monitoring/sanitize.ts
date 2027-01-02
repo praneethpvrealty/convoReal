@@ -97,7 +97,7 @@ function stripLineQueries(line: string): string {
 
 const PATH_VALUES: Array<[RegExp, string]> = [
   [
-    /(\/(?:agenda-pdf|beta-invites|calendar-feed|deal|deal-share|docs|i|invitations|join|req|reveal|share-grant)\/)(?![\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?![\w~%-]))[\w.~%-]{32,}/gi,
+    /(\/(?:agenda-pdf|beta-invites|calendar-feed|deal|deal-share|docs|documents|i|invitations|join|req|reveal|share-grant)\/)(?![\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?![\w~%-]))[\w.~%-]{32,}/gi,
     '$1[token]',
   ],
   [/\b(wa\.me\/)(?:\+|%2B)?\d{6,}/gi, '$1[phone]'],

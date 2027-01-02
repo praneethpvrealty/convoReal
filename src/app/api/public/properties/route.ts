@@ -14,6 +14,7 @@ import { publicRequestOrigin } from '@/lib/agent/public-interface';
 import { EARNS_RENT_FIELD } from '@/lib/inventory/earns-rent';
 import { RENTAL_INCOME_PARAM } from '@/lib/inventory/list-scope';
 import type { Property } from '@/types';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 
 const MAX_LIMIT = 50;
 const DEFAULT_LIMIT = 12;
@@ -96,6 +97,9 @@ export async function getPublicProperties(
 
     // 6. Fetch properties bypassing RLS using supabaseAdmin client
     const client = supabaseAdmin();
+
+    const archived = await archivedWorkspaceResponse(client, accountId);
+    if (archived) return archived;
     // NOTE: 'documents' is intentionally excluded — documents are private and
     // only accessible via approved share links (/docs/[token]). Rows are
     // reduced through toPublicListingView, which withholds the exact

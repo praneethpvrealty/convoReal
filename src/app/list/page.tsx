@@ -37,10 +37,10 @@ export default async function ListPropertyPage({ searchParams }: PageProps) {
     const admin = supabaseAdmin();
     const { data: account } = await admin
       .from('accounts')
-      .select('id, name')
+      .select('id, name, status')
       .eq('id', ref)
       .maybeSingle();
-    if (account) {
+    if (account && account.status !== 'archived') {
       accountId = account.id as string;
       if (account.name) siteName = account.name as string;
     }

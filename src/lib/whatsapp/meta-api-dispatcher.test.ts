@@ -832,6 +832,40 @@ describe('sendWhatsAppMessageAndPersist', () => {
     });
   });
 
+  it.each([
+    [{ data: { status: 'archived' }, error: null }, 'archived'],
+    [{ data: null, error: { message: 'db down' } }, 'status lookup failed'],
+  ])(
+    '[SAF-006] sends nothing and writes nothing for an archived workspace, or one it cannot check',
+    async (answer, reason) => {
+      const { sendWhatsAppMessageAndPersist } =
+        await import('./meta-api-dispatcher');
+      const db = makeDb();
+      const from = db.from.bind(db);
+      const accounts = {
+        select: () => accounts,
+        eq: () => accounts,
+        maybeSingle: async () => answer,
+      };
+      vi.spyOn(db, 'from').mockImplementation(((table: string) =>
+        table === 'accounts' ? accounts : from(table)) as never);
+
+      const result = await sendWhatsAppMessageAndPersist({
+        accountId: ACCOUNT_ID,
+        toPhone: '919800000001',
+        kind: 'text',
+        senderType: 'bot',
+        text: 'hello',
+        customDbClient: db,
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain(reason);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(db.from).toHaveBeenCalledTimes(1);
+    }
+  );
+
   it('uses the given userId directly and never looks up the account owner', async () => {
     const { sendWhatsAppMessageAndPersist } =
       await import('./meta-api-dispatcher');
@@ -850,9 +884,9 @@ describe('sendWhatsAppMessageAndPersist', () => {
 
     expect(result.success).toBe(true);
     expect(db._inserts.conversations[0]).toMatchObject({ user_id: 'agent-1' });
-    expect(accountsSpy.mock.calls.some(([table]) => table === 'accounts')).toBe(
-      false
-    );
+    expect(
+      accountsSpy.mock.calls.filter(([table]) => table === 'accounts')
+    ).toHaveLength(1);
   });
 
   it('retries one transient contact lookup failure before sending', async () => {

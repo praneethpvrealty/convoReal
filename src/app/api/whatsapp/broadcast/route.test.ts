@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -17,11 +18,16 @@ interface QueuedResponse {
 
 let queues: Record<string, QueuedResponse[]>;
 let dispatcherCalls: Array<Record<string, unknown>>;
+let readListing: () => QueuedResponse;
+let listingReads: number;
 
 function makeDb() {
   return {
     from(table: string) {
-      const response = (queues[table] ?? []).shift() ?? {
+      if (table === 'properties') listingReads += 1;
+      const response = (table === 'properties'
+        ? readListing()
+        : (queues[table] ?? []).shift()) ?? {
         data: null,
         error: null,
         count: 0,
@@ -115,10 +121,10 @@ function queue(opts: {
   windowOpen: boolean;
   lookupError?: boolean;
 }) {
+  readListing = () => ({ data: property(opts.status) });
   queues = {
     profiles: [{ data: { full_name: 'Praneeth' } }],
     whatsapp_config: [{ data: { id: 'cfg-1', catalog_id: null } }],
-    properties: [{ data: property(opts.status) }],
     message_templates: [{ data: [template] }],
     contacts: [{ data: { id: 'c-1', name: 'Yusuf' } }],
     conversations: [{ data: { id: 'conv-1' } }],
@@ -130,7 +136,10 @@ function queue(opts: {
   };
 }
 
-async function broadcast(availabilityNote: boolean) {
+async function broadcast(
+  availabilityNote: boolean,
+  overrides: Record<string, unknown> = {}
+) {
   const request = new Request('http://localhost/api/whatsapp/broadcast', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -143,6 +152,7 @@ async function broadcast(availabilityNote: boolean) {
       recipients: [
         { phone: '919800000001', contact_id: 'c-1', params: ['Yusuf', 'it'] },
       ],
+      ...overrides,
     }),
   });
   const response = await POST(request);
@@ -151,6 +161,7 @@ async function broadcast(availabilityNote: boolean) {
 
 beforeEach(() => {
   dispatcherCalls = [];
+  listingReads = 0;
 });
 
 describe('[PRP-048] availability note on a property broadcast', () => {
@@ -200,5 +211,196 @@ describe('[PRP-048] availability note on a property broadcast', () => {
     const { body } = await broadcast(true);
     expect(body.results[0].note).toBeUndefined();
     expect(dispatcherCalls.map((c) => c.kind)).toEqual(['template']);
+  });
+});
+
+const PHONES = [1, 2, 3, 4].map((n) => `91980000000${n}`);
+
+function held(listing: object): QueuedResponse {
+  return {
+    data: { ...listing, moderation_hold_at: '2026-12-30T05:00:00.000Z' },
+  };
+}
+
+function toFour(opts: { status: string } = { status: 'Available' }) {
+  queue({ ...opts, windowOpen: true });
+  queues.contacts = PHONES.map((_, i) => ({
+    data: { id: `c-${i + 1}`, name: 'Yusuf' },
+  }));
+  return {
+    recipients: PHONES.map((phone, i) => ({
+      phone,
+      contact_id: `c-${i + 1}`,
+      params: ['Yusuf', 'it'],
+    })),
+  };
+}
+
+const sentTo = () => dispatcherCalls.map((call) => call.toPhone);
+
+describe('[SAF-005] a broadcast naming a hidden listing', () => {
+  it('is refused with the reason, and reaches nobody', async () => {
+    queue({ status: 'Available', windowOpen: true });
+    readListing = () => held(property('Available'));
+    const { status, body } = await broadcast(false);
+    expect(status).toBe(409);
+    expect(body).toMatchObject({
+      code: 'LISTING_HIDDEN',
+      error: expect.stringContaining('ConvoReal has hidden this listing'),
+    });
+    expect(dispatcherCalls).toEqual([]);
+  });
+
+  const KINDS: [string, Record<string, unknown>, QueuedResponse[]?][] = [
+    ['a template', {}],
+    [
+      'a product card',
+      { broadcast_type: 'product', product_retailer_id: 'KOR-1' },
+    ],
+    ['a greeting', { broadcast_type: 'greeting' }],
+    ['a greeting with buttons', { broadcast_type: 'greeting' }, []],
+    [
+      'a template from the matches list',
+      { property_id: undefined, about_property_id: 'prop-1' },
+    ],
+  ];
+
+  it.each(KINDS)(
+    'stops when the hold is placed partway through: %s',
+    async (_, kind, templates) => {
+      const list = toFour();
+      if (templates) queues.message_templates = templates;
+      readListing = () =>
+        dispatcherCalls.length < 2
+          ? { data: property('Available') }
+          : held(property('Available'));
+      const { status, body } = await broadcast(false, { ...list, ...kind });
+      expect(status).toBe(200);
+      expect(sentTo()).toEqual(PHONES.slice(0, 2));
+      expect(dispatcherCalls[0].kind).toBe(
+        templates
+          ? 'interactive'
+          : kind.broadcast_type === 'product'
+            ? 'product'
+            : 'template'
+      );
+      expect(body).toMatchObject({ total: 4, sent: 2, failed: 2 });
+      expect(body.results.slice(2)).toEqual(
+        PHONES.slice(2).map((phone) => ({
+          phone,
+          status: 'failed',
+          error: expect.stringContaining('ConvoReal has hidden this listing'),
+          ...(phone === PHONES[2] ? { isRateLimited: false } : {}),
+        }))
+      );
+    }
+  );
+
+  it.each(KINDS)('reaches everyone when there is no hold: %s', async (_, k) => {
+    const { body } = await broadcast(false, { ...toFour(), ...k });
+    expect(body).toMatchObject({ sent: 4, failed: 0 });
+    expect(sentTo()).toEqual(PHONES);
+  });
+
+  it('stops asking about the listing once it is hidden', async () => {
+    const list = toFour();
+    readListing = () =>
+      listingReads === 1
+        ? { data: property('Available') }
+        : held(property('Available'));
+    const { body } = await broadcast(false, list);
+    expect(body).toMatchObject({ sent: 0, failed: 4 });
+    expect(listingReads).toBe(2);
+  });
+
+  it('skips one person when the listing cannot be read, and goes on', async () => {
+    const list = toFour();
+    readListing = () =>
+      listingReads === 3
+        ? { data: null, error: { message: 'timeout' } }
+        : { data: property('Available') };
+    const { body } = await broadcast(false, list);
+    expect(sentTo()).toEqual([PHONES[0], PHONES[2], PHONES[3]]);
+    expect(body.results[1]).toMatchObject({
+      status: 'failed',
+      error:
+        'This listing could not be checked, so it was not sent. Try again.',
+    });
+  });
+
+  it('stops when the listing is deleted partway through', async () => {
+    const list = toFour();
+    readListing = () =>
+      dispatcherCalls.length === 0
+        ? { data: property('Available') }
+        : { data: null };
+    const { body } = await broadcast(false, list);
+    expect(sentTo()).toEqual([PHONES[0]]);
+    expect(body.results[3].error).toBe(
+      'This listing has been deleted, so it was not sent.'
+    );
+  });
+
+  it('leaves out the availability note when the hold lands after the card', async () => {
+    const list = toFour({ status: 'Under Contract' });
+    readListing = () =>
+      dispatcherCalls.length === 0
+        ? { data: property('Under Contract') }
+        : held(property('Under Contract'));
+    const { body } = await broadcast(true, list);
+    expect(dispatcherCalls.map((call) => call.kind)).toEqual(['template']);
+    expect(body.results[0]).toMatchObject({ status: 'sent', note: 'failed' });
+    expect(body).toMatchObject({ sent: 1, failed: 3 });
+  });
+
+  it.each([
+    ['hidden', () => held(property('Available')), 409, 'LISTING_HIDDEN'],
+    ['deleted', () => ({ data: null }), 400, undefined],
+    ['unreadable', () => ({ error: { message: 'timeout' } }), 503, undefined],
+  ])(
+    'refuses a matches list send when the listing is %s',
+    async (_, read, expected, code) => {
+      const list = toFour();
+      readListing = read;
+      const { status, body } = await broadcast(false, {
+        ...list,
+        property_id: undefined,
+        about_property_id: 'prop-1',
+      });
+      expect(status).toBe(expected);
+      expect(body.code).toBe(code);
+      expect(dispatcherCalls).toEqual([]);
+    }
+  );
+
+  it('does not need a showcase button on a matches list send', async () => {
+    const list = toFour();
+    queues.message_templates = [{ data: [{ ...template, buttons: null }] }];
+    const { status, body } = await broadcast(false, {
+      ...list,
+      property_id: undefined,
+      about_property_id: 'prop-1',
+    });
+    expect(status).toBe(200);
+    expect(body.sent).toBe(4);
+  });
+
+  it('checks nothing for a broadcast that names no listing', async () => {
+    const list = toFour();
+    const { body } = await broadcast(false, {
+      ...list,
+      property_id: undefined,
+    });
+    expect(body.sent).toBe(4);
+    expect(listingReads).toBe(0);
+  });
+
+  it('is told the listing by the matches list', () => {
+    const tab = readFileSync(
+      'src/components/inventory/property-matches-tab.tsx',
+      'utf8'
+    );
+    const request = tab.slice(tab.indexOf("fetch('/api/whatsapp/broadcast'"));
+    expect(request.slice(0, 600)).toContain('about_property_id: property?.id');
   });
 });

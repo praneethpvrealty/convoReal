@@ -1,4 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  isListingHidden,
+  ListingHiddenError,
+} from '@/lib/moderation/listing-hold';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import {
   checkRateLimit,
@@ -85,6 +89,8 @@ export async function POST(request: NextRequest) {
         { error: 'Property not found' },
         { status: 404 }
       );
+
+    if (isListingHidden(property)) throw new ListingHiddenError();
 
     if (body?.confirm_resend !== true) {
       const sharedAt = await findRecentShare(ctx.supabase, {

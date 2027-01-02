@@ -1,3 +1,4 @@
+import { isWorkspaceArchived } from '@/lib/showcase/archived-workspace';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
@@ -941,6 +942,13 @@ async function sendLiaisonReminder(
       `[Reminder Cron] Liaison ${appt.liaison_id} has no valid phone for appt ${appt.id}`
     );
     return true; // nothing to retry
+  }
+
+  try {
+    if (await isWorkspaceArchived(admin, appt.account_id)) return true;
+  } catch (err) {
+    console.error('[Reminder Cron]', err);
+    return false;
   }
 
   const wa = await loadLiaisonWaConfig(admin, appt.account_id, waCache);

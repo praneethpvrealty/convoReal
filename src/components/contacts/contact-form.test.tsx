@@ -50,6 +50,9 @@ vi.mock('@/components/contacts/areas-of-interest-input', () => ({
 vi.mock('@/components/contacts/projects-of-interest-input', () => ({
   ProjectsOfInterestInput: Nothing,
 }));
+vi.mock('@/components/contacts/block-contact-control', () => ({
+  BlockContactControl: Nothing,
+}));
 vi.mock('@/components/contacts/alerts-consent-control', () => ({
   AlertsConsentControl: Nothing,
 }));

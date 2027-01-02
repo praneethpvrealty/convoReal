@@ -11,6 +11,7 @@ import {
 } from '@/lib/inventory/location-privacy';
 import { isTeaserGated } from '@/lib/inventory/showcase-visibility';
 import { hasMinRole } from '@/lib/auth/roles';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
 /**
  * Imports another account's published listing into the caller's own
@@ -158,6 +159,7 @@ export async function importSharedProperty(
     .single();
 
   if (insertError || !created) {
+    if (contentPolicyMessage(insertError)) throw insertError;
     console.error('[importSharedProperty] Insert error:', insertError);
     throw new UserFacingError('Failed to import property', 500);
   }
