@@ -23,6 +23,7 @@ import {
   type GeminiWebSource,
 } from '@/lib/ai/gemini-web-sources';
 import { applyListingDerivations } from '@/lib/ai/listing-derivations';
+import type { SellerIntakeState } from '@/lib/ai/seller-intake';
 import {
   applyModelLifecycle,
   cachedModelLifecycle,
@@ -1009,6 +1010,7 @@ export type ParsedPropertyDraft = {
   khata_epid?: string | null;
   khata_form?: 'A' | 'B' | null;
   year_built?: number | null;
+  seller_intake?: SellerIntakeState | null;
   images: string[];
   documents?: string[];
   /** Walkthrough video forwarded during WhatsApp intake — uploaded to

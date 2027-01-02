@@ -131,6 +131,14 @@ export const NOTIFICATION_EVENTS: NotificationEventDef[] = [
     defaults: { app: true, whatsapp: true },
   },
   {
+    key: 'seller_listing_submitted',
+    group: 'Inventory',
+    label: 'Seller submits a property',
+    description:
+      'An owner or agent sends a property through WhatsApp or your website listing form, and it is waiting in Pending Review. WhatsApp and push wait out your quiet hours.',
+    defaults: { app: true, whatsapp: true },
+  },
+  {
     key: 'portal_listing_expiry',
     group: 'Inventory',
     label: 'Portal listing expiry',

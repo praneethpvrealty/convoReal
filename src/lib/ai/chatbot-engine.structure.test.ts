@@ -402,6 +402,9 @@ describe('[INB-058] a draft card survives a worker restart', () => {
     expect(debounced).toContain('const clearAccountId = accountId;');
     expect(debounced).toContain('attempt <= DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS');
     const attempted = debounced.indexOf('sendAttempted = true;');
+    const recorded = debounced.indexOf('await recordSellerQuestion(');
+    expect(recorded).toBeGreaterThan(-1);
+    expect(recorded).toBeLessThan(attempted);
     const send = debounced.indexOf('await deliverPropertyDraftPreview(');
     expect(attempted).toBeGreaterThan(-1);
     expect(attempted).toBeLessThan(send);

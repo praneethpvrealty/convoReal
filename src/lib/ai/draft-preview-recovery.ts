@@ -12,10 +12,12 @@ import {
   deferDraftPreviewDue,
   dropDraftPreviewDue,
   listStaleDraftPreviewDues,
+  recordDraftPreviewDue,
   type DraftPreviewDue,
 } from '@/lib/ai/draft-preview-dues';
 import { countDraftPhotosUploading } from '@/lib/ai/draft-photo-markers';
 import { deliverPropertyDraftPreview } from '@/lib/ai/chatbot-engine';
+import { recordSellerQuestion } from '@/lib/ai/seller-question-record';
 
 export interface DraftPreviewSweepSummary {
   due: number;
@@ -123,8 +125,24 @@ async function recoverOne(
 
   if (!(await claimDraftPreviewDue(db, due))) return 'waiting';
 
+  let draft: Awaited<ReturnType<typeof recordSellerQuestion>>;
+  try {
+    draft = await recordSellerQuestion(session);
+  } catch (err) {
+    await recordDraftPreviewDue(db, {
+      sessionId: due.session_id,
+      accountId: due.account_id,
+      conversationId: due.conversation_id,
+      phoneNumberId: due.phone_number_id,
+      header: due.header,
+      savedAt: due.saved_at,
+    });
+    throw err;
+  }
+  if (!draft) return 'dropped';
+
   await deliverPropertyDraftPreview(
-    session,
+    { ...session, draft_data: draft },
     due.header,
     due.phone_number_id,
     accessToken,

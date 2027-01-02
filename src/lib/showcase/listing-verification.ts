@@ -32,6 +32,7 @@ import { AI_FEATURE_COSTS } from '@/lib/credits/types';
 import { recordRequirementResponse } from '@/lib/requirements/respond';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { toRoomCount } from '@/lib/inventory/room-count';
+import { recordSellerSubmission } from '@/lib/inventory/seller-submission';
 
 /** Download a submitted brochure from our own storage. Bounded and
  *  non-fatal: a missing or oversized object degrades to the text-only
@@ -285,7 +286,9 @@ export async function processListingVerification(
         builder_share_percent: draft.builder_share_percent ?? null,
         goodwill_amount: draft.goodwill_amount ?? null,
       })
-      .select('id, property_code, title, price, location, type')
+      .select(
+        'id, property_code, title, price, location, type, listing_type, rent_per_month'
+      )
       .single();
 
     if (propErr || !prop) {
@@ -345,6 +348,12 @@ export async function processListingVerification(
     confirmation += `\n\n🕐 *Pending review* — the team will verify the details and publish it shortly.`;
 
     await reply(confirmation);
+    await recordSellerSubmission({
+      accountId,
+      contactId: contactRecord.id,
+      sellerName: null,
+      property: prop,
+    });
     return true;
   } catch (err) {
     console.error('[listing-verification] processing failed:', err);

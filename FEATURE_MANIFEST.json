@@ -1398,6 +1398,67 @@
             "src/app/api/public/requirements/route.ts",
             "src/lib/contacts/enquiry-contact.ts"
           ]
+        },
+        {
+          "id": "INB-076",
+          "rule": "A WhatsApp message that offers a property (\"I want to sell my land\", \"List my property\", \"I have a plot for sale in HSR\", \"I want to rent out my flat\") opens the seller listing intake directly, without the welcome menu, in a workspace whose active flow has a List My Property step; a workspace without one is unchanged. Details in that first message are read into the draft, and an advert typed in answer to the menu that offers List My Property is taken the same way. A message that asks for listings, mentions buying, a budget or a requirement, or says they are not selling never starts it. It also never starts for the account owner, while an agent has replied in the last 24 hours, while a listing draft is open, on a message about one of our listings, or for an owner whose listing we already hold unless they say it is another one. An old List My Property button works after its menu has ended.",
+          "tests": [
+            {
+              "file": "src/lib/ai/seller-intake.test.ts",
+              "case": "[INB-076]"
+            },
+            {
+              "file": "src/lib/whatsapp/inbound/chain/seller-listing-request-step.test.ts",
+              "case": "[INB-076]"
+            },
+            {
+              "file": "src/lib/flows/seller-intake-entry.test.ts",
+              "case": "[INB-076]"
+            }
+          ],
+          "guards": [
+            "src/lib/ai/seller-intake.ts",
+            "src/lib/flows/seller-intake-entry.ts",
+            "src/lib/whatsapp/inbound/chain/steps/seller-listing-request.ts"
+          ]
+        },
+        {
+          "id": "INB-077",
+          "rule": "In the seller listing intake the bot asks for one missing thing at a time, in this order: the seller's name, the kind of property, its location, the price (the rent for a rental, the share for a joint development) and the size. It skips whatever it already has, including the name of a contact the team has classified. The size can be skipped and is asked once; the name is asked at most three times, counted when the question is sent, so photos sent in between do not repeat it past the limit; a question that could not be recorded is not sent, and the card is retried. The preview with Confirm is sent only when nothing is left to ask, and a listing with no title is given one from its kind and place. A voice note or video is answered with a request for text and photos, never with silence. Staff drafts and replies to a shared requirement keep their own card.",
+          "tests": [
+            {
+              "file": "src/lib/ai/seller-intake.test.ts",
+              "case": "[INB-077]"
+            },
+            {
+              "file": "src/lib/ai/seller-question-delivery.test.ts",
+              "case": "[INB-077]"
+            }
+          ],
+          "guards": [
+            "src/lib/ai/seller-intake.ts",
+            "src/lib/ai/chatbot-engine.ts",
+            "src/lib/flows/engine.ts"
+          ]
+        },
+        {
+          "id": "INB-078",
+          "rule": "When a seller submits a property through WhatsApp or the website listing form, the contact's assigned agent, else the account owner, gets a \"Seller submits a property\" alert (Settings → Notifications; on by default in the app and on WhatsApp, WhatsApp and push waiting out quiet hours) with the title, code, price, location and the seller's number, opening the listing. A price that was not given is said to be missing, never shown as zero. An unclassified contact is saved as an Owner under the name they gave when asked, never a name read from the listing, a Buyer becomes Owner & Buyer, and any other classification and a name the team saved are left alone. A failed alert never fails the submission.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/seller-submission.test.ts",
+              "case": "[INB-078]"
+            },
+            {
+              "file": "src/lib/ai/seller-intake.test.ts",
+              "case": "[INB-078]"
+            }
+          ],
+          "guards": [
+            "src/lib/inventory/seller-submission.ts",
+            "src/lib/ai/chatbot-engine.ts",
+            "src/lib/showcase/listing-verification.ts"
+          ]
         }
       ]
     },

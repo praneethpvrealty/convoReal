@@ -62,6 +62,13 @@ import {
 } from '@/lib/ai/draft-photo-reading';
 import { applyListingDerivations } from '@/lib/ai/listing-derivations';
 import {
+  completeSellerDraft,
+  readSellerAnswer,
+  sellerQuestionText,
+} from '@/lib/ai/seller-intake';
+import { recordSellerQuestion } from '@/lib/ai/seller-question-record';
+import { recordSellerSubmission } from '@/lib/inventory/seller-submission';
+import {
   uploadPropertyImage,
   uploadPropertyVideo,
   DocumentTooLargeError,
@@ -791,6 +798,23 @@ export async function deliverPropertyDraftPreview(
       note;
   }
 
+  const question = latestDraft.seller_intake?.asked;
+  if (question) {
+    const acknowledgement = header.startsWith('📝')
+      ? '👍 Got it.'
+      : finalHeader;
+    const reply = `${acknowledgement}\n\n${sellerQuestionText(question, latestDraft)}`;
+    const sendRes = await sendInteractiveButtons({
+      phoneNumberId,
+      accessToken,
+      to,
+      bodyText: reply,
+      buttons: [{ id: 'cancel_property', title: 'Cancel' }],
+    });
+    await saveBotMessage(conversationId, reply, sendRes.messageId);
+    return;
+  }
+
   await sendPropertyDraftPreview(
     phoneNumberId,
     accessToken,
@@ -1043,9 +1067,11 @@ async function sendPropertyDraftPreviewDebounced(
     });
     if (!currentSession) return;
 
+    const draft = await recordSellerQuestion(currentSession);
     sendAttempted = true;
+    if (!draft) return;
     await deliverPropertyDraftPreview(
-      currentSession,
+      { ...currentSession, draft_data: draft },
       header,
       phoneNumberId,
       accessToken,
@@ -5556,6 +5582,12 @@ export async function processExternalListingMessage(
       text: reply,
     });
     await saveBotMessage(conversation.id, reply, sendRes.messageId);
+    await recordSellerSubmission({
+      accountId,
+      contactId: contactRecord.id,
+      sellerName: draft.seller_intake?.name ?? null,
+      property: prop,
+    });
     return true;
   }
 
@@ -5593,7 +5625,10 @@ export async function processExternalListingMessage(
           photoSessionId,
           (latestSession) => {
             const currentDraft = latestSession.draft_data;
-            const updatedDraft = addPhotoToDraft(currentDraft, photo);
+            const updatedDraft = completeSellerDraft(
+              addPhotoToDraft(currentDraft, photo),
+              currentDraft.seller_intake
+            );
 
             const validation = validateDraft(updatedDraft);
             const nextStatus = validation.isValid
@@ -5679,7 +5714,10 @@ export async function processExternalListingMessage(
     return true;
   }
 
-  if (message.type === 'document') {
+  if (
+    message.type === 'document' ||
+    (!cleanedText && (message.type === 'audio' || message.type === 'video'))
+  ) {
     const sendRes = await sendTextMessage({
       phoneNumberId,
       accessToken,
@@ -5708,13 +5746,24 @@ export async function processExternalListingMessage(
       supabaseAdmin(),
       propSession.id,
       async (latestSession) => {
+        const answer = readSellerAnswer(latestSession.draft_data, cleanedText);
+        const { seller_intake: sellerIntake, ...currentDraft } = answer.draft;
+        if (answer.request === null) {
+          return {
+            draft_data: completeSellerDraft(currentDraft, sellerIntake),
+            status: 'collecting',
+          };
+        }
         if (!charged) {
           charged = true;
           await softBurn(accountId, 'chatbot_classify');
         }
-        const currentDraft = latestSession.draft_data;
-        let updatedDraft = await updateListingDraft(currentDraft, cleanedText);
+        let updatedDraft = await updateListingDraft(
+          currentDraft,
+          answer.request
+        );
         updatedDraft = await backfillLocationFromMapLink(updatedDraft);
+        updatedDraft = completeSellerDraft(updatedDraft, sellerIntake);
 
         const validation = validateDraft(updatedDraft);
         const nextStatus = validation.isValid

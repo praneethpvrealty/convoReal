@@ -55,6 +55,7 @@ import type { Contact } from '@/types';
 import { syncContactPreferences } from '@/lib/contacts/preference-sync';
 import { generateMatchEventForContact } from '@/lib/radar/engine';
 import { createNotification } from '@/lib/notifications/create';
+import { newSellerDraft, sellerIntakeIntro } from '@/lib/ai/seller-intake';
 import { BRIDGE_REPLY_HINT } from '@/lib/whatsapp/reply-bridge';
 import { resolveTeamForAgent } from '@/lib/whatsapp/routing-engine';
 import { logListingsSent } from '@/lib/whatsapp/share-property-send';
@@ -1597,15 +1598,6 @@ async function executeHandoff(
   await endRun(db, run.id, 'handed_off', 'handoff_node');
 }
 
-const DEFAULT_LISTING_INTAKE_PROMPT =
-  '📋 *List Your Property*\n\n' +
-  'Ready to get your property in front of serious buyers? Just share a few details and photos, ' +
-  "and we'll put together a polished listing for you.\n\n" +
-  '• 📸 *Photos* — any angle, as many as you have\n' +
-  '• 📝 *Details* — location, price, type, BHK, area, amenities, anything else worth mentioning\n\n' +
-  "Send it all at once or a bit at a time — we'll piece it together and show you a preview before it goes live.\n\n" +
-  '_Type *cancel* anytime to stop._';
-
 /** Reply id for the "Talk to an Agent" button shown when an account's
  *  property limit blocks a new WhatsApp submission. Handled explicitly
  *  by `processExternalListingMessage` when an active session exists. */
@@ -1691,13 +1683,21 @@ async function executeStartPropertyIntake(
     return;
   }
 
+  const { data: seller } = await db
+    .from('contacts')
+    .select('name, classification')
+    .eq('id', run.contact_id!)
+    .eq('account_id', run.account_id)
+    .maybeSingle();
+  const draft = newSellerDraft(seller ?? {});
+
   try {
     const { whatsapp_message_id } = await engineSendText({
       accountId: run.account_id,
       userId: run.user_id,
       conversationId: run.conversation_id!,
       contactId: run.contact_id!,
-      text: cfg.intro_text || DEFAULT_LISTING_INTAKE_PROMPT,
+      text: sellerIntakeIntro(cfg.intro_text, draft),
     });
     await logEvent(db, run.id, 'message_sent', node.node_key, {
       node_type: 'start_property_intake',
@@ -1715,7 +1715,7 @@ async function executeStartPropertyIntake(
   const { error: insertErr } = await db.from('property_draft_sessions').insert({
     account_id: run.account_id,
     contact_id: run.contact_id!,
-    draft_data: { images: [] },
+    draft_data: draft,
     status: 'collecting',
     session_mode: 'external',
   });
