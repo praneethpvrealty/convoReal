@@ -173,6 +173,12 @@ vi.mock('@/lib/voice/reminder-call', () => ({
   placeReminderCall: (...args: unknown[]) => placeReminderCall(...args),
 }));
 
+const sendTemplateMessage = vi.fn();
+vi.mock('@/lib/whatsapp/meta-api', () => ({
+  sendTemplateMessage: (...args: unknown[]) => sendTemplateMessage(...args),
+}));
+vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: () => 'test-token' }));
+
 import {
   buildReminderTemplateContent,
   checkAndSendAppointmentReminders,
@@ -231,6 +237,7 @@ const REARMED_AT = '2026-08-01T05:30:00.000Z';
 beforeEach(() => {
   enqueueReminderAudioJob.mockReset();
   enqueueReminderAudioJob.mockResolvedValue(true);
+  sendTemplateMessage.mockReset();
   placeReminderCall.mockReset();
   placeReminderCall.mockResolvedValue(true);
   sendWhatsAppMessageAndPersist.mockReset();
@@ -240,14 +247,143 @@ beforeEach(() => {
   });
   tables.appointments = [];
   tables.contacts = [
-    { id: 'c-call', name: 'Ravi', phone: '+919876543210' },
-    { id: 'c-visit', name: 'Meera', phone: '+919876543211' },
+    {
+      id: 'c-call',
+      account_id: 'acc',
+      name: 'Ravi',
+      phone: '+919876543210',
+    },
+    {
+      id: 'c-visit',
+      account_id: 'acc',
+      name: 'Meera',
+      phone: '+919876543211',
+    },
   ];
   tables.message_templates = [];
   tables.appointment_reminder_log = [];
   tables.conversations = [];
   hooks.beforeClaim = undefined;
   hooks.onAppointmentRead = undefined;
+});
+
+describe('[CAL-028] reminders stay in their workspace', () => {
+  const away = {
+    id: 'c-away',
+    account_id: 'other',
+    name: 'Away Client',
+    phone: '+919876543299',
+  };
+
+  it.each([null, 'voice_call', 'whatsapp_audio'])(
+    'reaches no contact of another workspace (channel %s), and stops retrying',
+    async (channel) => {
+      vi.stubEnv('REDIS_URL', 'redis://unused.invalid');
+      tables.contacts.push({ ...away, preferred_update_channel: channel });
+      tables.conversations = [
+        {
+          account_id: 'acc',
+          contact_id: 'c-away',
+          last_customer_message_at: new Date().toISOString(),
+        },
+      ];
+      tables.appointments = [appointment('a-visit', 'site_visit', 'c-away')];
+      await checkAndSendAppointmentReminders(NOW);
+      vi.unstubAllEnvs();
+
+      expect(placeReminderCall).not.toHaveBeenCalled();
+      expect(enqueueReminderAudioJob).not.toHaveBeenCalled();
+      expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
+      expect(tables.appointment_reminder_log).toHaveLength(0);
+      expect(tables.appointments[0]).toMatchObject({ reminder_1h_sent: true });
+    }
+  );
+
+  it('still reminds its own contact on the same appointment', async () => {
+    tables.contacts.push({ ...away, preferred_update_channel: 'voice_call' });
+    tables.appointments = [
+      {
+        ...appointment('a-visit', 'site_visit', 'c-away'),
+        contact_ids: ['c-away', 'c-visit'],
+      },
+    ];
+    await checkAndSendAppointmentReminders(NOW);
+    expect(placeReminderCall).not.toHaveBeenCalled();
+    expect(
+      sendWhatsAppMessageAndPersist.mock.calls.map(([sent]) => sent.contactId)
+    ).toEqual(['c-visit']);
+  });
+
+  it('judges a contact by each appointment when one sweep covers both workspaces', async () => {
+    tables.contacts.push(away);
+    tables.appointments = [
+      appointment('a-visit', 'site_visit', 'c-away'),
+      { ...appointment('a-away', 'site_visit', 'c-away'), account_id: 'other' },
+    ];
+    await checkAndSendAppointmentReminders(NOW);
+    expect(
+      sendWhatsAppMessageAndPersist.mock.calls.map(([sent]) => [
+        sent.accountId,
+        sent.contactId,
+      ])
+    ).toEqual([['other', 'c-away']]);
+  });
+
+  it.each([
+    ['acc', 1],
+    ['other', 0],
+  ])('a liaison of workspace %s gets %i messages', async (owner, sent) => {
+    tables.whatsapp_config = [
+      {
+        account_id: 'acc',
+        integration_type: 'cloud',
+        phone_number_id: 'number-1',
+        access_token: 'unused',
+      },
+    ];
+    tables.appointments = [
+      {
+        ...appointment('a-visit', 'site_visit', 'c-visit'),
+        remind_liaison: true,
+        liaison_id: 'l-1',
+        liaison: {
+          id: 'l-1',
+          account_id: owner,
+          name: 'Sample Surveyor',
+          phone: '+919876543288',
+        },
+      },
+    ];
+    await checkAndSendAppointmentReminders(NOW);
+    expect(sendTemplateMessage).toHaveBeenCalledTimes(sent);
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(1);
+    expect(tables.appointments[0]).toMatchObject({ reminder_1h_sent: true });
+  });
+
+  it.each([
+    ['acc', 'Listing title', 'Listing street'],
+    ['other', 'Discuss the villa', LOCATION_TO_FOLLOW],
+  ])(
+    'with a property of workspace %s, tells the client "%s" at "%s"',
+    async (owner, title, place) => {
+      tables.appointments = [
+        {
+          ...appointment('a-visit', 'site_visit', 'c-visit'),
+          location: null,
+          property: {
+            id: 'p-1',
+            account_id: owner,
+            title: 'Listing title',
+            location: 'Listing street',
+          },
+        },
+      ];
+      await checkAndSendAppointmentReminders(NOW);
+      const { templateParams } = sendWhatsAppMessageAndPersist.mock.calls[0][0];
+      expect(templateParams[1]).toBe(title);
+      expect(templateParams[3]).toBe(place);
+    }
+  );
 });
 
 describe('checkAndSendAppointmentReminders', () => {
@@ -461,18 +597,126 @@ describe('checkAndSendAppointmentReminders', () => {
     expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
   });
 
-  it('releases a held client reminder when quiet hours end', async () => {
-    const quietEnd = new Date('2026-08-02T02:30:00Z');
-    tables.appointments = [
-      {
-        ...appointment('a-visit', 'site_visit', 'c-visit'),
-        start_time: '2026-08-01T17:30:00Z',
-      },
-    ];
+  it.each([
+    ['later that morning', '2026-08-02T02:45:00Z', 1],
+    ['as quiet hours end', '2026-08-02T02:30:00Z', 0],
+    ['during quiet hours', '2026-08-01T17:30:00Z', 0],
+  ])(
+    '[CAL-030] a reminder held by quiet hours for a visit %s (%s) is sent %i times',
+    async (_when, start_time, sent) => {
+      tables.appointments = [
+        { ...appointment('a-visit', 'site_visit', 'c-visit'), start_time },
+      ];
+      await checkAndSendAppointmentReminders(new Date('2026-08-02T02:30:00Z'));
+      expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(sent);
+    }
+  );
 
-    await checkAndSendAppointmentReminders(quietEnd);
+  describe('[CAL-031] a visit too early for a reminder on the day', () => {
+    // 18:00 IST on 1 August, three hours before the default quiet hours.
+    const EVENING = '2026-08-01T12:30:00Z';
+    const visit = (start_time: string, account?: Row) => {
+      tables.appointments = [
+        {
+          ...appointment('a-visit', 'site_visit', 'c-visit'),
+          start_time,
+          ...(account && { account: { name: 'Sample Realty', ...account } }),
+        },
+      ];
+    };
+    const runAt = (now: string) =>
+      checkAndSendAppointmentReminders(new Date(now));
 
-    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(1);
+    it.each([
+      ['7 AM, before the evening', '2026-08-02T01:30:00Z', '12:15', 0],
+      ['7 AM, as the evening opens', '2026-08-02T01:30:00Z', '12:30', 1],
+      ['7 AM, booked late', '2026-08-02T01:30:00Z', '15:15', 1],
+      ['7 AM, in quiet hours', '2026-08-02T01:30:00Z', '15:30', 0],
+      ['7:59 AM', '2026-08-02T02:29:00Z', '12:30', 1],
+      ['8 AM, reachable on the day', '2026-08-02T02:30:00Z', '12:30', 0],
+      ['12:30 AM', '2026-08-01T19:00:00Z', '12:30', 1],
+      ['10:30 PM the next day', '2026-08-02T17:00:00Z', '12:30', 0],
+      ['7 AM in two days', '2026-08-03T01:30:00Z', '12:30', 0],
+    ])(
+      'starting %s (%s, run at %s UTC) is sent %i times',
+      async (_when, start, time, sent) => {
+        visit(start);
+        await runAt(`2026-08-01T${time}:00Z`);
+        expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(sent);
+      }
+    );
+
+    it.each([
+      ['off', { client_quiet_hours_enabled: false }, EVENING, 0],
+      [
+        'from 5 PM, before they begin',
+        { client_quiet_hours_start: '17:00' },
+        '2026-08-01T08:30:00Z',
+        1,
+      ],
+      [
+        'from 1 AM',
+        { client_quiet_hours_start: '01:00', client_quiet_hours_end: '08:00' },
+        EVENING,
+        1,
+      ],
+      ['until 6 AM', { client_quiet_hours_end: '06:00' }, EVENING, 0],
+    ])(
+      'follows quiet hours the workspace set %s',
+      async (_hours, account, now, sent) => {
+        visit('2026-08-02T01:30:00Z', account);
+        await runAt(now);
+        expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(sent);
+      }
+    );
+
+    it('is reminded once in the evening and not again in the morning', async () => {
+      visit('2026-08-02T01:30:00Z');
+      for (const now of [
+        EVENING,
+        '2026-08-01T12:45:00Z',
+        '2026-08-02T01:15:00Z',
+        '2026-08-02T02:00:00Z',
+      ])
+        await runAt(now);
+      expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(1);
+      expect(tables.appointments[0].reminder_morning_sent).toBe(true);
+      expect(tables.appointment_reminder_log).toMatchObject([
+        { contact_id: 'c-visit', reminder_type: 'morning' },
+      ]);
+    });
+
+    it('still gets the short reminder when quiet hours end before it', async () => {
+      visit('2026-08-02T02:15:00Z');
+      await runAt(EVENING);
+      await runAt('2026-08-02T02:00:00Z');
+      expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(2);
+    });
+
+    it('waits while the client has asked to reschedule', async () => {
+      visit('2026-08-02T01:30:00Z');
+      tables.appointments[0].reschedule_requested_at = '2026-08-01T10:00:00Z';
+      await runAt(EVENING);
+      expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
+    });
+  });
+
+  it('[CAL-030] sends nothing for a visit that starts while the run is under way', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    try {
+      tables.appointments = ['a-first', 'a-second'].map((id) => ({
+        ...appointment(id, 'site_visit', 'c-visit'),
+        start_time: '2026-08-01T06:01:00Z',
+      }));
+      sendWhatsAppMessageAndPersist.mockImplementation(async () => {
+        vi.setSystemTime(NOW.getTime() + 60_000);
+        return { success: true };
+      });
+      await checkAndSendAppointmentReminders(NOW);
+      expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('[CAL-021] sends no reminder to anyone on an appointment whose client asked to reschedule', async () => {
@@ -532,6 +776,7 @@ describe('reminder call charge key', () => {
     tables.contacts = [
       {
         id: 'c-visit',
+        account_id: 'acc',
         name: 'Meera',
         phone: '+919876543211',
         preferred_update_channel: 'voice_call',
@@ -581,6 +826,7 @@ describe('reminder call charge key', () => {
 describe('reminder wording', () => {
   const linkedProperty = {
     id: 'p-1',
+    account_id: 'acc',
     title: '50x70 Commercial Land in 6th Block, Koramangala',
     type: 'Commercial Land',
     location: null,
@@ -646,6 +892,7 @@ describe('reminder wording', () => {
     tables.contacts = [
       {
         id: 'c-visit',
+        account_id: 'acc',
         name: 'Meera',
         phone: '+919876543211',
         preferred_update_channel: 'whatsapp_audio',
@@ -723,7 +970,12 @@ describe('reminder wording', () => {
   });
 
   it('[CAL-013] does not thank a contact for a confirmation another recipient may have made', async () => {
-    tables.contacts.push({ id: 'c-nophone', name: 'Kiran', phone: null });
+    tables.contacts.push({
+      id: 'c-nophone',
+      account_id: 'acc',
+      name: 'Kiran',
+      phone: null,
+    });
     tables.appointments = [
       {
         ...appointment('a-meet', 'meeting', 'c-visit'),

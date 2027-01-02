@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
 type Lookup =
-  'stands' | 'gone' | 'renewed' | 'rearmed' | 'moved' | 'held' | 'error';
+  | 'stands'
+  | 'gone'
+  | 'renewed'
+  | 'rearmed'
+  | 'moved'
+  | 'held'
+  | 'error'
+  | 'started';
 
 const state = vi.hoisted(() => ({
   lookups: [] as Lookup[],
@@ -72,6 +79,10 @@ vi.mock('@/lib/supabase/admin', () => ({
                   ? '2026-09-29T10:05:00.000+00:00'
                   : QUEUED_AT,
               appointment: {
+                start_time:
+                  answer === 'started'
+                    ? '2026-09-29T10:00:00.000+00:00'
+                    : '2099-01-01T00:00:00.000+00:00',
                 reminders_rearmed_at:
                   answer === 'rearmed'
                     ? '2026-09-29T10:02:00.000+00:00'
@@ -243,6 +254,21 @@ describe('processReminderAudioJob', () => {
       expect(state.rpcs.map(([name]) => name)).toEqual([
         'appointment_reminder_hand_back',
       ]);
+    }
+  );
+
+  it.each([
+    ['before it is rendered', ['started'], 0],
+    ['while it rendered', ['stands', 'started'], 1],
+  ] as [string, Lookup[], number][])(
+    '[CAL-030] drops a note whose appointment started %s',
+    async (_when, lookups, burns) => {
+      reset(lookups);
+      await processReminderAudioJob(job);
+      expect(state.burns).toBe(burns);
+      expect(state.sends).toBe(0);
+      expect(state.requeued).toEqual([]);
+      expect(state.rpcs).toEqual([]);
     }
   );
 

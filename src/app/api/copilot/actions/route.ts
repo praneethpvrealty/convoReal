@@ -8,12 +8,14 @@ import {
 import {
   readCopilotActionExecutionRequest,
   readCopilotCommandDecisionRequest,
+  readCopilotCommandEditRequest,
   type CopilotActionExecutionResult,
 } from '@/lib/copilot/actions';
 import {
   cancelCopilotCommand,
   CommandError,
   confirmCopilotCommand,
+  editCopilotCommand,
 } from '@/lib/copilot/command-store';
 import {
   COPILOT_COMMANDS_ENABLED,
@@ -72,14 +74,52 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+async function actingMember() {
+  const ctx = await requireOrgRole('org_agent');
+  if (ctx.isReadOnly) {
+    throw new ForbiddenError(
+      'Read-only members cannot execute Copilot actions.'
+    );
+  }
+  return ctx;
+}
+
+/** Changes a calendar card before it is confirmed. Saves no record. */
+export async function PATCH(request: Request) {
   try {
-    const ctx = await requireOrgRole('org_agent');
-    if (ctx.isReadOnly) {
-      throw new ForbiddenError(
-        'Read-only members cannot execute Copilot actions.'
+    const ctx = await actingMember();
+    const limit = await checkRateLimit(
+      `copilot:card-edit:${ctx.userId}`,
+      RATE_LIMITS.adminAction
+    );
+    if (!limit.success) return rateLimitResponse(limit);
+    if (!COPILOT_COMMANDS_ENABLED) {
+      return NextResponse.json(
+        { error: 'Helper commands are switched off.' },
+        { status: 503 }
       );
     }
+    const parsed = readCopilotCommandEditRequest(
+      await request.json().catch(() => null)
+    );
+    if ('error' in parsed) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+    return NextResponse.json({ data: await editCopilotCommand(ctx, parsed) });
+  } catch (error) {
+    if (error instanceof CommandError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.status }
+      );
+    }
+    return toErrorResponse(error);
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const ctx = await actingMember();
     const limit = await checkRateLimit(
       `copilot:action:${ctx.userId}`,
       RATE_LIMITS.copilotAction

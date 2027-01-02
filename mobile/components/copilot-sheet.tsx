@@ -23,6 +23,7 @@ import {
 import { ClearableTextInput } from '@/components/ui';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { CopilotEntityPicker } from '@/components/copilot-entity-picker';
+import { CopilotEventCardFields } from '@/components/copilot-event-card';
 import { TourBodyText } from '@/components/copilot-tour';
 import { useAuthStore } from '@/lib/auth-store';
 import { openCopilotDesktopWeb } from '@/lib/copilot-links';
@@ -45,6 +46,7 @@ import {
   sendCopilotFeedback,
   transcribeCopilotAudio,
   type CopilotAnswer,
+  type CopilotActionProposal,
   type CopilotActionExecutionResult,
   type CopilotCoverage,
   type CopilotRecordChoice,
@@ -91,6 +93,8 @@ interface SheetTurn {
   supportChannel?: 'whatsapp' | 'email';
   voted?: 'up' | 'down';
   actionState?: ActionState;
+  /** A change to the card is open, so confirming waits for it. */
+  actionEditing?: boolean;
   actionOutcome?: CopilotActionExecutionResult['outcome'];
   actionError?: string;
   actionLink?: string;
@@ -167,7 +171,7 @@ export function CopilotSheet({
       80
     );
     return () => clearTimeout(timer);
-  }, [turns, busy]);
+  }, [turns.length, busy]);
 
   useEffect(() => {
     if (visible || voicePhase !== 'recording') return;
@@ -238,6 +242,7 @@ export function CopilotSheet({
         role: 'assistant',
         text: answer.reply,
         answer: { ...answer, action: firstAction },
+        actionState: firstAction ? 'pending' : undefined,
         question: message,
       },
       ...moreActions.map((action, index): SheetTurn => {
@@ -246,6 +251,7 @@ export function CopilotSheet({
           role: 'assistant',
           text,
           answer: { reply: text, coverage: 'full', action },
+          actionState: 'pending',
         };
       }),
     ]);
@@ -429,6 +435,7 @@ export function CopilotSheet({
     update: Partial<
       Pick<
         SheetTurn,
+        | 'actionEditing'
         | 'actionState'
         | 'actionOutcome'
         | 'actionError'
@@ -445,6 +452,22 @@ export function CopilotSheet({
       )
     );
   };
+
+  /** Shows a changed card. A failure was about the card before the change. */
+  const changeCard = (action: CopilotActionProposal) =>
+    setTurns((current) =>
+      current.map((turn) =>
+        turn.answer?.action?.id === action.id
+          ? {
+              ...turn,
+              answer: { ...turn.answer, action },
+              ...(turn.actionState === 'failed'
+                ? { actionState: 'pending' as const, actionError: undefined }
+                : {}),
+            }
+          : turn
+      )
+    );
 
   const cancelAction = (actionId: string) => {
     if (executingActionIdsRef.current.has(actionId)) return;
@@ -509,6 +532,7 @@ export function CopilotSheet({
     const action = turn?.answer?.action;
     if (
       !action ||
+      turn.actionEditing ||
       turn.actionState === 'running' ||
       turn.actionState === 'completed' ||
       turn.actionState === 'cancelled'
@@ -902,7 +926,20 @@ export function CopilotSheet({
                     </View>
                   </View>
 
-                  {'fields' in a.action ? (
+                  {'event' in a.action && a.action.event ? (
+                    <CopilotEventCardFields
+                      action={a.action}
+                      event={a.action.event}
+                      locked={
+                        turn.actionState !== 'pending' &&
+                        turn.actionState !== 'failed'
+                      }
+                      onChange={changeCard}
+                      onEditing={(actionEditing) =>
+                        updateActionTurn(a.action!.id, { actionEditing })
+                      }
+                    />
+                  ) : 'fields' in a.action ? (
                     <View
                       style={[
                         styles.commandFields,
@@ -1071,13 +1108,19 @@ export function CopilotSheet({
                       <View style={styles.actionButtons}>
                         <Pressable
                           onPress={() => void confirmAction(a.action!.id)}
-                          disabled={turn.actionState === 'running'}
+                          disabled={
+                            turn.actionState === 'running' || turn.actionEditing
+                          }
                           accessibilityRole="button"
                           style={[
                             styles.actionConfirm,
                             {
                               backgroundColor: colors.primary,
-                              opacity: turn.actionState === 'running' ? 0.5 : 1,
+                              opacity:
+                                turn.actionState === 'running' ||
+                                turn.actionEditing
+                                  ? 0.5
+                                  : 1,
                             },
                           ]}
                         >
@@ -1094,7 +1137,10 @@ export function CopilotSheet({
                               { color: colors.onPrimary, fontFamily: f.bold },
                             ]}
                           >
-                            {turn.actionState === 'failed'
+                            {turn.actionState === 'failed' &&
+                            !(
+                              'event' in a.action && a.action.event?.timeAssumed
+                            )
                               ? 'Try again'
                               : a.action.confirmLabel}
                           </Text>

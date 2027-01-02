@@ -4,6 +4,7 @@ import {
   unwrapRelation,
   type AgendaContact,
 } from '@/lib/calendar/agenda-format';
+import { withOwnLinks } from '@/lib/calendar/own-links';
 
 export interface DailyAgendaEvent {
   title: string;
@@ -29,6 +30,11 @@ export interface DailyAgenda {
   undated: DailyAgendaTodo[];
   datedOmitted: boolean;
 }
+
+type AgendaRow = Record<string, unknown> & {
+  account_id: string;
+  contact: unknown;
+};
 
 const MAX_UNDATED = 50;
 const MAX_DATED = 200;
@@ -68,7 +74,7 @@ export async function loadDailyAgenda(
     admin
       .from('appointments')
       .select(
-        'title, event_type, start_time, location, status, contact:contacts(name, phone)'
+        'account_id, title, event_type, start_time, location, status, contact:contacts(account_id, name, phone)'
       )
       .eq('account_id', accountId)
       .or(mine)
@@ -78,7 +84,9 @@ export async function loadDailyAgenda(
       .order('start_time', { ascending: true }),
     admin
       .from('todos')
-      .select('title, priority, due_date, contact:contacts(name, phone)')
+      .select(
+        'account_id, title, priority, due_date, contact:contacts(account_id, name, phone)'
+      )
       .eq('account_id', accountId)
       .eq('completed', false)
       .or(mine)
@@ -88,7 +96,9 @@ export async function loadDailyAgenda(
       .limit(MAX_DATED + 1),
     admin
       .from('todos')
-      .select('title, priority, due_date, contact:contacts(name, phone)')
+      .select(
+        'account_id, title, priority, due_date, contact:contacts(account_id, name, phone)'
+      )
       .eq('account_id', accountId)
       .eq('completed', false)
       .or(mine)
@@ -100,13 +110,15 @@ export async function loadDailyAgenda(
     if (res.error) throw res.error;
   }
 
-  const toTodo = (row: Record<string, unknown>): DailyAgendaTodo => ({
+  const ownContact = (row: { account_id: string; contact: unknown }) =>
+    unwrapRelation(
+      withOwnLinks(row).contact as AgendaContact | AgendaContact[] | null
+    );
+  const toTodo = (row: AgendaRow): DailyAgendaTodo => ({
     title: String(row.title ?? ''),
     priority: String(row.priority ?? 'medium'),
     dueDate: (row.due_date as string | null) ?? null,
-    contact: unwrapRelation(
-      row.contact as AgendaContact | AgendaContact[] | null
-    ),
+    contact: ownContact(row),
   });
   const byPriority = (a: DailyAgendaTodo, b: DailyAgendaTodo) =>
     rank(a.priority) - rank(b.priority) ||
@@ -116,15 +128,13 @@ export async function loadDailyAgenda(
   return {
     date,
     label,
-    events: (events.data ?? []).map((row: Record<string, unknown>) => ({
+    events: (events.data ?? []).map((row: AgendaRow) => ({
       title: String(row.title ?? ''),
       eventType: (row.event_type as string | null) ?? null,
       startTime: String(row.start_time),
       location: (row.location as string | null) ?? null,
       status: String(row.status ?? 'scheduled'),
-      contact: unwrapRelation(
-        row.contact as AgendaContact | AgendaContact[] | null
-      ),
+      contact: ownContact(row),
     })),
     dated: datedRows.slice(0, MAX_DATED).map(toTodo).sort(byPriority),
     undated: (undated.data ?? []).map(toTodo).sort(byPriority),

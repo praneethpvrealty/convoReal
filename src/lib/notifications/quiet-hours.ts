@@ -10,6 +10,8 @@ export interface QuietPeriod {
 
 export interface QuietPeriodStatus {
   isQuiet: boolean;
+  /** When the running quiet period began. */
+  quietSince?: Date;
   deliverAt: Date | null;
 }
 
@@ -68,7 +70,10 @@ export function quietPeriodStatus(
       IST_OFFSET_MINUTES * 60_000
   );
 
-  return { isQuiet: true, deliverAt };
+  const lengthMinutes = (end - start + 24 * 60) % (24 * 60);
+  const quietSince = new Date(deliverAt.getTime() - lengthMinutes * 60_000);
+
+  return { isQuiet: true, quietSince, deliverAt };
 }
 
 /** Held while either the buyer alert hold or the workspace's own client

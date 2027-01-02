@@ -70,6 +70,7 @@ import {
   type AgendaProperty,
 } from '@/lib/calendar/agenda-format';
 import { agendaPdfLinkFor, istDateOf } from '@/lib/calendar/agenda-pdf-link';
+import { withOwnLinks } from '@/lib/calendar/own-links';
 
 const EVENT_TYPE_EMOJI: Record<string, string> = {
   site_visit: '📍',
@@ -1261,7 +1262,7 @@ export async function tryHandleOwnerScheduling(
       admin
         .from('appointments')
         .select(
-          'title, event_type, start_time, location, status, contact:contacts(id, name, phone), property:properties(id, title, property_code)'
+          'account_id, title, event_type, start_time, location, status, contact:contacts(id, account_id, name, phone), property:properties(id, account_id, title, property_code)'
         )
         .eq('account_id', accountId)
         .or(
@@ -1279,7 +1280,7 @@ export async function tryHandleOwnerScheduling(
       admin
         .from('todos')
         .select(
-          'title, priority, due_date, contact:contacts(id, name, phone), property:properties(id, title, property_code)'
+          'account_id, title, priority, due_date, contact:contacts(id, account_id, name, phone), property:properties(id, account_id, title, property_code)'
         )
         .eq('account_id', accountId)
         .eq('completed', false)
@@ -1293,8 +1294,8 @@ export async function tryHandleOwnerScheduling(
     ]);
     const reply = formatAgendaMessage(
       label,
-      (events || []) as unknown as AgendaEvent[],
-      (todos || []) as unknown as AgendaTodo[],
+      (events || []).map(withOwnLinks) as unknown as AgendaEvent[],
+      (todos || []).map(withOwnLinks) as unknown as AgendaTodo[],
       {
         dayStartIso: startIso,
         pdfUrl: agendaPdfLinkFor({
@@ -1442,7 +1443,7 @@ export async function tryHandleOwnerScheduling(
     admin
       .from('appointments')
       .select(
-        'id, title, event_type, start_time, location, contact:contacts(name)'
+        'id, account_id, title, event_type, start_time, location, contact:contacts(account_id, name)'
       )
       .eq('account_id', accountId)
       .eq('status', 'scheduled')
@@ -1470,7 +1471,7 @@ export async function tryHandleOwnerScheduling(
     .filter(Boolean) as string[];
 
   const candidateItems: CandidateScheduleItem[] = [
-    ...(openAppts || []).map((a) => ({
+    ...(openAppts || []).map(withOwnLinks).map((a) => ({
       id: a.id as string,
       type: 'appointment' as const,
       title: a.title as string,

@@ -28,6 +28,7 @@ import type {
   CopilotActionProposal,
   CopilotCommandCancelResult,
   CopilotCommandDecisionRequest,
+  CopilotCommandEditRequest,
   CopilotCommandExecutionResult,
   CopilotCommandUndoRequest,
   CopilotCommandUndoResult,
@@ -36,6 +37,8 @@ import {
   actionableEventDrafts,
   buildCommandProposal,
   buildEventCommandDraft,
+  changeEventPayload,
+  eventCommandDraft,
   readEventCommandPayload,
 } from './command-drafts';
 import {
@@ -249,7 +252,8 @@ export async function runCopilotCommand(
     draft: buildEventCommandDraft(
       draft,
       resolveEventDraft(draft, directory, { keepUnmatchedNames: true }),
-      input.message
+      input.message,
+      directory.contacts
     ),
   }));
   const [first, ...rest] = built;
@@ -652,6 +656,65 @@ export async function cancelCopilotCommand(
   };
 }
 
+/** A live contact of this workspace that the member may see. */
+async function findLinkableContact(
+  ctx: AccountContext,
+  contactId: string
+): Promise<{ id: string; name: string | null } | null> {
+  const { data, error } = await ctx.supabase
+    .from('contacts')
+    .select('id, name')
+    .eq('id', contactId)
+    .eq('account_id', ctx.accountId)
+    .eq('is_merged', false)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data as { id: string; name: string | null } | null;
+}
+
+/** Changes a calendar card before it is saved. The card stays the stored
+ *  proposal: confirming still writes only what is held here. */
+export async function editCopilotCommand(
+  ctx: AccountContext,
+  request: CopilotCommandEditRequest,
+  now: Date = new Date()
+): Promise<CopilotActionProposal> {
+  const row = await loadCommand(ctx, request);
+  const payload = readEventCommandPayload(row.payload);
+  if (row.status !== 'proposed' || !payload) {
+    throw new CommandError('This card can no longer be changed.', 409);
+  }
+  if (
+    now.getTime() - new Date(row.created_at).getTime() >
+    COMMAND_CONFIRM_WINDOW_MS
+  ) {
+    throw new CommandError('This card has expired. Ask again to redo it.', 410);
+  }
+
+  let contact: { id: string; name: string } | null = null;
+  if (request.changes.contactId) {
+    const found = await findLinkableContact(ctx, request.changes.contactId);
+    if (!found) throw new CommandError('That contact was not found.', 404);
+    contact = { id: found.id, name: found.name?.trim() || 'Unnamed contact' };
+  }
+  const changed = changeEventPayload(payload, request.changes, contact);
+  if (!changed) throw new CommandError('Pick a date first.', 400);
+
+  const { data, error } = await supabaseAdmin()
+    .from('copilot_commands')
+    .update({ payload: changed })
+    .eq('id', row.id)
+    .eq('account_id', ctx.accountId)
+    .eq('status', 'proposed')
+    .eq('updated_at', row.updated_at)
+    .select('id');
+  if (error) throw new Error(error.message);
+  if (!data?.length) {
+    throw new CommandError('This card just changed. Please try again.', 409);
+  }
+  return buildCommandProposal(row.id, eventCommandDraft(changed, now));
+}
+
 /** Runs an instruction that corrects a draft still waiting. The replaced
  *  draft gives its command back before the new one is counted and is
  *  cancelled once the new draft exists, so a chain of corrections costs one
@@ -704,16 +767,14 @@ async function claimCommand(
 ): Promise<string | null> {
   const admin = supabaseAdmin();
   const entityId = row.entity_id ?? globalThis.crypto.randomUUID();
-  let claim = admin
+  const { data, error } = await admin
     .from('copilot_commands')
     .update({ status: 'confirming', entity_id: entityId })
     .eq('id', row.id)
     .eq('account_id', ctx.accountId)
-    .eq('status', row.status);
-  if (row.status === 'confirming') {
-    claim = claim.eq('updated_at', row.updated_at);
-  }
-  const { data, error } = await claim.select('id');
+    .eq('status', row.status)
+    .eq('updated_at', row.updated_at)
+    .select('id');
   if (error) throw new Error(error.message);
   return data && data.length > 0 ? entityId : null;
 }
@@ -760,6 +821,19 @@ export async function confirmCopilotCommand(
   const payload = readEventCommandPayload(row.payload);
   if (!payload) {
     throw new CommandError('This card can no longer be saved.', 409);
+  }
+
+  // The contact may have been merged, deleted or reassigned since the card was
+  // made. A card picked up again after a crash may already be saved as it was.
+  if (
+    row.status === 'proposed' &&
+    payload.contact_id &&
+    !(await findLinkableContact(ctx, payload.contact_id))
+  ) {
+    throw new CommandError(
+      'That contact is no longer available. Change the person on the card, then try again.',
+      409
+    );
   }
 
   const entityId = await claimCommand(ctx, row);

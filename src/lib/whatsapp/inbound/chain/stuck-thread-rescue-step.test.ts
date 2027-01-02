@@ -34,6 +34,7 @@ let flowActive = false;
 let sessionTable: string | null = null;
 let agentLookupFails = false;
 let appointmentsFail = false;
+let appointmentRows: Record<string, unknown>[] = [];
 let contactState: Record<string, boolean> | null = {};
 let messageRows: Record<string, unknown>[] = [];
 const filters: Record<string, [string, unknown][]> = {};
@@ -85,7 +86,9 @@ function fakeAdmin() {
               : messageRows
             : (table === 'flow_runs' && flowActive) || table === sessionTable
               ? [{ id: 'run-1' }]
-              : [],
+              : table === 'appointments'
+                ? appointmentRows
+                : [],
       }));
       (chain as { then: unknown }).then = (
         resolve: (v: { data: unknown; error: null }) => void
@@ -141,6 +144,7 @@ beforeEach(() => {
   sessionTable = null;
   agentLookupFails = false;
   appointmentsFail = false;
+  appointmentRows = [];
   contactState = {};
   updates.length = 0;
   for (const key of Object.keys(filters)) delete filters[key];
@@ -402,3 +406,23 @@ describe('[INB-056] the stuck-conversation rescue step', () => {
     expect(filters.whatsapp_config).toBeUndefined();
   });
 });
+
+it.each([
+  ['acc-1', 'Site visit on .* at Sample Villa'],
+  ['acc-2', 'Site visit on [^V]* IST"'],
+])(
+  '[CAL-029] with a property of workspace %s, tells the model "%s"',
+  async (owner, expected) => {
+    appointmentRows = [
+      {
+        account_id: 'acc-1',
+        title: 'Site visit',
+        start_time: new Date().toISOString(),
+        property: { account_id: owner, title: 'Sample Villa' },
+      },
+    ];
+    await stuckThreadRescue(ctx(REPEAT));
+    const [, brief] = vi.mocked(rescueStuckThread).mock.calls[0];
+    expect(JSON.stringify(brief.appointments)).toMatch(new RegExp(expected));
+  }
+);

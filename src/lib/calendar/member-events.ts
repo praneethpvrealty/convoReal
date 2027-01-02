@@ -9,6 +9,9 @@ import {
   type FeedTodo,
   type IcsEvent,
 } from '@/lib/calendar/ics-feed';
+import { withOwnLinks } from '@/lib/calendar/own-links';
+
+type Scoped<T> = T & { account_id: string };
 
 export async function activeMemberAccountName(
   admin: SupabaseClient,
@@ -43,8 +46,8 @@ export async function loadMemberCalendarEvents(
     admin
       .from('appointments')
       .select(
-        'id, title, description, agenda, start_time, end_time, location, event_type, updated_at, ' +
-          'contact:contacts(name, phone), property:properties(title)'
+        'id, account_id, title, description, agenda, start_time, end_time, location, event_type, updated_at, ' +
+          'contact:contacts(account_id, name, phone), property:properties(account_id, title)'
       )
       .eq('account_id', accountId)
       .or(ownedBy)
@@ -56,8 +59,8 @@ export async function loadMemberCalendarEvents(
     admin
       .from('todos')
       .select(
-        'id, title, description, due_date, priority, updated_at, ' +
-          'contact:contacts(name, phone), property:properties(title)'
+        'id, account_id, title, description, due_date, priority, updated_at, ' +
+          'contact:contacts(account_id, name, phone), property:properties(account_id, title)'
       )
       .eq('account_id', accountId)
       .or(ownedBy)
@@ -71,11 +74,11 @@ export async function loadMemberCalendarEvents(
   if (todos.error) throw todos.error;
 
   return [
-    ...(appointments.data as unknown as FeedAppointment[]).map((a) =>
-      appointmentToIcsEvent(a, appUrl)
+    ...(appointments.data as unknown as Scoped<FeedAppointment>[]).map((a) =>
+      appointmentToIcsEvent(withOwnLinks(a), appUrl)
     ),
-    ...(todos.data as unknown as FeedTodo[]).map((t) =>
-      todoToIcsEvent(t, appUrl)
+    ...(todos.data as unknown as Scoped<FeedTodo>[]).map((t) =>
+      todoToIcsEvent(withOwnLinks(t), appUrl)
     ),
   ].filter((event): event is IcsEvent => event !== null);
 }

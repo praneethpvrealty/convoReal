@@ -354,23 +354,24 @@ These numbers drift with every feature. Re-count rather than trusting them if a 
 
 All commands run from the project root unless noted.
 
-| Command                    | What it does                                                                             |
-| -------------------------- | ---------------------------------------------------------------------------------------- |
-| `npm install`              | Install Node dependencies.                                                               |
-| `npm run dev`              | Start Next.js dev server on `http://localhost:3000` (Turbopack).                         |
-| `npm run build`            | Production build. Next.js also runs its own typecheck here.                              |
-| `npm start`                | Start the production Next.js server.                                                     |
-| `npm run typecheck`        | `tsc --noEmit` — fast TypeScript-only check.                                             |
-| `npm run lint`             | ESLint via `eslint-config-next`.                                                         |
-| `npm run format`           | Prettier write.                                                                          |
-| `npm run format:check`     | Prettier check (useful in CI).                                                           |
-| `npm test`                 | Run Vitest unit tests (no network, dummy secrets).                                       |
-| `npm run test:watch`       | Run Vitest in watch mode.                                                                |
-| `npm run test:integration` | Run integration tests against the live Supabase project (requires `.env.local` secrets). |
-| `npm run worker`           | Run the Redis webhook queue worker (`tsx src/scripts/queue-worker.ts`).                  |
-| `npm run queue:replay-dlq` | Replay dead-letter queue messages back into the main queue.                              |
-| `npm run check-db`         | Run `src/scripts/check-documents-column.ts`.                                             |
-| `npm run reconcile-pins`   | Reconcile property map pins with derived coordinates.                                    |
+| Command                    | What it does                                                                                                                       |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `npm install`              | Install Node dependencies.                                                                                                         |
+| `npm run dev`              | Start Next.js dev server on `http://localhost:3000` (Turbopack).                                                                   |
+| `npm run build`            | Production build. Next.js also runs its own typecheck here.                                                                        |
+| `npm start`                | Start the production Next.js server.                                                                                               |
+| `npm run typecheck`        | `tsc --noEmit` — fast TypeScript-only check.                                                                                       |
+| `npm run lint`             | ESLint via `eslint-config-next`.                                                                                                   |
+| `npm run format`           | Prettier write.                                                                                                                    |
+| `npm run format:check`     | Prettier check (useful in CI).                                                                                                     |
+| `npm test`                 | Run Vitest unit tests (no network, dummy secrets).                                                                                 |
+| `npm run test:watch`       | Run Vitest in watch mode.                                                                                                          |
+| `npm run test:local-db`    | Run tests against a private PostgreSQL server the run creates and deletes. Needs PostgreSQL installed; uses no secrets or network. |
+| `npm run test:integration` | Run integration tests against the live Supabase project (requires `.env.local` secrets).                                           |
+| `npm run worker`           | Run the Redis webhook queue worker (`tsx src/scripts/queue-worker.ts`).                                                            |
+| `npm run queue:replay-dlq` | Replay dead-letter queue messages back into the main queue.                                                                        |
+| `npm run check-db`         | Run `src/scripts/check-documents-column.ts`.                                                                                       |
+| `npm run reconcile-pins`   | Reconcile property map pins with derived coordinates.                                                                              |
 
 CI (`.github/workflows/ci.yml`) is tiered. A `changes` job classifies the diff, then `lint`, `typecheck` and `test` run in parallel whenever web paths changed, `format` (`npm run format:check`) runs on every pull request because Prettier covers every area at once, and the `mobile` job runs only when `mobile/**` changed. `build` runs on `merge_group` and `push: main`, and on a pull request **only when the diff adds or renames a route** (`newRoutes` in the `changes` job: any added/renamed `route.ts`, `page.tsx`, `layout.tsx`, `default.tsx`, `loading|error|not-found.tsx`, plus `next.config.ts` and `ci.yml` itself). An ordinary PR skips it, because Vercel already builds every push and `typecheck` covers the same type errors; a _new_ route is the case neither of those catches, since its failure surfaces at build time and nowhere earlier. `.next/cache` is restored between runs. Expect Build to run on your PR whenever you add a route — that is the gate working, not a misconfiguration. `ci` is an `if: always()` gate job and is the single status check to mark required; do not require the individual jobs, since a skipped job never reports. Run the same commands locally before pushing. When a `package.json` or lockfile changes, the `audit` job runs `npm audit --omit=dev` on the root, `mobile/` and `mcp/` lockfiles and fails only on a high or critical advisory the change adds over its base (`src/scripts/audit-new-advisories.mjs`); every lockfile already carries some, which is why it does not fail on those. `.github/workflows/codeql.yml` runs CodeQL (`security-extended`) over JavaScript/TypeScript, Go and the workflows on every PR, on `main` and weekly; it is not part of the `ci` gate, and its findings appear under Security → Code scanning.
 
@@ -740,7 +741,8 @@ Meta Cloud API
 - **Framework**: Vitest on Node 22+.
 - **Unit tests**: `src/**/*.test.ts` / `src/**/*.test.tsx`. Run with `npm test`. They use dummy secrets and do not touch the network.
 - **Integration tests**: `src/**/*.integration.test.ts`. Run with `npm run test:integration`. They hit the live Supabase project using `SUPABASE_SERVICE_ROLE_KEY` and skip if credentials are absent.
-- **Mobile tests**: `mobile/lib/**/*.test.ts`. Run with `cd mobile && npm test` (separate Vitest config and dependency tree). Pure logic only — modules that import Supabase, Expo or React Native have no runtime under a plain Node runner.
+- **Local database tests**: `src/**/*.localdb.ts`. Run with `npm run test:local-db`. `src/test/local-db` starts a throwaway PostgreSQL server with no network port, replays `supabase/migrations/` (a short, explained skip list aside) and deletes it afterwards, so RLS, triggers, constraints and real concurrency can be tested on invented data. PostgREST and Supabase Auth are not part of it, and CI does not run it.
+- **Mobile tests**: `mobile/lib/**/*.test.ts` and `mobile/components/**/*.test.tsx`. Run with `cd mobile && npm test` (separate Vitest config and dependency tree). `lib` tests are pure logic — modules that import Supabase, Expo or React Native have no runtime under a plain Node runner. A component test opts into happy-dom, renders through react-native-web and mocks those modules (see `copilot-meeting-card.test.tsx`); it does not replace a check on a phone.
 - **MCP server tests**: `mcp/src/**/*.test.ts`. Run with `cd mcp && npm test` (separate Vitest config and dependency tree, like mobile). They stand up a real HTTP server as `/api/v1` and drive the real MCP server through a real client, so nothing but the app itself is mocked.
 - **Go tests**: `cd go-ingress && go test`.
 - **Husky pre-commit**: runs `eslint` and `vitest related` over staged `src/**` TypeScript only (see `.husky/pre-commit`). The full suite is CI's job.

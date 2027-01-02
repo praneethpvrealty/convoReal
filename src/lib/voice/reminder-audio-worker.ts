@@ -132,17 +132,18 @@ function isLegacy(job: ReminderAudioJob): boolean {
  * and a fresh note is on its way. A claim that stands while the client
  * has asked to reschedule is held: the note's time is in question, so
  * it goes back to the cron, which sends nothing until the request is
- * resolved. Throws when the database did not answer, so the caller can
+ * resolved. Once the appointment has started there is nothing left to
+ * remind about. Throws when the database did not answer, so the caller can
  * requeue rather than drop.
  */
 async function claimStands(
   admin: SupabaseClient,
   job: ReminderAudioJob
-): Promise<'stands' | 'superseded' | 'held'> {
+): Promise<'stands' | 'superseded' | 'held' | 'started'> {
   const { data, error } = await admin
     .from('appointment_reminder_log')
     .select(
-      'id, created_at, appointment:appointments(reminders_rearmed_at, reschedule_requested_at)'
+      'id, created_at, appointment:appointments(start_time, reminders_rearmed_at, reschedule_requested_at)'
     )
     .eq('id', job.claimId!)
     .eq('account_id', job.accountId)
@@ -157,6 +158,7 @@ async function claimStands(
     Array.isArray(data.appointment) ? data.appointment[0] : data.appointment
   ) as
     | {
+        start_time: string;
         reminders_rearmed_at: string | null;
         reschedule_requested_at?: string | null;
       }
@@ -168,6 +170,9 @@ async function claimStands(
       ? sameInstant(rearmedAt, job.rearmedAt)
       : !rearmedAt || claimedAt >= new Date(rearmedAt).getTime();
   if (!current) return 'superseded';
+  if (appointment && new Date(appointment.start_time) <= new Date()) {
+    return 'started';
+  }
   return appointment?.reschedule_requested_at ? 'held' : 'stands';
 }
 
@@ -213,7 +218,7 @@ async function claimGate(
       return retainUntilPersisted(admin, job, job.attempts ?? 0, false);
     }
     console.log(
-      `[reminder-audio] Claim ${job.claimId} for appt ${job.appointmentId} was superseded — dropping the queued ${job.reminderType} note`
+      `[reminder-audio] Claim ${job.claimId} for appt ${job.appointmentId}: ${standing} — dropping the queued ${job.reminderType} note`
     );
     return 'drop';
   } catch (err) {

@@ -205,7 +205,9 @@ export default function NotificationSettingsScreen() {
               style={{ fontSize: 12, lineHeight: 17, color: colors.textMuted }}
             >
               WhatsApp and push reminders wait until quiet hours end. In-app
-              reminders still appear on time.
+              reminders still appear on time. A meeting reminder still waiting
+              when the meeting starts is not sent. Clients with a meeting too
+              early for a reminder on the day get it the evening before.
             </Text>
             {(
               [

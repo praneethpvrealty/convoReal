@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { withOwnLinks } from '@/lib/calendar/own-links';
 import { createNotification } from '@/lib/notifications/create';
 import { PORTALS, type PortalKey } from '@/lib/portals/post-kit';
 
@@ -28,6 +29,7 @@ interface PortalListingRow {
   expires_on: string | null;
   property: {
     id: string;
+    account_id: string;
     title: string | null;
     property_code: string | null;
   } | null;
@@ -267,7 +269,7 @@ export async function sendPortalExpiryReminders(
   const { data, error } = await admin
     .from('property_portal_listings')
     .select(
-      'id, account_id, user_id, portal, listing_url, posted_at, expires_on, property:properties(id, title, property_code)'
+      'id, account_id, user_id, portal, listing_url, posted_at, expires_on, property:properties(id, account_id, title, property_code)'
     )
     .eq('status', 'active')
     .order('posted_at', { ascending: true })
@@ -278,7 +280,9 @@ export async function sendPortalExpiryReminders(
     return 0;
   }
 
-  const listings = (data || []) as unknown as PortalListingRow[];
+  const listings = ((data || []) as unknown as PortalListingRow[]).map(
+    withOwnLinks
+  );
   const ownerFallbacks = await ownerByAccount([
     ...new Set(
       listings

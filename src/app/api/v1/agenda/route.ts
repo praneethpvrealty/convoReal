@@ -14,10 +14,26 @@
 import { NextResponse } from 'next/server';
 
 import { withApiKeyAuth } from '@/lib/auth/api-keys';
+import { withOwnLinks } from '@/lib/calendar/own-links';
 
 const DEFAULT_DAYS = 7;
 const MAX_DAYS = 90;
 const MAX_ITEMS = 100;
+
+type Scoped = { account_id: string };
+type AgendaRow = Scoped & { contact: Scoped | null; property: Scoped | null };
+
+const withoutAccountId = (row: object) => ({ ...row, account_id: undefined });
+
+/** The row without links into another workspace. `ctx.db` skips RLS. */
+function ownRow(row: AgendaRow) {
+  const { contact, property, ...item } = withOwnLinks(row);
+  return {
+    ...withoutAccountId(item),
+    contact: contact && withoutAccountId(contact),
+    property: property && withoutAccountId(property),
+  };
+}
 
 /** Parse a YYYY-MM-DD or full ISO timestamp; null if unusable. */
 function parseDate(raw: string | null): Date | null {
@@ -53,9 +69,9 @@ export const GET = withApiKeyAuth('read', async (ctx, req) => {
     ctx.db
       .from('appointments')
       .select(
-        'id, title, description, start_time, end_time, location, status, ' +
-          'contact:contacts(id, name, phone), ' +
-          'property:properties(id, title, location, sublocality)'
+        'id, account_id, title, description, start_time, end_time, location, status, ' +
+          'contact:contacts(id, account_id, name, phone), ' +
+          'property:properties(id, account_id, title, location, sublocality)'
       )
       .eq('account_id', ctx.accountId)
       .neq('status', 'cancelled')
@@ -66,9 +82,9 @@ export const GET = withApiKeyAuth('read', async (ctx, req) => {
     ctx.db
       .from('todos')
       .select(
-        'id, title, description, due_date, priority, completed, ' +
-          'contact:contacts(id, name, phone), ' +
-          'property:properties(id, title, location, sublocality)'
+        'id, account_id, title, description, due_date, priority, completed, ' +
+          'contact:contacts(id, account_id, name, phone), ' +
+          'property:properties(id, account_id, title, location, sublocality)'
       )
       .eq('account_id', ctx.accountId)
       .eq('completed', false)
@@ -97,8 +113,10 @@ export const GET = withApiKeyAuth('read', async (ctx, req) => {
     );
   }
 
-  const appointmentRows = appointments.data ?? [];
-  const todoRows = todos.data ?? [];
+  const appointmentRows = (
+    (appointments.data ?? []) as unknown as AgendaRow[]
+  ).map(ownRow);
+  const todoRows = ((todos.data ?? []) as unknown as AgendaRow[]).map(ownRow);
 
   return NextResponse.json({
     from: fromIso,

@@ -12,6 +12,7 @@ import { questionSubjectProperties } from '@/lib/ai/lead-question';
 import { carriesRequirementBrief } from '@/lib/ai/lead-routing';
 import { isPropertyDisinterest } from '@/lib/whatsapp/property-disinterest';
 import { isInboundVisitRequest } from '@/lib/calendar/whatsapp-scheduler';
+import { withOwnLinks } from '@/lib/calendar/own-links';
 import { buildPropertyContext } from '@/lib/showcase/property-qa';
 import { isListingLive } from '@/lib/inventory/listing-status';
 import {
@@ -186,7 +187,9 @@ export async function stuckThreadRescue(
         ),
         admin
           .from('appointments')
-          .select('title, event_type, start_time, property:properties(title)')
+          .select(
+            'account_id, title, event_type, start_time, property:properties(account_id, title)'
+          )
           .eq('account_id', accountId)
           .or(
             `contact_id.eq.${contactRecord.id},contact_ids.cs.{${contactRecord.id}}`
@@ -202,20 +205,22 @@ export async function stuckThreadRescue(
 
     if (appointmentsError) throw new Error(appointmentsError.message);
 
-    const appointments = (appointmentRows ?? []).map((row) => {
-      const property = (
-        Array.isArray(row.property) ? row.property[0] : row.property
-      ) as { title?: string | null } | null;
-      const when = new Date(row.start_time).toLocaleString('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        hour: 'numeric',
-        minute: '2-digit',
+    const appointments = (appointmentRows ?? [])
+      .map(withOwnLinks)
+      .map((row) => {
+        const property = (
+          Array.isArray(row.property) ? row.property[0] : row.property
+        ) as { title?: string | null } | null;
+        const when = new Date(row.start_time).toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          hour: 'numeric',
+          minute: '2-digit',
+        });
+        return `${row.title || row.event_type} on ${when} IST${property?.title ? ` at ${property.title}` : ''}`;
       });
-      return `${row.title || row.event_type} on ${when} IST${property?.title ? ` at ${property.title}` : ''}`;
-    });
 
     return rescueStuckThread(accountId, {
       history,

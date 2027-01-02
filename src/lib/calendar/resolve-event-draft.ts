@@ -19,6 +19,7 @@ export interface EventDraftDirectory {
     phone: string | null;
     last_inquired_property_id: string | null;
     name_tag: string | null;
+    is_merged?: boolean | null;
   }[];
   properties: {
     id: string;
@@ -61,7 +62,7 @@ export async function loadEventDraftDirectory(
   const [{ data: contacts }, { data: properties }] = await Promise.all([
     supabase
       .from('contacts')
-      .select('id, name, phone, last_inquired_property_id, name_tag')
+      .select('id, name, phone, last_inquired_property_id, name_tag, is_merged')
       .eq('account_id', accountId),
     supabase
       .from('properties')

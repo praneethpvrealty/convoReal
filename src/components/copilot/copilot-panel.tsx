@@ -54,6 +54,7 @@ import {
   type EntitySuggestion,
 } from '@/lib/copilot/entities';
 import { CopilotEntityPicker } from './copilot-entity-picker';
+import { CopilotEventCardFields } from './copilot-event-card';
 import {
   COPILOT_APPOINTMENT_COMPLETED_EVENT,
   COPILOT_COMMAND_SAVED_EVENT,
@@ -102,6 +103,8 @@ interface ChatTurn {
   supportRef?: string;
   action?: CopilotActionProposal;
   actionState?: ActionState;
+  /** A change to the card is open, so confirming waits for it. */
+  actionEditing?: boolean;
   actionOutcome?: CopilotActionExecutionResult['outcome'];
   actionError?: string;
   actionLink?: string;
@@ -192,7 +195,7 @@ export function CopilotPanel() {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [turns, busy, panelOpen]);
+  }, [turns.length, busy, panelOpen]);
 
   useEffect(() => {
     if (panelOpen) return;
@@ -233,6 +236,7 @@ export function CopilotPanel() {
     update: Partial<
       Pick<
         ChatTurn,
+        | 'actionEditing'
         | 'actionState'
         | 'actionOutcome'
         | 'actionError'
@@ -249,6 +253,22 @@ export function CopilotPanel() {
       )
     );
   };
+
+  /** Shows a changed card. A failure was about the card before the change. */
+  const changeCard = (action: CopilotActionProposal) =>
+    setTurns((current) =>
+      current.map((turn) =>
+        turn.action?.id === action.id
+          ? {
+              ...turn,
+              action,
+              ...(turn.actionState === 'failed'
+                ? { actionState: 'pending' as const, actionError: undefined }
+                : {}),
+            }
+          : turn
+      )
+    );
 
   const cancelAction = (actionId: string) => {
     if (executingActionIdsRef.current.has(actionId)) return;
@@ -316,6 +336,7 @@ export function CopilotPanel() {
     const action = turn?.action;
     if (
       !action ||
+      turn.actionEditing ||
       turn.actionState === 'running' ||
       turn.actionState === 'completed' ||
       turn.actionState === 'cancelled'
@@ -923,7 +944,20 @@ export function CopilotPanel() {
                     </span>
                   </div>
 
-                  {'fields' in turn.action && (
+                  {'event' in turn.action && turn.action.event ? (
+                    <CopilotEventCardFields
+                      action={turn.action}
+                      event={turn.action.event}
+                      locked={
+                        turn.actionState !== 'pending' &&
+                        turn.actionState !== 'failed'
+                      }
+                      onChange={changeCard}
+                      onEditing={(actionEditing) =>
+                        updateActionTurn(turn.action!.id, { actionEditing })
+                      }
+                    />
+                  ) : 'fields' in turn.action ? (
                     <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-lg bg-slate-950/60 p-2.5 text-[11px]">
                       {turn.action.fields.map((field) => (
                         <div key={field.label} className="contents">
@@ -944,7 +978,7 @@ export function CopilotPanel() {
                         </div>
                       ))}
                     </dl>
-                  )}
+                  ) : null}
 
                   {turn.actionState === 'completed' &&
                   'fields' in turn.action ? (
@@ -1011,14 +1045,20 @@ export function CopilotPanel() {
                       <div className="mt-3 flex gap-2">
                         <button
                           type="button"
-                          disabled={turn.actionState === 'running'}
+                          disabled={
+                            turn.actionState === 'running' || turn.actionEditing
+                          }
                           onClick={() => void confirmAction(turn.action!.id)}
                           className="bg-primary text-primary-foreground flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-bold disabled:opacity-50"
                         >
                           {turn.actionState === 'running' && (
                             <Loader2 className="h-3 w-3 animate-spin" />
                           )}
-                          {turn.actionState === 'failed'
+                          {turn.actionState === 'failed' &&
+                          !(
+                            'event' in turn.action &&
+                            turn.action.event?.timeAssumed
+                          )
                             ? 'Try again'
                             : turn.action.confirmLabel}
                         </button>

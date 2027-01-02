@@ -240,6 +240,42 @@ describe('[ACC-037] an alert held for quiet hours is checked again when it is se
     expect(finished()).toBe(true);
   });
 
+  describe('[CAL-030] about a meeting', () => {
+    const NOW = new Date('2026-08-02T02:00:00Z');
+    const meeting = (start_time: string, notification_type: string) => {
+      held({
+        user_id: 'agent',
+        notification_type,
+        entity_type: 'appointment',
+        entity_id: 'a-1',
+      });
+      tables.appointments = [{ id: 'a-1', account_id: 'acc', start_time }];
+    };
+
+    it.each([
+      ['a reminder before it starts', '02:01', 'appointment_reminder', 1],
+      ['a reminder once it starts', '02:00', 'appointment_reminder', 0],
+      ['an overdue nudge after it', '01:00', 'appointment_overdue', 1],
+      ['a booking alert after it', '01:00', 'appointment_booked', 1],
+    ])('%s (%s, %s) is sent %i times', async (_name, time, type, sent) => {
+      meeting(`2026-08-02T${time}:00Z`, type);
+      expect(await deliverDeferredNotifications(NOW)).toBe(1);
+      expect(send).toHaveBeenCalledTimes(sent);
+      expect(push).toHaveBeenCalledTimes(sent);
+      expect(finished()).toBe(true);
+    });
+
+    it('a reminder waits for a later run when the start cannot be read', async () => {
+      meeting('2026-08-02T03:00:00Z', 'appointment_reminder');
+      failing = 'appointments';
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      expect(await deliverDeferredNotifications(NOW)).toBe(0);
+      expect(reached()).toEqual(NOBODY);
+      expect(finished()).toBe(false);
+      logged.mockRestore();
+    });
+  });
+
   it('keeps the alert for a later run when the recipient cannot be read', async () => {
     held();
     failing = 'profiles';

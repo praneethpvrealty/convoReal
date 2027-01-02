@@ -220,6 +220,10 @@ export async function POST(request: Request) {
         .eq('account_id', accountId)
         .maybeSingle();
 
+      // The id comes from the visitor, so one that is not this workspace's
+      // listing is not linked to the lead or the follow-up task.
+      if (!propData) propertyId = undefined;
+
       if (propData?.user_id) {
         targetAgentUserId = propData.user_id;
 

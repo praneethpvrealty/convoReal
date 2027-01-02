@@ -198,6 +198,25 @@ than a written entry. Newest first.
   nothing. Checkout now answers that international payments are not yet
   available until both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set.
   Razorpay purchases are unchanged.
+- **Reminders and agendas never use another workspace's people or listings.** If
+  an event was wrongly linked to another workspace's contact, liaison or
+  property, its reminders now leave them out: no call or message to them, and no
+  name, number or address in yours. Everyone else on the event is still reminded.
+  The agenda PDF, calendar feed, Google Calendar, the WhatsApp "today" and
+  schedule replies, the agenda API and portal expiry reminders leave them out too.
+- **No meeting reminder goes out once the meeting has started.** One held by quiet
+  hours, or still being retried, used to arrive up to a day late. It is now
+  dropped, for clients, liaisons and your team, and the "Message contact" button
+  says the appointment has already started. The overdue nudge still comes after.
+- **Clients with an early meeting are reminded the evening before.** Quiet hours
+  end at 7:30 AM by default, so a 7 AM visit got no reminder. If quiet hours
+  leave under 30 minutes' notice on the day, clients and liaisons now get the
+  reminder from 6 PM the evening before.
+- **Meetings and to-dos can only be linked to your own workspace's contacts,
+  properties and liaisons.** If the person on a Helper card was merged or removed
+  before you confirm, the card now asks you to pick someone else. Merging contacts
+  and showcase enquiries no longer touch another workspace's records.
+  **Migration required:** `20270101110000_event_links_same_workspace.sql`.
 
 - **Workspaces now say who they are billed as.** Settings → Billing has a Billing
   details section where the workspace owner enters a billing name, address, State
@@ -325,6 +344,10 @@ than a written entry. Newest first.
 
 #### 29 December 2026
 
+- **Fix a Helper meeting card before you save it.** Tap the title, date, time,
+  person or place to change it. If you did not say a time, the card asks for one
+  instead of quietly using 10 am. If it cannot find the person, it suggests the
+  closest contacts and lets you search or add a new one.
 - **Pulse and enquiries now show who passed a listing on.** When someone opens
   the link you sent them and taps Share on a listing, the new link remembers
   them. Whoever opens it shows in Pulse as a guest via that person's link, and

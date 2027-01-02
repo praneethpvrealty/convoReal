@@ -22,7 +22,7 @@ function compare(a: unknown, b: unknown): number {
   return String(a ?? '').localeCompare(String(b ?? ''));
 }
 
-function splitClauses(expression: string): string[] {
+export function splitClauses(expression: string): string[] {
   const out: string[] = [];
   let depth = 0;
   let current = '';

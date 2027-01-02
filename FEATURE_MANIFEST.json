@@ -2471,7 +2471,7 @@
         },
         {
           "id": "CAL-027",
-          "rule": "A voice-note appointment reminder queued before the workspace's client quiet hours and reached by the worker after they began is not sent: the worker checks before rendering and again before each send, and hands the reminder back to the reminder cron, which sends it once the quiet hours end.",
+          "rule": "A voice-note appointment reminder queued before the workspace's client quiet hours and reached by the worker after they began is not sent: the worker checks before rendering and again before each send, and hands the reminder back to the reminder cron, which sends it once the quiet hours end if the appointment has not started (CAL-030).",
           "tests": [
             {
               "file": "src/lib/voice/reminder-audio-worker.test.ts",
@@ -2479,6 +2479,97 @@
             }
           ],
           "guards": ["src/lib/voice/reminder-audio-worker.ts"]
+        },
+        {
+          "id": "CAL-028",
+          "rule": "Appointment and to-do reminders use only contacts, liaisons and properties of the event's own workspace. A linked record of another workspace is never called, messaged or queued for a voice note, and its name, phone, title and address appear in no client reminder, event reminder, morning digest message, overdue nudge, to-do reminder, 'Message contact' send or reschedule notice. The reminder still goes to everyone who does belong, and an appointment left with nobody to reach is marked done instead of being retried every run.",
+          "tests": [
+            {
+              "file": "src/lib/appointments/reminder.test.ts",
+              "case": "[CAL-028]"
+            },
+            {
+              "file": "src/lib/calendar/reminder-workspace.test.ts",
+              "case": "[CAL-028]"
+            },
+            {
+              "file": "src/lib/calendar/agent-reminder-actions.test.ts",
+              "case": "[CAL-028]"
+            },
+            {
+              "file": "src/lib/whatsapp/inbound/reminder-reply.test.ts",
+              "case": "[CAL-028]"
+            }
+          ],
+          "guards": [
+            "src/lib/calendar/own-links.ts",
+            "src/lib/appointments/reminder.ts",
+            "src/lib/calendar/agent-reminders.ts",
+            "src/lib/calendar/todo-reminders.ts"
+          ]
+        },
+        {
+          "id": "CAL-029",
+          "rule": "Every service-role reader of calendar links leaves out a contact or property of another workspace and still lists the event or to-do: the agenda PDF, the calendar feed and Google Calendar sync, the WhatsApp \"today\" reply and event matching, the schedule reply to a client (which lists only the workspace's own events), the stuck-conversation rescue, GET /api/v1/agenda and the portal listing expiry reminder.",
+          "tests": [
+            {
+              "file": "src/lib/calendar/event-link-readers.test.ts",
+              "case": "[CAL-029]"
+            },
+            {
+              "file": "src/lib/whatsapp/inbound/chain/stuck-thread-rescue-step.test.ts",
+              "case": "[CAL-029]"
+            }
+          ],
+          "guards": [
+            "src/lib/calendar/own-links.ts",
+            "src/lib/calendar/daily-agenda.ts",
+            "src/lib/calendar/member-events.ts",
+            "src/app/api/v1/agenda/route.ts",
+            "src/lib/portals/expiry-reminders.ts"
+          ]
+        },
+        {
+          "id": "CAL-030",
+          "rule": "No appointment reminder is sent once the appointment has started. One held by quiet hours or still being retried is dropped: the client and liaison reminder and reminder call, a queued voice note (checked before rendering and again before each send, with its render refunded), and the WhatsApp and push copy of a member's own reminder. The 'Message contact' button sends nothing and tells the agent the appointment has already started. The overdue nudge and booking alerts are not reminders and still go out.",
+          "tests": [
+            {
+              "file": "src/lib/appointments/reminder.test.ts",
+              "case": "[CAL-030]"
+            },
+            {
+              "file": "src/lib/voice/reminder-audio-worker.test.ts",
+              "case": "[CAL-030]"
+            },
+            {
+              "file": "src/lib/notifications/create.recipient.test.ts",
+              "case": "[CAL-030]"
+            },
+            {
+              "file": "src/lib/calendar/agent-reminder-actions.test.ts",
+              "case": "[CAL-030]"
+            }
+          ],
+          "guards": [
+            "src/lib/appointments/reminder.ts",
+            "src/lib/voice/reminder-audio-worker.ts",
+            "src/lib/notifications/create.ts",
+            "src/lib/calendar/agent-reminder-actions.ts"
+          ]
+        },
+        {
+          "id": "CAL-031",
+          "rule": "When the workspace's client quiet hours leave less than 30 minutes' notice on the day, clients and the liaison get the morning reminder the evening before instead: from 6 PM IST, or three hours before quiet hours when those begin earlier, and never during them. With the default hours that is any appointment starting before 8 AM. It is the same reminder, so it is sent once and again only if the appointment moves, and the one-hour reminder still goes out if quiet hours end before the start. An appointment booked after quiet hours began is not covered.",
+          "tests": [
+            {
+              "file": "src/lib/appointments/reminder.test.ts",
+              "case": "[CAL-031]"
+            }
+          ],
+          "guards": [
+            "src/lib/appointments/reminder.ts",
+            "src/lib/notifications/quiet-hours.ts"
+          ]
         }
       ]
     },
@@ -8131,9 +8222,115 @@
           ]
         },
         {
+          "id": "CPL-055",
+          "rule": "When a member names a day but no time, the calendar card says the time was not mentioned, asks What time? with one-tap choices, and its button names the hour it would save (Add at 10:00 am), so a default hour is never saved unseen, and it keeps naming the hour after a save fails. Choosing a new day alone does not settle the time. An app without the choices still shows the note and the hour.",
+          "tests": [
+            {
+              "file": "src/components/copilot/copilot-panel.test.tsx",
+              "case": "[CPL-055]"
+            },
+            {
+              "file": "mobile/components/copilot-meeting-card.test.tsx",
+              "case": "[CPL-055]"
+            },
+            {
+              "file": "src/lib/copilot/command-drafts.test.ts",
+              "case": "[CPL-055]"
+            },
+            {
+              "file": "src/components/copilot/copilot-event-card.test.tsx",
+              "case": "[CPL-055]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/command-drafts.ts",
+            "src/lib/calendar/event-parse.ts"
+          ]
+        },
+        {
+          "id": "CPL-056",
+          "rule": "When the person named on a calendar card matches no contact, or more than one equally, the card offers up to three of the closest live contacts the member can see, a contact search, and a new contact through the shared quick add. A suggestion is told apart by its name tag or the last four digits of its number, never the whole number, and nobody is linked until the member picks.",
+          "tests": [
+            {
+              "file": "mobile/components/copilot-meeting-card.test.tsx",
+              "case": "[CPL-056]"
+            },
+            {
+              "file": "src/lib/copilot/command-drafts.test.ts",
+              "case": "[CPL-056]"
+            },
+            {
+              "file": "src/components/copilot/copilot-event-card.test.tsx",
+              "case": "[CPL-056]"
+            }
+          ],
+          "guards": ["src/lib/copilot/command-drafts.ts"]
+        },
+        {
+          "id": "CPL-057",
+          "rule": "The title, date, time, person and place on an unsaved calendar card change by tapping them on web and mobile. PATCH /api/copilot/actions stores the change on the member's own proposal and writes no calendar record; it refuses another member's card, one that is saved, cancelled or expired, and a contact that is merged or in another workspace. A new start keeps the event's length. Confirm waits while a change is open, a stored change clears the message of an earlier failed save, and a change that lands while a confirm is starting makes that confirm fail rather than save the older card.",
+          "tests": [
+            {
+              "file": "src/components/copilot/copilot-panel.test.tsx",
+              "case": "[CPL-057]"
+            },
+            {
+              "file": "mobile/components/copilot-meeting-card.test.tsx",
+              "case": "[CPL-057]"
+            },
+            {
+              "file": "src/lib/copilot/command-store.test.ts",
+              "case": "[CPL-057]"
+            },
+            {
+              "file": "src/app/api/copilot/actions/route.test.ts",
+              "case": "[CPL-057]"
+            },
+            {
+              "file": "src/components/copilot/copilot-event-card.test.tsx",
+              "case": "[CPL-057]"
+            },
+            { "file": "src/lib/mobile-parity.test.ts", "case": "[CPL-057]" }
+          ],
+          "guards": [
+            "src/lib/copilot/command-store.ts",
+            "src/app/api/copilot/actions/route.ts"
+          ]
+        },
+        {
+          "id": "CPL-063",
+          "rule": "A meeting or to-do is linked only to contacts, properties and liaisons of its own workspace. Confirming a calendar card checks its contact again and, when that contact was merged, deleted or is no longer visible to the member, saves nothing and asks for another person; the card stays changeable. The database refuses any write, service role included, that adds a contact, property or liaison of another workspace to an appointment or to-do, or moves one to a workspace its links do not belong to, while a row that already holds such a link can still be changed. Merging contacts re-points only the workspace's own events, to-dos and notes, and a showcase enquiry naming a listing of another workspace is filed without that link.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/command-store.test.ts",
+              "case": "[CPL-063]"
+            },
+            {
+              "file": "src/lib/migrations/event-links-same-workspace.test.ts",
+              "case": "[CPL-063]"
+            },
+            {
+              "file": "src/app/api/contacts/merge/route.test.ts",
+              "case": "[CPL-063]"
+            },
+            {
+              "file": "src/app/api/public/inquiry/listing-link.test.ts",
+              "case": "[CPL-063]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/command-store.ts",
+            "supabase/migrations/20270101110000_event_links_same_workspace.sql"
+          ]
+        },
+        {
           "id": "CPL-009",
           "rule": "A command card is saved only by its own member's confirm tap, from the proposal stored on the server and never from fields in the confirm request; a repeat confirm returns the first result without a second record, and a cancelled, expired, foreign or already-saving card is refused. Read-only and view-only members cannot confirm.",
           "tests": [
+            {
+              "file": "mobile/components/copilot-meeting-card.test.tsx",
+              "case": "[CPL-009]"
+            },
             {
               "file": "src/lib/copilot/command-store.test.ts",
               "case": "[CPL-009]"
