@@ -5092,6 +5092,37 @@
               "case": "[PRP-106]"
             }
           ]
+        },
+        {
+          "id": "PRP-107",
+          "rule": "On the Deal Floor showcase home, a workspace that takes listings on WhatsApp (a connected business number and an active flow with a List My Property step) shows a strip between the search and the specialities: \"Do you have property to sell? You can share the details here on WhatsApp and it will be live in no time !!\" with a List on WhatsApp button. The button, also shown beside List My Property lower down the page, opens a chat with the business number and a prefilled message that the seller listing intake answers (INB-076). Neither is shown for a workspace that takes no listings there, or on a page reached through a partner's link that carries their own number. The strip is also left off seller pages, project pages and hand-picked share links.",
+          "tests": [
+            {
+              "file": "src/components/showcase/showcase-view.deal-floor.test.tsx",
+              "case": "[PRP-107]"
+            },
+            {
+              "file": "src/lib/showcase/seller-whatsapp-link.test.ts",
+              "case": "[PRP-107]"
+            }
+          ],
+          "guards": [
+            "src/components/showcase/showcase-view.tsx",
+            "src/components/showcase/deal-floor-sections.tsx",
+            "src/lib/showcase/seller-whatsapp-link.ts",
+            "src/lib/showcase/public-data.ts"
+          ]
+        },
+        {
+          "id": "PRP-108",
+          "rule": "A search for residential property finds every type in the Residential group, the same listings as the Residential category. A search for residential plots or land, or for plots or land in general, finds listings saved as Residential Plot and Residential Land as well as the older combined type.",
+          "tests": [
+            {
+              "file": "src/lib/search-parser.test.ts",
+              "case": "[PRP-108]"
+            }
+          ],
+          "guards": ["src/lib/search-parser.ts"]
         }
       ]
     },

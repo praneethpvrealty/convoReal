@@ -101,6 +101,7 @@ import {
   newestFirst,
   type CatalogueOverview,
 } from '@/lib/showcase/first-screen';
+import { sellerListingWhatsAppLink } from '@/lib/showcase/seller-whatsapp-link';
 import {
   locationCandidates,
   matchesSelectedLocation,
@@ -145,6 +146,7 @@ import {
   DealFloorHero,
   DealFloorKinds,
   DealFloorRefine,
+  DealFloorSellerStrip,
   DealFloorSpecialities,
   type DealFloorChip,
 } from '@/components/showcase/deal-floor-sections';
@@ -238,6 +240,7 @@ interface ShowcaseViewProps {
    *  takes the enquiry taps, so they land in the shared inbox instead
    *  of on a personal mobile — see enquiryWhatsAppPhone below. */
   engineWhatsAppPhone?: string | null;
+  takesSellerListings?: boolean;
   initialPropertyId?: string;
   initialCategory?: string;
   /** ?mode=view (legacy: agent) resolved on the server so the first paint is already the clean listing view. */
@@ -328,6 +331,7 @@ export function ShowcaseView({
   referredByLink = false,
   referrerPhone,
   engineWhatsAppPhone,
+  takesSellerListings = false,
   initialPropertyId,
   initialCategory,
   initialAgentMode = false,
@@ -1256,6 +1260,13 @@ export function ShowcaseView({
     !sellerPageSlug &&
     pinnedIds.length === 0 &&
     !initialIds?.length;
+
+  const sellerWhatsAppLink =
+    takesSellerListings && !referrerPhone
+      ? sellerListingWhatsAppLink(engineWhatsAppPhone)
+      : null;
+  const trackSellerTap = () =>
+    trackPixelEvent('Lead', { inquiry_type: 'list_property_whatsapp' });
 
   /**
    * Where an enquiry tap goes — deliberately NOT displayPhone.
@@ -2651,6 +2662,13 @@ export function ShowcaseView({
           </div>
         )}
 
+        {introducesBusiness && sellerWhatsAppLink && (
+          <DealFloorSellerStrip
+            href={sellerWhatsAppLink}
+            onOpen={trackSellerTap}
+          />
+        )}
+
         {introducesBusiness && (
           <DealFloorSpecialities
             specialities={overview.specialities}
@@ -2853,6 +2871,18 @@ export function ShowcaseView({
               </p>
             </div>
             <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row">
+              {sellerWhatsAppLink && (
+                <a
+                  href={sellerWhatsAppLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={trackSellerTap}
+                  className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 px-4 text-xs font-bold text-emerald-400 hover:bg-emerald-500/10 sm:w-auto"
+                >
+                  <MessageCircle className="size-4" aria-hidden="true" />
+                  List on WhatsApp
+                </a>
+              )}
               <a
                 href={`/list?ref=${accountId}`}
                 target="_blank"

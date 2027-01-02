@@ -487,6 +487,7 @@ export default async function RootPage({ searchParams }: PageProps) {
     settings,
     accountName,
     engineWhatsAppPhone,
+    takesSellerListings,
     properties: catalogueProperties,
     underContract: catalogueUnderContract,
     agents: agentContacts,
@@ -668,6 +669,7 @@ export default async function RootPage({ searchParams }: PageProps) {
         referredByLink={referredByLink}
         referrerPhone={referrerPhone || undefined}
         engineWhatsAppPhone={engineWhatsAppPhone}
+        takesSellerListings={takesSellerListings}
         initialPropertyId={
           targetProperty?.id ??
           (sellerPage || targetHiddenFromViewer ? undefined : initialPropertyId)

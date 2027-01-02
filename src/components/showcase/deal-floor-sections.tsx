@@ -713,6 +713,35 @@ export const DealFloorRefine = memo(function DealFloorRefine({
   );
 });
 
+interface DealFloorSellerStripProps {
+  href: string;
+  onOpen: () => void;
+}
+
+export function DealFloorSellerStrip({
+  href,
+  onOpen,
+}: DealFloorSellerStripProps) {
+  return (
+    <section className="df-seller" aria-label="Sell your property">
+      <p className="df-seller-text">
+        <strong>Do you have property to sell?</strong> You can share the details
+        here on WhatsApp and it will be live in no time !!
+      </p>
+      <a
+        className="df-btn-whatsapp"
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={onOpen}
+      >
+        <MessageCircle className="size-4" aria-hidden="true" />
+        List on WhatsApp
+      </a>
+    </section>
+  );
+}
+
 interface DealFloorSpecialitiesProps {
   specialities: ShowcaseSpeciality[];
   activeLabel: string | null;

@@ -576,6 +576,27 @@
   line-height: 1.6;
 }
 
+/* Seller strip */
+[data-showcase-design='deal-floor'] .df-seller {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem 1.5rem;
+  margin-bottom: 2.5rem;
+  padding: 1rem 1.15rem;
+  border-radius: 1rem;
+  border: 1px solid var(--showcase-line);
+  background: var(--showcase-panel);
+}
+[data-showcase-design='deal-floor'] .df-seller-text {
+  flex: 1 1 18rem;
+  margin: 0;
+  color: var(--showcase-ink);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
 /* Specialities */
 [data-showcase-design='deal-floor'] .df-specialities {
   display: flex;

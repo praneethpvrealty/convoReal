@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 2 January 2027
 
+- **Your website asks for property to sell, near the top.** A strip under the
+  search on the Deal Floor home opens WhatsApp with a selling message ready to
+  send, and the same button sits beside List My Property lower down. It shows
+  when your WhatsApp flow has a List My Property step.
+- **"Residential" searches no longer miss plots and land.** Listings saved as
+  Residential Plot, Residential Land, PG or Farm House now appear in a
+  residential search, and in the count on your home page cards.
 - **Sellers can list a property just by saying so on WhatsApp.** "I want to
   sell my land" or "List my property" now opens the listing chat straight
   away, where before only a greeting opened the menu. The bot asks for the

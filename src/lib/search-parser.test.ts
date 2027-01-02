@@ -192,6 +192,32 @@ describe('parsePropertyQuery', () => {
   });
 });
 
+describe('[PRP-108] a residential search finds every residential listing', () => {
+  it('covers the whole Residential group', () => {
+    expect(parsePropertyQuery('Residential properties').types).toEqual(
+      CATEGORY_SUBTYPES.Residential
+    );
+  });
+
+  it.each([
+    'residential plots',
+    'residential land',
+    'plots',
+    'land in hoskote',
+  ])('finds plots and land saved under either name: %s', (query) => {
+    const { types } = parsePropertyQuery(query);
+    expect(types).toContain('Residential Plot');
+    expect(types).toContain('Residential Land');
+    expect(types).toContain(LEGACY_RESIDENTIAL_LAND_PLOT);
+  });
+
+  it('keeps homes out of a residential plot search', () => {
+    expect(parsePropertyQuery('residential plots').types).not.toContain(
+      'Villa'
+    );
+  });
+});
+
 describe('CATEGORY_SUBTYPES', () => {
   // A category is only useful if it covers every type an agent can
   // actually save. Residential land was split into "Residential Plot"
