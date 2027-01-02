@@ -10,6 +10,17 @@ type TransactionEvent = Parameters<
 const SENSITIVE_KEY =
   /(?:authorization|cookie|token|secret|password|phone|email|message|body|payload|content|address|contact)/i;
 
+const SAFE_METADATA_KEYS = new Set([
+  'server.address',
+  'http.request.body.size',
+  'http.request_content_length',
+  'http.response.body.size',
+  'http.response_content_length',
+]);
+
+const RECORD_SEGMENT =
+  /(\/(?:[\da-fA-F]{8}(?:-[\da-fA-F]{4}){3}-[\da-fA-F]{12}|(?![a-z\d-]*(?:\d-?){8})(?:[a-z]{1,20}|\d{1,6})(?:-(?:[a-z]{1,20}|\d{1,6}))+))(?=$|[/\s"'`<>),;:])/;
+
 const URL_KEY = /(?:^|[._-])(?:url|uri|href|full|target|from|to)$/i;
 const URL_QUERY_KEY =
   /(?:^|[._-])(?:query\w*|search\w*|fragment|params?|parameters?)(?:$|[._-])/i;
@@ -120,18 +131,33 @@ export function redactSensitiveText(value: string): string {
     .replace(/\b(?:[A-F0-9]{32,}|[A-Za-z0-9_-]{40,})\b/gi, '[token]');
 }
 
-function sanitizeValue(value: unknown, depth = 0): unknown {
+function redactTraceText(value: string): string {
+  return cleanUrls(value)
+    .split(RECORD_SEGMENT)
+    .map((part, index) => (index % 2 ? part : redactSensitiveText(part)))
+    .join('');
+}
+
+function sanitizeValue(
+  value: unknown,
+  redact = redactSensitiveText,
+  depth = 0
+): unknown {
   if (depth > 5) return '[truncated]';
-  if (typeof value === 'string') return redactSensitiveText(value);
+  if (typeof value === 'string') return redact(value);
   if (Array.isArray(value))
-    return value.slice(0, 25).map((item) => sanitizeValue(item, depth + 1));
+    return value
+      .slice(0, 25)
+      .map((item) => sanitizeValue(item, redact, depth + 1));
   if (!value || typeof value !== 'object') return value;
 
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>)
-      .filter(([key]) => !SENSITIVE_KEY.test(key))
+      .filter(
+        ([key]) => SAFE_METADATA_KEYS.has(key) || !SENSITIVE_KEY.test(key)
+      )
       .slice(0, 50)
-      .map(([key, child]) => [key, sanitizeValue(child, depth + 1)])
+      .map(([key, child]) => [key, sanitizeValue(child, redact, depth + 1)])
   );
 }
 
@@ -159,7 +185,8 @@ export function sanitizeSentryBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
 
 function stripEventUrls(event: ErrorEvent | TransactionEvent): void {
   delete event.request;
-  if (event.transaction) event.transaction = cleanUrls(event.transaction);
+  event.user = event.user?.id ? { id: String(event.user.id) } : undefined;
+  if (event.transaction) event.transaction = redactTraceText(event.transaction);
   event.breadcrumbs = event.breadcrumbs?.map(sanitizeSentryBreadcrumb);
   event.contexts = stripUrlValues(event.contexts, 5) as ErrorEvent['contexts'];
   event.tags = stripUrlValues(event.tags, 5) as ErrorEvent['tags'];
@@ -167,23 +194,43 @@ function stripEventUrls(event: ErrorEvent | TransactionEvent): void {
 }
 
 export function sanitizeTraceName(context: { transaction?: string }): void {
-  if (context.transaction) context.transaction = cleanUrls(context.transaction);
+  if (context.transaction)
+    context.transaction = redactTraceText(context.transaction);
 }
 
 export function sanitizeSentryTransaction(
   event: TransactionEvent
 ): TransactionEvent {
   stripEventUrls(event);
+  event.contexts = restoreTraceIds(
+    sanitizeValue(event.contexts, redactTraceText) as typeof event.contexts,
+    event.contexts
+  );
+  event.tags = sanitizeValue(event.tags, redactTraceText) as typeof event.tags;
+  event.extra = sanitizeValue(
+    event.extra,
+    redactTraceText
+  ) as typeof event.extra;
+  event.breadcrumbs?.forEach((breadcrumb) => {
+    if (breadcrumb.message)
+      breadcrumb.message = redactTraceText(breadcrumb.message);
+    breadcrumb.data = sanitizeValue(
+      breadcrumb.data,
+      redactTraceText
+    ) as typeof breadcrumb.data;
+  });
   event.spans?.forEach((span) => {
-    if (span.description) span.description = cleanUrls(span.description);
-    span.data = stripUrlValues(span.data, 5) as typeof span.data;
+    if (span.description) span.description = redactTraceText(span.description);
+    span.data = sanitizeValue(
+      stripUrlValues(span.data, 5),
+      redactTraceText
+    ) as typeof span.data;
   });
   return event;
 }
 
 export function sanitizeSentryEvent(event: ErrorEvent): ErrorEvent {
   stripEventUrls(event);
-  event.user = event.user?.id ? { id: String(event.user.id) } : undefined;
   event.message = event.message
     ? redactSensitiveText(event.message)
     : event.message;

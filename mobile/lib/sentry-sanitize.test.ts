@@ -382,6 +382,142 @@ describe('search text and location in captured URLs', () => {
   });
 });
 
+describe('personal data in a trace', () => {
+  const PERSONAL = 'person@example.com +91 98765 43210 Bearer abc.def';
+  const REDACTED = '[email] [phone]Bearer [token]';
+  const RAW = /person@|98765|abc\.def/;
+  const ids = {
+    trace_id: '0af7651916cd43dd8448eb211c80319c',
+    span_id: '1234567890123456',
+    parent_span_id: '88648b9412345678',
+  };
+  const links = [
+    { trace_id: '9c8395ce12345678cb8f190876aa0b41', span_id: ids.span_id },
+  ];
+  const clean = (event: object) =>
+    sanitizeSentryTransaction({
+      type: 'transaction',
+      ...event,
+    } as unknown as Transaction);
+
+  it('is masked in span names and data, keeping ids, timing and links', () => {
+    const span = {
+      ...ids,
+      links,
+      op: 'http.client',
+      origin: 'auto.http.browser',
+      status: 'ok',
+      start_timestamp: 1798554058.277,
+      timestamp: 1798554059.5,
+      exclusive_time: 1222.5,
+    };
+    const event = clean({
+      spans: [
+        {
+          ...span,
+          description: `Load ${PERSONAL}`,
+          data: {
+            note: PERSONAL,
+            nested: { list: [PERSONAL], email: 'person@example.com' },
+            'user.email': 'person@example.com',
+          },
+        },
+      ],
+    });
+
+    expect(event.spans?.[0]).toEqual({
+      ...span,
+      description: `Load ${REDACTED}`,
+      data: { note: REDACTED, nested: { list: [REDACTED] } },
+    });
+  });
+
+  it('is masked in the root span and everything attached to the trace', () => {
+    const event = clean({
+      transaction: 'Open person@example.com',
+      user: { id: 'opaque-id', email: 'person@example.com' },
+      contexts: {
+        trace: { ...ids, links, op: 'navigation', data: { note: PERSONAL } },
+        lead: { note: PERSONAL },
+      },
+      tags: { note: PERSONAL, surface: 'list' },
+      extra: { note: PERSONAL },
+      breadcrumbs: [{ message: PERSONAL, data: { note: PERSONAL } }],
+    });
+
+    expect(event.transaction).toBe('Open [email]');
+    expect(event.user).toEqual({ id: 'opaque-id' });
+    expect(event.contexts?.trace).toEqual({
+      ...ids,
+      links,
+      op: 'navigation',
+      data: { note: REDACTED },
+    });
+    expect(event.tags).toEqual({ note: REDACTED, surface: 'list' });
+    expect(JSON.stringify(event)).not.toMatch(RAW);
+  });
+
+  it('gives the trace name and its upload header the same text', () => {
+    const transaction = `/contacts/${RECORD_ID} person@example.com`;
+    const header = { transaction };
+    sanitizeTraceName(header);
+
+    expect(header.transaction).toBe(`/contacts/${RECORD_ID} [email]`);
+    expect(clean({ transaction }).transaction).toBe(header.transaction);
+  });
+
+  it('keeps request and screen measurements', () => {
+    const data = {
+      'http.method': 'GET',
+      'http.response.status_code': 200,
+      'http.response_content_length': 5120,
+      'http.response.body.size': 5120,
+      'server.address': 'www.example.com',
+      'sentry.op': 'http.client',
+      'sentry.sample_rate': 0.1,
+      'route.name': 'properties/[id]',
+      'route.has_been_seen': true,
+      'frames.total': 120,
+    };
+
+    expect(clean({ spans: [{ data }] }).spans?.[0].data).toEqual(data);
+  });
+
+  it.each([
+    `/api/properties/${RECORD_ID}`,
+    `${SITE}/api/contacts/${RECORD_ID}/notes`,
+    '/property/3-bhk-apartment-in-whitefield-bengaluru-prop-1784',
+    '/deal/[token]',
+    'Time To Initial Display',
+  ])('keeps the endpoint: %s', (path) => {
+    const span = clean({
+      spans: [{ description: `GET ${path}`, data: { url: path } }],
+    }).spans?.[0];
+
+    expect(span).toEqual({ description: `GET ${path}`, data: { url: path } });
+  });
+
+  it.each([
+    [`Bearer ${RECORD_ID}`, 'Bearer [token]'],
+    [`/files/${TOKEN}`, '/files/[token]'],
+    [`/files/${HEX_TOKEN}`, '/files/[token]'],
+    ['/call/98765-43210', '/call/[phone]'],
+    ['/call/lead-98765-43210', '/call/lead-[phone]'],
+    ['/invite/jo-doe@example.com', '/invite/[email]'],
+  ])('does not mistake %s for a record', (raw, expected) => {
+    expect(clean({ spans: [{ description: raw }] }).spans?.[0]).toMatchObject({
+      description: expected,
+    });
+  });
+
+  it('cannot recognise free text that has no pattern', () => {
+    expect(
+      clean({ spans: [{ description: 'Load Asha Rao, 12 Lake View' }] })
+        .spans?.[0].description
+    ).toBe('Load Asha Rao, 12 Lake View');
+  });
+});
+
 describe('sensitive values in URL paths', () => {
   it.each(SENSITIVE_PATHS)('masks %s on every route', (raw, clean) => {
     expect(
