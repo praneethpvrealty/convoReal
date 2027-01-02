@@ -33,6 +33,13 @@ than a written entry. Newest first.
 
 #### 1 January 2027
 
+- **Read-only members can no longer unlock owners or make offers.** On a Match
+  Radar direct owner card, a read-only member could unlock the owner's details,
+  which spends the workspace's credits, and could place or withdraw an offer,
+  accept a counter-offer and act on a Token Safe. All of these are now refused,
+  before any credit is spent. They still see what the team has unlocked, its
+  offers and its deal room, and the card says their access is read-only. Web
+  only: unlocking and offers are not in the mobile app.
 - **Choosing Jayanagar on a showcase no longer lists Vijayanagar.** The
   showcase's location filter, and its Deal Floor view, looked for the chosen
   place anywhere inside a listing's location, so "Jayanagar" also showed

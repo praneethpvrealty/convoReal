@@ -4,7 +4,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 import {
-  requireRole,
+  requireWriteRole,
   toErrorResponse,
   UserFacingError,
 } from '@/lib/auth/account';
@@ -17,7 +17,7 @@ export async function POST(
   routeCtx: { params: Promise<{ id: string }> }
 ) {
   try {
-    const ctx = await requireRole('agent');
+    const ctx = await requireWriteRole('agent');
     const { id } = await routeCtx.params;
 
     const db = denAdmin();

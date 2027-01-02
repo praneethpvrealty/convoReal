@@ -23,6 +23,7 @@ import {
 
 import { ClearableInput } from '@/components/ui/clearable-field';
 import { Button } from '@/components/ui/button';
+import { useCan } from '@/hooks/useCan';
 import { matchUnlockCost } from '@/lib/den/costs';
 import { storagePublicUrl } from '@/lib/storage/url';
 import {
@@ -57,6 +58,7 @@ function BidWidget({
   listingType: string;
   minBid: number | null;
 }) {
+  const canAct = useCan('make-changes');
   const [bid, setBid] = useState<MyBid | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [amount, setAmount] = useState('');
@@ -151,28 +153,30 @@ function BidWidget({
               Owner countered at {formatValue(bid.counter_amount)}
               {bid.counter_message ? ` — “${bid.counter_message}”` : ''}
             </p>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                disabled={busy}
-                onClick={() => act('accept-counter')}
-                className="h-7 flex-1 cursor-pointer rounded-lg bg-emerald-600 text-[11px] font-bold text-white hover:bg-emerald-500"
-              >
-                Accept counter
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => act('withdraw')}
-                className="h-7 cursor-pointer rounded-lg text-[11px] font-bold"
-              >
-                Walk away
-              </Button>
-            </div>
+            {canAct && (
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => act('accept-counter')}
+                  className="h-7 flex-1 cursor-pointer rounded-lg bg-emerald-600 text-[11px] font-bold text-white hover:bg-emerald-500"
+                >
+                  Accept counter
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => act('withdraw')}
+                  className="h-7 cursor-pointer rounded-lg text-[11px] font-bold"
+                >
+                  Walk away
+                </Button>
+              </div>
+            )}
           </div>
         )}
-        {bid.status === 'pending' && (
+        {bid.status === 'pending' && canAct && (
           <Button
             variant="outline"
             size="sm"
@@ -194,6 +198,8 @@ function BidWidget({
       </div>
     );
   }
+
+  if (!canAct) return null;
 
   return (
     <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/40 p-3">
@@ -236,6 +242,7 @@ function BidWidget({
 
 /** Bidder side of the deal room (opens on acceptance): Token Safe. */
 function BidderDealRoom({ bidId }: { bidId: string }) {
+  const canAct = useCan('make-changes');
   const [roomId, setRoomId] = useState<string | null>(null);
   const [escrow, setEscrow] = useState<TokenEscrow | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -258,14 +265,16 @@ function BidderDealRoom({ bidId }: { bidId: string }) {
     };
   }, [bidId]);
 
-  if (!loaded || !roomId) return null;
+  if (!loaded || !roomId || (!canAct && !escrow)) return null;
   return (
-    <TokenSafePanel
-      role="bidder"
-      endpoint={`/api/deal-rooms/${roomId}/token-safe`}
-      escrow={escrow}
-      onChanged={(next) => setEscrow(next)}
-    />
+    <fieldset disabled={!canAct} className="min-w-0">
+      <TokenSafePanel
+        role="bidder"
+        endpoint={`/api/deal-rooms/${roomId}/token-safe`}
+        escrow={escrow}
+        onChanged={(next) => setEscrow(next)}
+      />
+    </fieldset>
   );
 }
 
@@ -288,6 +297,8 @@ export function DirectOwnerCard({
   const bestScore = event.matches.reduce((max, m) => Math.max(max, m.score), 0);
   const cost = matchUnlockCost(bestScore);
 
+  const canAct = useCan('make-changes');
+  const isReadOnly = useCan('view-only');
   const [unlocking, setUnlocking] = useState(false);
   const [unlocked, setUnlocked] = useState<UnlockedPayload | null>(null);
 
@@ -432,7 +443,7 @@ export function DirectOwnerCard({
               <Button
                 size="sm"
                 onClick={handleUnlock}
-                disabled={unlocking}
+                disabled={unlocking || !canAct}
                 className="h-9 w-full cursor-pointer rounded-xl bg-amber-600 text-xs font-bold text-white hover:bg-amber-500"
               >
                 <Unlock className="mr-1.5 size-3.5" />
@@ -440,6 +451,11 @@ export function DirectOwnerCard({
                   ? 'Unlocking…'
                   : `Unlock owner details — ${cost} credits`}
               </Button>
+              {isReadOnly && (
+                <p className="text-[11px] font-medium text-slate-400">
+                  Your access is read-only, so you cannot unlock this owner.
+                </p>
+              )}
             </>
           ) : (
             <>
